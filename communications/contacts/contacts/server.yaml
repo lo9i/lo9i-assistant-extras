@@ -3,7 +3,7 @@
 # (built from its uv.lock).
 name: contacts
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 1.2.1
+version: 1.2.2
 # The plugin format (lo9i's core/repositories/formats.py): 5 for oauth.
 format: 5
 description: "Look people up in your contacts, on Google Contacts, a CardDAV account (iCloud, Fastmail, Nextcloud) or the Contacts on your Mac: their numbers, emails, birthdays and addresses"
@@ -32,6 +32,7 @@ check:
   tool: check_account
 # It only reads, so trusting it changes nothing: find_contact is marked read-only.
 trusted: false
+outside: [find_contact]   # results hold text from outside the user: lo9i gives it to the model as data
 
 command: "{bin}/contacts-mcp"
 

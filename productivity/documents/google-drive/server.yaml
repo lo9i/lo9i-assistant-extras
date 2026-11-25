@@ -2,7 +2,7 @@
 # in lo9i's core/mcp/install.py. {bin} is the scripts of its own environment (built from its uv.lock).
 name: google-drive
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 1.0.1
+version: 1.0.2
 # The plugin format (lo9i's core/repositories/formats.py): 5 for oauth.
 format: 5
 description: Search and read your Google Drive files, and create and edit Google Docs and Sheets
@@ -22,6 +22,7 @@ steps:
   - "In Google Auth Platform (the OAuth consent screen), set it up as External and publish it (In production): while it's in Testing, Google ends the sign-in after 7 days. Google doesn't review an app only you use; when signing in, it warns that the app isn't verified: choose Advanced, then go on."
   - "In Clients (Credentials), create an OAuth client ID of type Web application, with the redirect URI the plugin's setup shows as an Authorized redirect URI. Once installed, paste its client ID and secret in the setup and sign in."
 trusted: false
+outside: [read_file, read_sheet, search_files]   # results hold text from outside the user: lo9i gives it to the model as data
 
 # Searching and reading are marked read-only; creating and changing Docs and Sheets aren't, so lo9i asks the user
 # before each one unless they trust the plugin.

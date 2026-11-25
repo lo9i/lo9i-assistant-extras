@@ -3,7 +3,7 @@
 # alone, {bin} the scripts of its own environment (built from its uv.lock).
 name: whatsapp
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.2.3
+version: 0.2.4
 # The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}.
 format: 2
 description: Chat with the assistant in your WhatsApp chat with yourself, linked to your own number like WhatsApp Web, and let it write to your contacts for you (every message asks you first)
@@ -25,6 +25,7 @@ env:
 # Not trusted: writing to someone else isn't marked read-only, so lo9i asks the user before every message.
 # Finding a contact is read-only and runs without asking.
 trusted: false
+outside: [whatsapp_find_contact]   # results hold text from outside the user: lo9i gives it to the model as data
 
 # The tools: find a contact, and write to them as the user. They ask the channel's process, which holds the
 # WhatsApp connection, over a socket in {data} (src/lo9i_whatsapp/tools.py).
