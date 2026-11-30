@@ -16,13 +16,16 @@ from claude_agent_sdk import (
     ClaudeSDKClient,
     ResultMessage,
     StreamEvent,
+    TaskNotificationMessage,
+    TaskStartedMessage,
+    TaskUpdatedMessage,
     TextBlock,
     ThinkingBlock,
     ToolResultBlock,
     ToolUseBlock,
     UserMessage,
 )
-from claude_agent_sdk.types import ThinkingConfig
+from claude_agent_sdk.types import TERMINAL_TASK_STATUSES, ThinkingConfig
 
 from claude_code_tasks import claude_cli
 from claude_code_tasks.relay import Relay
@@ -65,6 +68,9 @@ _INTERRUPTED = "Interrupted: waiting for your next message"
 _INTERRUPTED_CALL = "Interrupted"
 # How full its context is, told while it works at most this often: each time Claude Code counts it afresh.
 _MEASURE_SECONDS = 15
+# Once its last background task ended after its turn, how long the session waits for the turn Claude Code
+# takes to report it before ending: a task that was stopped may end without one.
+_SETTLE_SECONDS = 10.0
 
 
 async def run(task: Task, progress: Progress, inbox: Inbox, measured: Measured) -> Outcome:
@@ -156,7 +162,8 @@ class Session:
     from the inbox goes to it at once, and it takes it between its steps, echoing it back as it does
     (`replay-user-messages`); until then the user can withdraw it, which drops it from Claude Code's queue.
     An interrupt stops the step in progress, and the session waits for the user's next message. It ends
-    once Claude Code has answered every message, with its last result."""
+    once Claude Code has answered every message and its background tasks (agents, commands) have ended,
+    with its last result: ending it stops Claude Code with everything it started."""
 
     def __init__(self, client: ClaudeSDKClient, progress: Progress, inbox: Inbox, gauge: Gauge) -> None:
         self._client, self._progress, self._inbox, self._gauge = client, progress, inbox, gauge
@@ -170,6 +177,8 @@ class Session:
         # Its last result, and whether it took nothing since: what's left waiting then is all it has to answer.
         self._result: ResultMessage | None = None
         self._turn_over = False
+        # Its background tasks that haven't ended, by id.
+        self._tasks: set[str] = set()
 
     async def answer(self, prompt: str) -> ResultMessage | None:
         await self._say(prompt)
@@ -187,18 +196,45 @@ class Session:
         return answering.result()
 
     async def _answers(self) -> ResultMessage | None:
-        async for message in self._client.receive_messages():
+        messages = aiter(self._client.receive_messages())
+        while True:
+            try:
+                message = await asyncio.wait_for(anext(messages), self._settling())
+            except StopAsyncIteration:
+                return self._result
+            except TimeoutError:
+                # Its last task ended and no turn came of it: what it answered last stands.
+                return self._result
             for step in self._steps.of(message):
                 self._progress(self._shown(step))
             if isinstance(message, AssistantMessage | ResultMessage):
                 self._gauge.stepped()
+            if isinstance(message, AssistantMessage | StreamEvent):
+                # A turn of its own, such as the one reporting a background task that ended.
+                self._turn_over = False
             self._taken(message)
+            self._track(message)
             if isinstance(message, ResultMessage):
                 self._result, self._turn_over = message, True
                 self._working = bool(self._untaken)
                 if await self._answered_all():
                     return message
-        return self._result
+                if self._tasks and self._nothing_left_but_tasks():
+                    count = len(self._tasks)
+                    self._progress(note(f"Waiting for {count} background task{'s' if count > 1 else ''} to finish"))
+
+    def _settling(self) -> float | None:
+        """How long to wait for its next message: without end, unless its turn is over and nothing is left."""
+        return _SETTLE_SECONDS if self._turn_over and self._nothing_left() else None
+
+    def _track(self, message: object) -> None:
+        """The background tasks it starts, until each ends: a notification or a final status says so."""
+        if isinstance(message, TaskStartedMessage):
+            self._tasks.add(message.task_id)
+        elif isinstance(message, TaskNotificationMessage) or (
+            isinstance(message, TaskUpdatedMessage) and message.status in TERMINAL_TASK_STATUSES
+        ):
+            self._tasks.discard(message.task_id)
 
     async def _answered_all(self) -> bool:
         """It took every message, none waits in the inbox, and it isn't waiting for the user's next one."""
@@ -206,6 +242,9 @@ class Session:
         return self._nothing_left()
 
     def _nothing_left(self) -> bool:
+        return self._nothing_left_but_tasks() and not self._tasks
+
+    def _nothing_left_but_tasks(self) -> bool:
         return not self._untaken and not self._paused
 
     async def _listen(self) -> None:

@@ -8,6 +8,9 @@ from claude_agent_sdk import (
     AssistantMessage,
     ResultMessage,
     StreamEvent,
+    TaskNotificationMessage,
+    TaskStartedMessage,
+    TaskUpdatedMessage,
     TextBlock,
     ThinkingBlock,
     ToolResultBlock,
@@ -484,3 +487,52 @@ async def test_without_a_claude_token_it_runs_on_copilot_through_the_relay(monke
     assert outcome.ok and outcome.cost_usd is None  # Anthropic's prices aren't what Copilot charges
     assert seen == {"github_token": "ghu_x", "env": {"ANTHROPIC_BASE_URL": "http://127.0.0.1:1"}}
     assert steps == [note("Using Claude on your GitHub Copilot plan")] and runner.COPILOT_ENV not in os.environ
+
+
+def _started(task_id):
+    return TaskStartedMessage("task_started", {}, task_id, "Fix lint", "u", "s", task_type="local_agent")
+
+
+def _notified(task_id, status="completed"):
+    return TaskNotificationMessage("task_notification", {}, task_id, status, "/tmp/out", "done", "u", "s")
+
+
+_WAITING = note("Waiting for 1 background task to finish")
+
+
+async def test_it_waits_for_its_background_tasks_and_ends_with_the_turn_that_reports_them(monkeypatch, inbox):
+    """Ending the session stops Claude Code with the agents it left running, so the task goes on until they end."""
+    seen = _fake(monkeypatch, lambda text: [_started("a1"), _result(text="Launched the agent.")])
+    steps = []
+
+    def progress(step):
+        steps.append(step)
+        if step == _WAITING:  # the agent ends after the turn, and Claude Code takes a turn to report it
+            seen["client"]._out.put_nowait(_notified("a1"))
+            seen["client"]._out.put_nowait(AssistantMessage([TextBlock("The agent fixed the lint.")], "c"))
+            seen["client"]._out.put_nowait(_result(text="The agent fixed the lint."))
+
+    outcome = await runner.run(_task(), progress, inbox, _unmeasured)
+    assert _WAITING in steps
+    assert outcome.ok and outcome.text == "The agent fixed the lint."
+
+
+async def test_a_subagent_that_ends_within_its_turn_doesnt_hold_the_task(monkeypatch, inbox):
+    _fake(monkeypatch, lambda text: [_started("a1"), _notified("a1"), _result()])
+    steps = []
+    outcome = await runner.run(_task(), steps.append, inbox, _unmeasured)
+    assert outcome.text == "Fixed 2 tests." and _WAITING not in steps
+
+
+async def test_a_background_task_stopped_without_a_turn_ends_the_task_after_a_moment(monkeypatch, inbox):
+    """A stopped task may report only its final status, with no notification and no turn of Claude Code's."""
+    monkeypatch.setattr(runner, "_SETTLE_SECONDS", 0.01)
+    seen = _fake(monkeypatch, lambda text: [_started("b1"), _result(text="Started the build.")])
+
+    def progress(step):
+        if step == _WAITING:
+            killed = TaskUpdatedMessage("task_updated", {}, "b1", {"status": "killed"}, status="killed")
+            seen["client"]._out.put_nowait(killed)
+
+    outcome = await runner.run(_task(), progress, inbox, _unmeasured)
+    assert outcome.ok and outcome.text == "Started the build."
