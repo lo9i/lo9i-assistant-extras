@@ -386,7 +386,7 @@ def _customers_ctx(
     customer = next((c for c in customers if c["id"] == picked), customers[0] if customers else None)
     if customer is None:
         panel = "new"
-    return {"nav": "customers", "customers": customers, "customer": customer, "panel": panel, "today": today, **extra}
+    return {"nav": "customers", "customers": customers, "customer": customer, "panel": panel, "today": today, "invoicing_month": last_month(today), **extra}
 
 
 def _customer_args(form: dict) -> dict[str, Any]:

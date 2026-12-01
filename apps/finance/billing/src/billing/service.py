@@ -527,7 +527,7 @@ def update_customer(
     monthly_net: float | None = None,
     effective_from: str | None = None,
 ) -> dict:
-    """A new monthly amount applies from effective_from, the 1st of this month when absent, and replaces one
+    """A new monthly amount applies from effective_from, when absent the 1st of the month being invoiced (last month), and replaces one
     from that same date. Issued invoices keep the customer as it was."""
     row = find_customer(conn, ref)
     changes: dict[str, Any] = {}
@@ -547,7 +547,7 @@ def update_customer(
         changes["description"] = _required(description, "description")
     if effective_from is not None and monthly_net is None:
         raise InvalidError("effective_from goes with monthly_net")
-    price = _price(monthly_net, effective_from, today().replace(day=1).isoformat()) if monthly_net is not None else None
+    price = _price(monthly_net, effective_from, (today().replace(day=1) - timedelta(days=1)).replace(day=1).isoformat()) if monthly_net is not None else None
     with _transaction(conn):
         if changes:
             assignments = ", ".join(f"{k} = ?" for k in changes)

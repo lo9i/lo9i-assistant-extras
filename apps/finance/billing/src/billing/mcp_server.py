@@ -227,7 +227,7 @@ def update_customer(
         float | None, Field(description="A new monthly net amount, from effective_from on; earlier months keep theirs")
     ] = None,
     effective_from: Annotated[
-        str | None, Field(description="YYYY-MM or YYYY-MM-DD; absent: the 1st of this month")
+        str | None, Field(description="YYYY-MM or YYYY-MM-DD; absent: the 1st of last month, the one being invoiced")
     ] = None,
 ) -> dict:
     """Change a customer. Omitted fields stay as they are; invoices already issued keep the customer as it

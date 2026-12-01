@@ -29,7 +29,7 @@
       <summary>{{ '+ A new monthly amount, from a month on' if c.prices else '+ Add the monthly amount' }}</summary>
       <form class="form-grid" hx-post="customers/{{ c.id }}/prices" hx-target="#customers" hx-swap="outerHTML">
         <label><span>Net amount</span><input name="monthly_net" inputmode="decimal" required><small class="hint">Before IVA, for the whole month, like 8.000.000.</small></label>
-        <label><span>From</span><input type="month" name="effective_from" value="{{ today.strftime('%Y-%m') }}"><small class="hint">Earlier months keep the amount they had.</small></label>
+        <label><span>From</span><input type="month" name="effective_from" value="{{ invoicing_month }}"><small class="hint">Earlier months keep the amount they had.</small></label>
         {% if price_error %}<p class="error">{{ price_error }}</p>{% endif %}
         <div class="buttons"><button class="primary small">Add</button></div>
       </form>
