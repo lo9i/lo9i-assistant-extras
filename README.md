@@ -166,6 +166,13 @@ newer version later.
   (`/usr/bin/chromium`), else a Chromium it downloads the first time (Playwright), never your own browser's profile.
   On a Mac the window needs lo9i running in your login session (not started at boot). Needs lo9i with `approve`
   (plugin format 7).
+- **wifi-radar** (`other/general/wifi-radar`): the Wi-Fi networks around your Mac (name, signal and noise, channel
+  and band, security, whether it's saved, which one it's on), the one it's on with its transmit rate, joining a
+  network (a saved one with the password the Mac keeps), and switching to the best saved or open network, preferring
+  5 or 6 GHz within 5 dB of the strongest. macOS shows Wi-Fi names only to apps allowed Location Services, so it
+  reads them with a small helper app of its own, WiFi Radar, which it builds with the Mac's Swift compiler (Xcode's
+  command line tools) the first time; macOS then asks whether it may use your location (it never reads it). Joining
+  is `networksetup`'s. Mac only, while lo9i runs in your login session. No speed tests.
 
 ## Versions
 
