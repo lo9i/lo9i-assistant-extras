@@ -159,7 +159,10 @@
   for (const node of document.querySelectorAll("[data-t]")) node.textContent = T[node.dataset.t];
 
   let state = null;
-  let busy = false;
+  // What's being joined until the scan after it comes: a network's name, or BEST.
+  let pending = null;
+  const BEST = Symbol("best");
+  const busy = () => pending !== null;
   // The row whose password field is open, kept across refreshes.
   let asking = null;
   let timer = null;
@@ -188,17 +191,65 @@
 
   async function refresh() {
     clearTimeout(timer);
-    $("status").textContent = T.scanning;
+    showScanning(true);
     try {
       const response = await fetch("api/state", { cache: "no-store" });
       if (!response.ok) throw new Error(await response.text());
       state = await response.json();
-      render();
+      pending = null;
     } catch (error) {
-      $("status").textContent = "";
       say(error.message || T.failed, true);
     }
+    showScanning(false);
+    if (state) render();
     schedule();
+  }
+
+  // While a scan is on its way, what's shown stays, under a quiet sign that it's scanning: a pill in the top bar,
+  // and a sweep along the list's top edge (app.css).
+  function showScanning(on) {
+    document.body.classList.toggle("scanning", on && !!state);
+    const status = $("status");
+    if (on) {
+      status.replaceChildren(el("span", { class: "pill scanning-pill" }, el("span", { class: "pulse", "aria-hidden": "true" }), T.scanning));
+    } else if (state) {
+      const time = new Intl.DateTimeFormat(language, { timeStyle: "medium" }).format(new Date(state.at * 1000));
+      status.textContent = T.updated(time);
+    } else status.textContent = "";
+  }
+
+  // Before the first scan answers (it takes several seconds): the page's shape in skeletons, not empty boxes.
+  const bone = (width, cls = "skeleton-text") => el("span", { class: `skeleton ${cls}`, style: `width: ${width}`, "aria-hidden": "true" });
+  function renderSkeletons() {
+    $("content").hidden = false;
+    $("best-line").replaceChildren(bone("min(30rem, 70%)"));
+    $("networks-count").replaceChildren(bone("5rem"));
+    const widths = ["38%", "52%", "30%", "46%", "34%", "56%", "42%", "28%"];
+    $("networks").replaceChildren(
+      ...widths.map((w, i) =>
+        el(
+          "li",
+          { class: "skeleton-row" },
+          el(
+            "div",
+            { class: "net" },
+            bone("16px", "skeleton-bars"),
+            el("div", { class: "net-name" }, bone(w), bone(`${18 + (i % 3) * 6}%`)),
+            bone("3.5em"),
+            el("div", { class: "net-action" }),
+          ),
+        ),
+      ),
+    );
+    $("signal-legend").replaceChildren(...["7rem", "5rem", "6rem"].map((w) => el("li", {}, bone(w))));
+    $("signal-chart").replaceChildren(el("div", { class: "skeleton skeleton-block", style: "height: 170px", "aria-hidden": "true" }));
+    for (const [id, heights] of [
+      ["channels-24", [70, 0, 0, 25, 0, 45, 0, 30, 20, 40, 85, 0, 0]],
+      ["channels-5", [30, 60, 45, 80, 25]],
+    ])
+      $(id).replaceChildren(
+        el("div", { class: "skeleton-columns", "aria-hidden": "true" }, ...heights.map((h) => el("span", { class: "skeleton", style: `height: ${Math.max(h, 6)}%; ${h ? "" : "opacity: 0.4"}` }))),
+      );
   }
 
   function schedule() {
@@ -210,8 +261,6 @@
   // The page.
 
   function render() {
-    const time = new Intl.DateTimeFormat(language, { timeStyle: "medium" }).format(new Date(state.at * 1000));
-    $("status").textContent = T.updated(time);
     const problem = state.error;
     $("problem").hidden = !problem;
     $("content").hidden = !!problem;
@@ -237,7 +286,11 @@
     const best = state.best;
     const line = $("best-line");
     line.replaceChildren();
-    $("best-button").disabled = busy || !best || best.current;
+    $("best-button").disabled = busy() || !best || best.current;
+    if (pending === BEST) {
+      line.append(bone("min(30rem, 70%)"));
+      return;
+    }
     if (!best) {
       line.textContent = T.noBest;
       return;
@@ -268,7 +321,10 @@
         if (network.current) tags.push(el("span", { class: "pill pill--accent", text: T.connected }));
         if (network.saved) tags.push(el("span", { class: "pill", text: T.saved }));
         else if (network.open) tags.push(el("span", { class: "pill", text: T.open }));
-        const action = network.current
+        const joining = pending === network.ssid || (pending === BEST && state.best?.ssid === network.ssid);
+        const action = joining
+          ? el("span", { class: "pill scanning-pill" }, el("span", { class: "pulse", "aria-hidden": "true" }), T.joining)
+          : network.current
           ? null
           : el("button", {
               class: "btn btn--neutral btn--sm",
@@ -283,10 +339,10 @@
                 }
               },
             });
-        if (action && busy) action.disabled = true;
+        if (action && !joining && busy()) action.disabled = true;
         const row = el(
           "li",
-          { class: asking === network.ssid ? "asking" : "" },
+          { class: [asking === network.ssid ? "asking" : "", joining ? "pending" : ""].join(" ").trim() },
           el(
             "div",
             { class: `net${network.current ? " current" : ""}`, title: `${network.ssid} · ${T.accessPoints(network.points.length)}` },
@@ -321,23 +377,22 @@
     );
   }
 
+  // Joining shows on its row (and on the best line for Switch to best) until the scan after it comes.
   async function join(ssid, password = "") {
-    busy = true;
-    say(T.joining);
+    pending = ssid;
+    asking = null;
     render();
     try {
       const answer = await post("api/connect", { ssid, password });
-      asking = null;
       say(answer.connected ? T.nowOn(ssid) : T.askedToJoin(ssid));
     } catch (error) {
       say(error.message, true);
     }
-    busy = false;
     refresh();
   }
 
   $("best-button").addEventListener("click", async () => {
-    busy = true;
+    pending = BEST;
     $("best-button").textContent = T.switching;
     render();
     try {
@@ -346,7 +401,6 @@
     } catch (error) {
       say(error.message, true);
     }
-    busy = false;
     $("best-button").textContent = T.switchBest;
     refresh();
   });
@@ -534,8 +588,9 @@
   let resizing;
   new ResizeObserver(() => {
     clearTimeout(resizing);
-    resizing = setTimeout(() => state && !state.error && (renderSignal(), renderChannels("channels-24", "2.4GHz"), renderChannels("channels-5", "5GHz")), 100);
+    resizing = setTimeout(() => state && !state.error && !$("content").hidden && (renderSignal(), renderChannels("channels-24", "2.4GHz"), renderChannels("channels-5", "5GHz")), 100);
   }).observe(document.body);
 
+  renderSkeletons();
   refresh();
 })();
