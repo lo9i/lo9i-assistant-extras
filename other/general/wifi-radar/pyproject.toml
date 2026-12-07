@@ -1,19 +1,23 @@
 [project]
 name = "lo9i-wifi-radar"
-version = "1.0.0"
+version = "1.1.0"
 description = "The Wi-Fi networks around the Mac, and switching to the best one, for lo9i"
 requires-python = ">=3.12"
 dependencies = [
     "mcp>=2.2.0",
+    "starlette>=0.46",
+    "uvicorn>=0.34",
 ]
 
 [project.scripts]
 wifi-radar-mcp = "lo9i_wifi_radar.mcp_server:main"
+wifi-radar-web = "lo9i_wifi_radar.web.app:main"
 
 [dependency-groups]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=1.4.0",
+    "httpx>=0.28",
 ]
 
 [build-system]

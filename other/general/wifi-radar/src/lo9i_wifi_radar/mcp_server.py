@@ -17,21 +17,6 @@ mcp = MCPServer("wifi-radar", instructions=INSTRUCTIONS)
 _READS = ToolAnnotations(readOnlyHint=True)
 
 
-async def _scan() -> tuple[list[wifi.Network], int, dict, str]:
-    """The networks around by SSID, how many hide their name, the interface, and its name."""
-    answer = await wifi.read("scan")
-    if answer.get("location") != "authorized":
-        raise wifi.WifiError(wifi.location_message(answer.get("location", "")))
-    if answer.get("error"):
-        raise wifi.WifiError(answer["error"])
-    interface = answer["interface"]
-    if not interface.get("power"):
-        raise wifi.WifiError("Wi-Fi is off on this Mac.")
-    saved = await wifi.saved_networks(interface["name"])
-    networks, hidden = wifi.group(answer.get("networks", []), saved, interface.get("ssid"))
-    return networks, hidden, interface, interface["name"]
-
-
 def _describe_current(interface: dict) -> str:
     if not interface.get("power"):
         return "Wi-Fi is off."
@@ -54,7 +39,8 @@ async def scan_networks() -> str:
     channel and band, security, whether the Mac has it saved, and which one it's on (CURRENT). Strongest first;
     a network with several access points shows its strongest, and its other bands."""
     try:
-        networks, hidden, _, _ = await _scan()
+        found = await wifi.snapshot()
+        networks, hidden = found.networks, found.hidden
     except wifi.WifiError as e:
         raise ToolError(str(e)) from None
     if not networks:
@@ -111,8 +97,9 @@ async def connect_best() -> str:
     preferring 5 or 6 GHz when it's within 5 dB of the strongest. Connects only if it isn't on it already, and
     says which it chose and why."""
     try:
-        networks, _, current, interface = await _scan()
-        choice = wifi.choose_best(networks)
+        found = await wifi.snapshot()
+        current, interface = found.interface, found.interface["name"]
+        choice = wifi.choose_best(found.networks)
         if choice is None:
             return "None of the networks around is saved on this Mac or open, so there's none to switch to."
         network = choice.network

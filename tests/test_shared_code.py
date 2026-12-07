@@ -146,11 +146,17 @@ THEME_SCRIPTS = [
     "apps/finance/billing/src/billing/web/static/theme.js",
     "apps/media/watchlist/src/watchlist/web/static/theme.js",
     "software/factory/factory/src/lo9i_factory/web/static/theme.js",
+    "other/general/wifi-radar/src/lo9i_wifi_radar/web/static/theme.js",
 ]
 
 
 def test_every_page_takes_the_web_apps_theme_with_the_same_script():
     first, *others = [(ROOT / path).read_text() for path in THEME_SCRIPTS]
     assert all(other == first for other in others), "The pages' theme.js copies differ: make them the same."
-    pages = {str(p.relative_to(ROOT)).split("/src/")[0] for p in ROOT.glob("*/*/*/src/*/web/templates/base.html")}
+    # A page is a template's base.html, or a static index.html for one drawn by its script.
+    pages = {
+        str(p.relative_to(ROOT)).split("/src/")[0]
+        for pattern in ("*/*/*/src/*/web/templates/base.html", "*/*/*/src/*/web/static/index.html")
+        for p in ROOT.glob(pattern)
+    }
     assert pages == {path.split("/src/")[0] for path in THEME_SCRIPTS}, "A page without theme.js, or one gone."

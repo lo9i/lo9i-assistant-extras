@@ -172,7 +172,10 @@ newer version later.
   5 or 6 GHz within 5 dB of the strongest. macOS shows Wi-Fi names only to apps allowed Location Services, so it
   reads them with a small helper app of its own, WiFi Radar, which it builds with the Mac's Swift compiler (Xcode's
   command line tools) the first time; macOS then asks whether it may use your location (it never reads it). Joining
-  is `networksetup`'s. Mac only, while lo9i runs in your login session. No speed tests.
+  is `networksetup`'s. A **Wi-Fi radar** page in the web app lists the networks around with their signal bars
+  (Connect on each, asking for the password of a new secured one), draws their signal over the last 10 minutes and how
+  crowded each channel is (2.4 and 5 GHz), and has Switch to best, saying which it would pick and why. It scans every
+  15 seconds while it's open. Mac only, while lo9i runs in your login session. No speed tests.
 
 ## Versions
 

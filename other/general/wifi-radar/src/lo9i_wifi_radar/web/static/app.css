@@ -1,0 +1,200 @@
+/* The assistant's web app look (lo9i's clients/web/src/app.css, its dark and light themes): its colors, sizes and
+   parts, written out here, since the page is its own origin and can't load the app's styles. The page
+   has no background of its own, so the app's shows through its frame. */
+
+:root {
+  --font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.85rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.25rem;
+  --font-size-xl: 1.5rem;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  --color-bg-page: #0b0d12;
+  --color-bg-card-hover: rgba(31, 30, 33, 0.82);
+  --color-border: rgba(255, 255, 255, 0.14);
+  --color-text-primary: #ffffff;
+  --color-text-muted: #b6b9c0;
+  --color-text-faint: #84878f;
+  --color-accent: #30d158;
+  --color-success: #63d42e;
+  --color-warn: #ffce1f;
+  --color-danger: #ff5f5f;
+  --color-action-primary: #ffffff;
+  --color-action-on-primary: #0a0a0a;
+  --surface-glass-bg: rgba(26, 25, 27, 0.58);
+  --surface-glass-border: rgba(255, 255, 255, 0.08);
+  --surface-modal-bg: rgba(26, 25, 27, 0.85);
+  --shadow-modal: 0 40px 90px -45px rgba(0, 0, 0, 0.75);
+  color-scheme: dark;
+}
+
+/* The app's light theme (its :root[data-theme="light"]), when the app says so (static/theme.js). */
+:root[data-theme="light"] {
+  --color-bg-page: #f8fafc;
+  --color-bg-card-hover: rgba(255, 255, 255, 0.98);
+  --color-border: rgba(15, 23, 42, 0.1);
+  --color-text-primary: #0f172a;
+  --color-text-muted: #475569;
+  --color-text-faint: #94a3b8;
+  --color-accent: #16a34a;
+  --color-success: #16a34a;
+  --color-warn: #ca8a04;
+  --color-danger: #dc2626;
+  --color-action-primary: #0f172a;
+  --color-action-on-primary: #ffffff;
+  --surface-glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0) 100%), color-mix(in srgb, var(--color-bg-card) 68%, transparent);
+  --surface-glass-border: var(--color-border);
+  --surface-modal-bg: rgba(255, 255, 255, 0.92);
+  --shadow-modal: 0 40px 90px -45px rgba(15, 23, 42, 0.45);
+  color-scheme: light;
+}
+
+
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+/* Parts given a display of their own (.notice) still hide with the hidden attribute. */
+[hidden] { display: none !important; }
+
+html, body { margin: 0; min-height: 100%; background: transparent; }
+body {
+  color: var(--color-text-primary);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+h1, h2, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+button, input { font: inherit; color: inherit; margin: 0; }
+.text-heading { font-size: var(--font-size-md); font-weight: 600; line-height: 1.25; }
+.text-meta { font-size: var(--font-size-xs); color: var(--color-text-muted); line-height: 1.4; }
+.muted { color: var(--color-text-muted); }
+.micro-label { font-size: 10px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-faint); }
+
+/* The top bar, as the app's (TopBar.svelte): the page's title, its action on the right. */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 50px; padding: 0 16px; max-width: 1600px; margin: 0 auto; }
+.topbar .title { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.topbar h1 { font-size: var(--font-size-xl); font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+.topbar .actions { flex: none; display: flex; align-items: center; gap: 12px; }
+.screen { max-width: 1600px; margin: 0 auto; padding: 0 16px 16px; }
+.best-line { min-height: 1.4em; margin: 0 0 12px; }
+.best-line strong { color: var(--color-text-primary); font-weight: 600; }
+
+.surface--glass {
+  background: var(--surface-glass-bg);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: var(--radius-lg);
+  backdrop-filter: blur(20px) saturate(160%) brightness(1.05);
+  -webkit-backdrop-filter: blur(20px) saturate(160%) brightness(1.05);
+}
+
+/* The list on the left, the charts on the right; stacked on narrow screens. */
+.layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.charts { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+@media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+.card { padding: 16px 0; min-width: 0; }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 16px 8px; }
+.card-title { font-size: var(--font-size-sm); font-weight: 600; }
+.band-label { padding: 8px 16px 0; }
+
+/* A network per row: its bars, its name, what it is, its signal, and Connect. */
+.networks li { border-top: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent); }
+.net { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 6px 16px; min-height: 40px; }
+.net.current { background: color-mix(in srgb, var(--color-accent) 8%, transparent); box-shadow: inset 3px 0 0 var(--color-accent); }
+.net-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.net-name .ssid { flex: 0 1 auto; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.net-meta { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: nowrap; }
+.net-rssi { font-size: var(--font-size-xs); color: var(--color-text-muted); font-variant-numeric: tabular-nums; text-align: right; min-width: 4.5em; }
+.net-action { min-width: 5.5rem; display: flex; justify-content: flex-end; }
+/* Connect shows on the row under the pointer (or focused), so the list stays quiet; always on touch screens. */
+.net-action .btn { opacity: 0; transition: opacity 0.12s ease; }
+.networks li:hover .net-action .btn, .networks li:focus-within .net-action .btn, .networks li.asking .net-action .btn { opacity: 1; }
+@media (hover: none) { .net-action .btn { opacity: 1; } }
+.net-sub { grid-column: 2 / -1; font-size: var(--font-size-xs); color: var(--color-text-faint); }
+.password { display: flex; gap: 8px; padding: 0 16px 10px 48px; }
+.password .input { flex: 1; min-height: 32px; padding: 6px 10px; }
+
+.bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.bars i { width: 3px; border-radius: 1px; background: color-mix(in srgb, var(--color-text-primary) 18%, transparent); }
+.bars i:nth-child(1) { height: 25%; } .bars i:nth-child(2) { height: 50%; } .bars i:nth-child(3) { height: 75%; } .bars i:nth-child(4) { height: 100%; }
+.bars i.on { background: var(--color-text-primary); }
+.net.current .bars i.on { background: var(--color-accent); }
+
+.pill { display: inline-flex; flex: none; align-items: center; white-space: nowrap; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-text-primary) 8%, transparent); color: var(--color-text-muted); }
+.pill--accent { background: color-mix(in srgb, var(--color-accent) 18%, transparent); color: var(--color-accent); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm); font-weight: 600; line-height: 1.2; padding: 9px 16px;
+  white-space: nowrap; cursor: pointer; background: none;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, filter 0.12s ease;
+}
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn--sm { font-size: var(--font-size-xs); padding: 6px 12px; }
+.btn--primary { background: var(--color-action-primary); border-color: var(--color-action-primary); color: var(--color-action-on-primary); }
+.btn--primary:hover:not(:disabled) { filter: brightness(0.92); }
+.btn--neutral { background: var(--color-bg-card-hover); border-color: var(--color-border); }
+.btn--neutral:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
+.btn--ghost { color: var(--color-text-muted); }
+.btn--ghost:hover:not(:disabled) { background: var(--color-bg-card-hover); color: var(--color-text-primary); }
+.input {
+  width: 100%; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font-size: var(--font-size-sm);
+  background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
+}
+.input:focus { outline: none; border-color: color-mix(in srgb, var(--color-accent) 62%, var(--color-border)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 14%, transparent); }
+
+.notice-card { max-width: 40rem; padding: 20px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+
+/* The charts (app.js draws them in SVG). The series' colors: the reference categorical palette's first four slots,
+   stepped for each theme, in a fixed order; the light ones under 3:1 are named beside their value in the legend. */
+:root { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --grid: rgba(255, 255, 255, 0.08); }
+:root[data-theme="light"] { --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600; --grid: rgba(15, 23, 42, 0.08); }
+.chart { padding: 0 16px; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { fill: var(--color-text-faint); font-size: 10px; font-variant-numeric: tabular-nums; }
+.chart .grid { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+.chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { stroke: var(--surface-ring, var(--color-bg-page)); stroke-width: 2; }
+.chart .crosshair { stroke: var(--color-text-faint); stroke-width: 1; }
+.chart .bar { fill: color-mix(in srgb, var(--color-text-primary) 26%, transparent); }
+.chart .bar.mine { fill: var(--series-1); }
+.chart .value { fill: var(--color-text-muted); }
+.chart .empty { fill: var(--color-text-faint); font-size: var(--font-size-xs); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 16px 8px; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--swatch); }
+.legend b { color: var(--color-text-primary); font-weight: 500; }
+
+.tooltip {
+  position: fixed; z-index: 20; pointer-events: none; padding: 8px 10px; max-width: 18rem;
+  border: 1px solid var(--surface-glass-border); border-radius: var(--radius-sm);
+  background: var(--surface-modal-bg); box-shadow: var(--shadow-modal); font-size: var(--font-size-xs); backdrop-filter: blur(20px);
+}
+.tooltip .row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tooltip i { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--swatch); }
+.tooltip .when { color: var(--color-text-faint); margin-bottom: 4px; }
+
+.toast {
+  position: fixed; right: 16px; bottom: 16px; z-index: 10; max-width: 24rem; padding: 12px 16px;
+  border: 1px solid var(--surface-glass-border); border-radius: var(--radius-md);
+  background: var(--surface-modal-bg); color: var(--color-text-primary); box-shadow: var(--shadow-modal);
+  backdrop-filter: blur(20px);
+}
+.toast.problem { box-shadow: inset 3px 0 0 var(--color-warn), var(--shadow-modal); }
+
+@media (max-width: 680px) {
+  .topbar h1 { font-size: var(--font-size-lg); }
+  .net { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  .net-rssi { display: none; }
+}

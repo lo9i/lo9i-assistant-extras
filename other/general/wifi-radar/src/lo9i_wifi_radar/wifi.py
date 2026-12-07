@@ -35,7 +35,12 @@ _SETTINGS = "System Settings → Privacy & Security → Location Services"
 
 
 class WifiError(Exception):
-    pass
+    """`code` names the problem for the page, which says it in the user's language: location_<status>, off,
+    no_swift, or "" for one it shows as it is."""
+
+    def __init__(self, message: str, code: str = "") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def available() -> bool:
@@ -104,7 +109,8 @@ async def helper_app() -> Path:
     if not Path(_XCRUN).exists() or (await _run(_XCRUN, "--find", "swiftc", timeout=30))[0] != 0:
         raise WifiError(
             "Reading Wi-Fi needs a small helper built with the Mac's Swift compiler, which isn't installed: "
-            "run `xcode-select --install` in Terminal, then ask again."
+            "run `xcode-select --install` in Terminal, then ask again.",
+            code="no_swift",
         )
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder) as building:
@@ -212,7 +218,8 @@ def group(scanned: list[dict], saved: list[str], current: str | None) -> tuple[l
     hidden = 0
     for point in scanned:
         ssid = point.get("ssid")
-        if not ssid or "rssi" not in point:
+        # Some send control bytes for a name: hidden too.
+        if not ssid or not any(c.isprintable() and not c.isspace() for c in ssid) or "rssi" not in point:
             hidden += 1
             continue
         networks.setdefault(ssid, Network(ssid, saved=ssid in saved, current=ssid == current)).points.append(point)
@@ -248,9 +255,24 @@ def describe_network(network: Network) -> str:
 
 @dataclass
 class Choice:
+    """The network to switch to. `fast_band`: it won on its 5 or 6 GHz band over `strongest`, a stronger 2.4 GHz
+    network within FAST_BAND_MARGIN_DB; else it's the strongest itself."""
+
     network: Network
     point: dict
-    reason: str
+    fast_band: bool = False
+    strongest: Network | None = None
+    strongest_point: dict | None = None
+
+    @property
+    def reason(self) -> str:
+        if not self.fast_band or not self.strongest or not self.strongest_point:
+            return f"it has the strongest signal ({self.point['rssi']} dBm)"
+        band = self.point["band"]
+        return (
+            f"its {band} signal ({self.point['rssi']} dBm) is within {FAST_BAND_MARGIN_DB} dB of the strongest "
+            f"({self.strongest.ssid}, {self.strongest_point['rssi']} dBm on 2.4GHz), and {band} is faster"
+        )
 
 
 def choose_best(networks: list[Network]) -> Choice | None:
@@ -261,18 +283,35 @@ def choose_best(networks: list[Network]) -> Choice | None:
         return None
     candidates.sort(key=lambda c: c[1]["rssi"], reverse=True)
     strongest, strongest_point = candidates[0]
-    if strongest_point.get("band") in _FAST_BANDS:
-        return Choice(strongest, strongest_point, f"it has the strongest signal ({strongest_point['rssi']} dBm)")
-    fast = next((c for c in candidates if c[1].get("band") in _FAST_BANDS), None)
-    if fast and strongest_point["rssi"] - fast[1]["rssi"] <= FAST_BAND_MARGIN_DB:
-        network, point = fast
-        return Choice(
-            network,
-            point,
-            f"its {point['band']} signal ({point['rssi']} dBm) is within {FAST_BAND_MARGIN_DB} dB of the strongest "
-            f"({strongest.ssid}, {strongest_point['rssi']} dBm on 2.4GHz), and {point['band']} is faster",
-        )
-    return Choice(strongest, strongest_point, f"it has the strongest signal ({strongest_point['rssi']} dBm)")
+    if strongest_point.get("band") not in _FAST_BANDS:
+        fast = next((c for c in candidates if c[1].get("band") in _FAST_BANDS), None)
+        if fast and strongest_point["rssi"] - fast[1]["rssi"] <= FAST_BAND_MARGIN_DB:
+            return Choice(fast[0], fast[1], fast_band=True, strongest=strongest, strongest_point=strongest_point)
+    return Choice(strongest, strongest_point)
+
+
+@dataclass
+class Snapshot:
+    """One scan: the networks by SSID, how many access points hide their name, and the Wi-Fi interface."""
+
+    networks: list[Network]
+    hidden: int
+    interface: dict
+
+
+async def snapshot() -> Snapshot:
+    """Scans. Raises WifiError when Wi-Fi is off, or macOS hides the names (`location_message`)."""
+    answer = await read("scan")
+    if answer.get("location") != "authorized":
+        raise WifiError(location_message(answer.get("location", "")), code=f"location_{answer.get('location')}")
+    if answer.get("error"):
+        raise WifiError(answer["error"])
+    interface = answer["interface"]
+    if not interface.get("power"):
+        raise WifiError("Wi-Fi is off on this Mac.", code="off")
+    saved = await saved_networks(interface["name"])
+    networks, hidden = group(answer.get("networks", []), saved, interface.get("ssid"))
+    return Snapshot(networks, hidden, interface)
 
 
 async def join(interface: str, ssid: str, password: str = "") -> None:
