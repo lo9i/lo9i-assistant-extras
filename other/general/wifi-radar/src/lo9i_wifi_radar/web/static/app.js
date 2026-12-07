@@ -22,6 +22,7 @@
       hidden: (n) => ` · ${n} hidden`,
       updated: (time) => `Updated ${time}`,
       scanning: "Scanning…",
+      paused: "Scans paused during the stability test",
       connected: "Connected",
       saved: "Saved",
       open: "Open",
@@ -77,6 +78,7 @@
       hidden: (n) => ` · ${n} ocultas`,
       updated: (time) => `Actualizado ${time}`,
       scanning: "Escaneando…",
+      paused: "Escaneos en pausa durante la prueba de estabilidad",
       connected: "Conectada",
       saved: "Guardada",
       open: "Abierta",
@@ -189,7 +191,15 @@
     return answer;
   }
 
-  async function refresh() {
+  // While a stability test runs, no scans: scanning disturbs the Wi-Fi and would skew its numbers (stability.js).
+  let testing = false;
+  let inflight = null;
+  function refresh() {
+    if (testing) return Promise.resolve();
+    inflight = scan().finally(() => (inflight = null));
+    return inflight;
+  }
+  async function scan() {
     clearTimeout(timer);
     showScanning(true);
     try {
@@ -254,9 +264,9 @@
 
   function schedule() {
     clearTimeout(timer);
-    if (!document.hidden) timer = setTimeout(refresh, REFRESH_MS);
+    if (!document.hidden && !testing) timer = setTimeout(refresh, REFRESH_MS);
   }
-  document.addEventListener("visibilitychange", () => (document.hidden ? clearTimeout(timer) : refresh()));
+  document.addEventListener("visibilitychange", () => (document.hidden || testing ? clearTimeout(timer) : refresh()));
 
   // The page.
 
@@ -590,6 +600,28 @@
     clearTimeout(resizing);
     resizing = setTimeout(() => state && !state.error && !$("content").hidden && (renderSignal(), renderChannels("channels-24", "2.4GHz"), renderChannels("channels-5", "5GHz")), 100);
   }).observe(document.body);
+
+  // What stability.js shares with this page.
+  window.radar = {
+    language,
+    el,
+    svg,
+    bone,
+    number,
+    showTip,
+    hideTip,
+    say,
+    post,
+    // Pauses the scans (waiting for one on its way) while a stability test runs; they start again after it.
+    async pauseScans(on) {
+      testing = on;
+      if (on) {
+        clearTimeout(timer);
+        await inflight;
+        $("status").textContent = T.paused;
+      } else refresh();
+    },
+  };
 
   renderSkeletons();
   refresh();

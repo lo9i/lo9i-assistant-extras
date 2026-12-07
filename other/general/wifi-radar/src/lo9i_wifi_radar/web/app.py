@@ -9,20 +9,21 @@ isn't empty when the page opens again."""
 import argparse
 import asyncio
 import contextlib
+import json
 import os
 import socket
 import time
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from lo9i_wifi_radar import wifi
+from lo9i_wifi_radar import stability, wifi
 
 STATIC = Path(__file__).parent / "static"
 # A scan this recent answers the next request too.
@@ -125,6 +126,60 @@ class Radar:
         }
 
 
+class StabilityRuns:
+    """One stability test at a time (stability.py): its events, kept so a page that connects late (or again) gets
+    them all, then the rest as they come. `measure` is for tests."""
+
+    def __init__(self, measure: Callable[..., AsyncIterator[dict]] = stability.measure) -> None:
+        self._measure = measure
+        self.events: list[dict] = []
+        self.running = False
+        self._stop = asyncio.Event()
+        self._changed = asyncio.Condition()
+        self._task: asyncio.Task | None = None
+
+    def start(self, seconds: int) -> bool:
+        """False when one is running already."""
+        if self.running:
+            return False
+        self.events, self.running, self._stop = [], True, asyncio.Event()
+        self._task = asyncio.create_task(self._run(stability.clamp(seconds)))
+        return True
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    async def _add(self, event: dict) -> None:
+        async with self._changed:
+            self.events.append(event)
+            self._changed.notify_all()
+
+    async def _run(self, seconds: int) -> None:
+        try:
+            async for event in self._measure(seconds, self._stop):
+                await self._add(event)
+            summary = stability.summarize(self.events)
+            result = {"type": "result", "summary": summary, "verdict": stability.verdict(summary), "at": time.time()}
+        except Exception as e:  # The page says it rather than waiting forever.
+            result = {"type": "failed", "message": str(e) or type(e).__name__}
+        self.running = False
+        await self._add(result)
+
+    async def follow(self) -> AsyncIterator[dict]:
+        """Every event of the last run, then the new ones until it ends."""
+        sent = 0
+        while True:
+            async with self._changed:
+                while sent >= len(self.events) and self.running:
+                    await self._changed.wait()
+                fresh, sent = self.events[sent:], len(self.events)
+                running = self.running
+            for event in fresh:
+                yield event
+            if not running and sent >= len(self.events):
+                return
+
+
 def _problem(message: str, status: int = 400, code: str = "") -> JSONResponse:
     return JSONResponse({"error": message, "code": code}, status)
 
@@ -140,9 +195,14 @@ async def _json(request: Request) -> dict | None:
     return body if isinstance(body, dict) else None
 
 
-def create_app(radar: Radar | None = None, join: Callable[..., Awaitable[None]] | None = None) -> Starlette:
-    """Tests pass a Radar over a fake scan and a `join` that joins nothing."""
+def create_app(
+    radar: Radar | None = None,
+    join: Callable[..., Awaitable[None]] | None = None,
+    runs: StabilityRuns | None = None,
+) -> Starlette:
+    """Tests pass a Radar over a fake scan, a `join` that joins nothing, and runs over a fake measure."""
     radar = radar or Radar()
+    runs = runs or StabilityRuns()
 
     async def joining(interface: str, ssid: str, password: str = "") -> dict:
         await (join or wifi.join)(interface, ssid, password)
@@ -189,8 +249,38 @@ def create_app(radar: Radar | None = None, join: Callable[..., Awaitable[None]] 
         except wifi.WifiError as e:
             return _problem(str(e), code=e.code)
 
+    async def stability_start(request: Request) -> Response:
+        body = await _json(request)
+        if body is None:
+            return _problem("Send it as JSON.")
+        if not runs.start(int(body.get("seconds") or stability.DEFAULT_SECONDS)):
+            return _problem("A stability test is running already.", 409, "running")
+        return JSONResponse({"ok": True})
+
+    async def stability_stop(request: Request) -> Response:
+        if await _json(request) is None:
+            return _problem("Send it as JSON.")
+        runs.stop()
+        return JSONResponse({"ok": True})
+
+    async def stability_events(request: Request) -> Response:
+        """The run's events as Server-Sent Events (lo9i passes them through as they come); the stream ends with it."""
+
+        async def stream() -> AsyncIterator[str]:
+            # Something at once, so lo9i sees the answer start before its first-byte limit.
+            yield f"event: hello\ndata: {json.dumps({'running': runs.running})}\n\n"
+            async for event in runs.follow():
+                yield f"data: {json.dumps(event)}\n\n"
+            yield "event: end\ndata: {}\n\n"
+
+        headers = {"cache-control": "no-store", "x-accel-buffering": "no"}
+        return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)
+
     return Starlette(
         routes=[
+            Route("/api/stability", stability_start, methods=["POST"]),
+            Route("/api/stability/stop", stability_stop, methods=["POST"]),
+            Route("/api/stability/events", stability_events),
             Route("/", index),
             Route("/api/state", state),
             Route("/api/connect", connect, methods=["POST"]),

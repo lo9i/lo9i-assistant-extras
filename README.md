@@ -175,7 +175,10 @@ newer version later.
   is `networksetup`'s. A **Wi-Fi radar** page in the web app lists the networks around with their signal bars
   (Connect on each, asking for the password of a new secured one), draws their signal over the last 10 minutes and how
   crowded each channel is (2.4 and 5 GHz), and has Switch to best, saying which it would pick and why. It scans every
-  15 seconds while it's open. Mac only, while lo9i runs in your login session. No speed tests.
+  15 seconds while it's open. A stability test, as a tool and on the page with live charts, pings the router and the
+  internet (1.1.1.1, 8.8.8.8) and times DNS once a second while reading the signal, and says where a problem is: the
+  Wi-Fi/router side, the internet/ISP side, DNS, or none. Mac only, while lo9i runs in your login session. No speed
+  tests.
 
 ## Versions
 
