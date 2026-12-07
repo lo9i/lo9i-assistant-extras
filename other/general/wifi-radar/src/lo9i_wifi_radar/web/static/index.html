@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wi-Fi Radar</title>
+  <link rel="icon" href="data:,">
+  <!-- Relative links: lo9i serves this under /wifi-radar/ (its daemon/pages.py). -->
+  <script src="static/theme.js"></script>
+  <link rel="stylesheet" href="static/app.css">
+  <script src="static/app.js" defer></script>
+</head>
+<!-- No header of its own: lo9i's sidebar names the page, and it has a top bar, as the app's pages do. Text with
+     data-t is written by app.js in the app's language. -->
+<body>
+  <header class="topbar">
+    <div class="title">
+      <h1 data-t="title">Wi-Fi</h1>
+      <p class="text-meta" id="status"></p>
+    </div>
+    <div class="actions">
+      <button class="btn btn--primary btn--sm" id="best-button" type="button" data-t="switchBest" disabled>Switch to best</button>
+    </div>
+  </header>
+
+  <main class="screen">
+    <p class="best-line text-meta" id="best-line"></p>
+
+    <section class="notice-card surface--glass" id="problem" hidden>
+      <p class="text-heading" id="problem-title"></p>
+      <p class="muted" id="problem-text"></p>
+      <button class="btn btn--neutral btn--sm" id="retry" type="button" data-t="checkAgain">Check again</button>
+    </section>
+
+    <div class="layout" id="content" hidden>
+      <section class="card surface--glass list-card" aria-labelledby="networks-title">
+        <header class="card-head">
+          <h2 class="card-title" id="networks-title" data-t="networks">Networks around</h2>
+          <span class="text-meta" id="networks-count"></span>
+        </header>
+        <ul class="networks" id="networks"></ul>
+      </section>
+
+      <div class="charts">
+        <section class="card surface--glass" aria-labelledby="signal-title">
+          <header class="card-head">
+            <h2 class="card-title" id="signal-title" data-t="signal">Signal</h2>
+            <span class="text-meta" data-t="signalHint">dBm, last 10 minutes</span>
+          </header>
+          <ul class="legend" id="signal-legend"></ul>
+          <div class="chart" id="signal-chart"></div>
+        </section>
+
+        <section class="card surface--glass" aria-labelledby="channels-title">
+          <header class="card-head">
+            <h2 class="card-title" id="channels-title" data-t="channels">Channels</h2>
+            <span class="text-meta" data-t="channelsHint">access points on each channel</span>
+          </header>
+          <p class="band-label micro-label">2.4 GHz</p>
+          <div class="chart" id="channels-24"></div>
+          <p class="band-label micro-label">5 GHz</p>
+          <div class="chart" id="channels-5"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div class="tooltip" id="tooltip" role="status" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
