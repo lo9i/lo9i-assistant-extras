@@ -1,16 +1,17 @@
 """MCP server over stdio: the Wi-Fi networks around the Mac, the one it's on, and joining one. lo9i starts it (see
 server.yaml). How it reads Wi-Fi, and why through an app of its own: wifi.py."""
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from lo9i_wifi_radar import wifi
+from lo9i_wifi_radar import stability, wifi
 
 INSTRUCTIONS = """\
-The Wi-Fi networks around the user's Mac (scan_networks), the one it's on (current_network), joining one (connect)
-and switching to the best one (connect_best). macOS shows network names only with Location Services allowed for
-WiFi Radar, this plugin's helper: when a tool says so, tell the user what to allow, as it says.
+The Wi-Fi networks around the user's Mac (scan_networks), the one it's on (current_network), joining one
+(connect), switching to the best one (connect_best), and a stability test of the path Mac → router → internet
+(stability_test) for an unstable, slow or dropping connection. macOS shows network names only with Location
+Services allowed for WiFi Radar, this plugin's helper: when a tool says so, tell the user what to allow, as it says.
 """
 
 mcp = MCPServer("wifi-radar", instructions=INSTRUCTIONS)
@@ -112,6 +113,27 @@ async def connect_best() -> str:
         return f"Switched to {why}{before}\n{result}"
     except wifi.WifiError as e:
         raise ToolError(str(e)) from None
+
+
+@mcp.tool(annotations=_READS)
+async def stability_test(ctx: Context, seconds: int = stability.DEFAULT_SECONDS) -> str:
+    """Test how stable the user's connection is, for `seconds` (default 30, at most 300): once a second it pings the
+    router and the internet (1.1.1.1, 8.8.8.8), times a DNS lookup and reads the Wi-Fi signal. Answers each one's
+    latency (min/avg/max/p95), jitter and loss, DNS failures and time, signal drops, and a verdict of where the
+    problem is: the Wi-Fi/router side, the internet/ISP side, DNS, or all fine. Use it when the user asks whether
+    their internet is stable, or why their Wi-Fi is slow or drops."""
+    if not stability.available():
+        raise ToolError("The stability test needs macOS's ping.")
+    seconds = stability.clamp(seconds)
+    events: list[dict] = []
+    elapsed = 0
+    async for event in stability.measure(seconds):
+        events.append(event)
+        if event["type"] == "sample" and int(event["t"]) > elapsed:
+            elapsed = int(event["t"])
+            await ctx.report_progress(min(elapsed, seconds), seconds, f"Testing the connection: {elapsed}/{seconds} s")
+    summary = stability.summarize(events)
+    return stability.describe(summary, stability.verdict(summary))
 
 
 def main() -> None:
