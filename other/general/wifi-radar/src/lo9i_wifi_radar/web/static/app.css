@@ -102,7 +102,7 @@ button, input { font: inherit; color: inherit; margin: 0; }
 .charts { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 @media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); } }
 
-.card { padding: 16px 0; min-width: 0; }
+.card { position: relative; padding: 16px 0; min-width: 0; }
 .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 16px 8px; }
 .card-title { font-size: var(--font-size-sm); font-weight: 600; }
 .band-label { padding: 8px 16px 0; }
@@ -197,4 +197,43 @@ button, input { font: inherit; color: inherit; margin: 0; }
   .topbar h1 { font-size: var(--font-size-lg); }
   .net { grid-template-columns: 20px minmax(0, 1fr) auto; }
   .net-rssi { display: none; }
+}
+
+/* Skeletons, before the first scan answers: the page's shape in blocks of the text's color, with a soft shimmer
+   (lo9i's web app has none of its own; these use its tokens, so both themes follow). */
+.skeleton { position: relative; display: inline-block; flex: none; overflow: hidden; border-radius: 6px; vertical-align: middle; background: color-mix(in srgb, var(--color-text-primary) 8%, transparent); }
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-text-primary) 8%, transparent), transparent); animation: shimmer 1.4s ease-in-out infinite; }
+.skeleton-text { height: 0.75em; }
+.skeleton-bars { height: 14px; border-radius: 3px; }
+.skeleton-block { display: block; width: 100%; border-radius: var(--radius-sm); }
+.skeleton-row .net-name { gap: 12px; }
+.skeleton-columns { display: flex; align-items: flex-end; justify-content: space-around; height: 80px; margin-bottom: 16px; border-bottom: 1px solid var(--grid); }
+.skeleton-columns .skeleton { width: min(24px, 5%); border-radius: 4px 4px 0 0; }
+.legend .skeleton { height: 10px; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+
+/* A later scan: what's shown stays; a sweep runs along the list's top edge, and the top bar says it's scanning. */
+body.scanning .list-card::before {
+  content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-accent) 70%, transparent), transparent) no-repeat;
+  background-size: 35% 100%; animation: sweep 1.6s ease-in-out infinite;
+}
+@keyframes sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+.scanning-pill { gap: 6px; background: color-mix(in srgb, var(--color-accent) 14%, transparent); color: var(--color-accent); }
+.pulse { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+
+/* A network being joined, until the scan after it comes: its row shimmers. */
+.networks li.pending { position: relative; overflow: hidden; }
+.networks li.pending::after { content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-text-primary) 7%, transparent), transparent); animation: shimmer 1.4s ease-in-out infinite; }
+.networks li.pending .net-action .btn, .networks li.pending .net-action .pill { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after, .networks li.pending::after, .pulse { animation: none; }
+  body.scanning .list-card::before { animation: none; background-size: 100% 100%; opacity: 0.5; }
+}
+
+/* A disabled Connect (while another network is joined) stays hidden off its row too. */
+@media (hover: hover) {
+  .networks li:not(:hover):not(:focus-within):not(.asking):not(.pending) .net-action .btn { opacity: 0; }
 }
