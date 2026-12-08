@@ -166,6 +166,12 @@ details > summary:hover { color: var(--color-text-primary); }
 .group-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; padding-bottom: 8px; border-bottom: 1px solid var(--color-divider); }
 .group-head .main { flex: 1 1 200px; }
 .group-head.editing { display: block; }
+/* The Assets page: a card per asset, sized to its content, as many to a row as fit, one on a phone; each as tall
+   as its own content, not its row's tallest. */
+.asset-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; align-items: start; }
+.asset-cards .group { min-width: 0; }
+.asset-cards .group-head .main, .asset-cards .row .main { flex-basis: 140px; }
+.asset-cards .actions { margin-left: auto; }
 
 /* A short label, as the app's pill. */
 .tag {
