@@ -109,11 +109,12 @@ button, input { font: inherit; color: inherit; margin: 0; }
 
 /* A network per row: its bars, its name, what it is, its signal, and Connect. */
 .networks li { border-top: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent); }
-/* About ten rows, the rest a scroll inside the card, under its header (each row is 40px and its 1px border). */
-#networks { max-height: calc(10 * 41px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent) transparent; }
-#networks::-webkit-scrollbar { width: 8px; }
-#networks::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, var(--color-text-primary) 22%, transparent); }
-#networks::-webkit-scrollbar-track { background: transparent; }
+/* About ten rows, the rest a scroll inside the card, under its header (each row is 40px and its 1px border).
+   The devices list (below) is the same, so both cards are the same height. */
+#networks, #devices-list { max-height: calc(10 * 41px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent) transparent; }
+#networks::-webkit-scrollbar, #devices-list::-webkit-scrollbar { width: 8px; }
+#networks::-webkit-scrollbar-thumb, #devices-list::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, var(--color-text-primary) 22%, transparent); }
+#networks::-webkit-scrollbar-track, #devices-list::-webkit-scrollbar-track { background: transparent; }
 .net { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 6px 16px; min-height: 40px; }
 .net.current { background: color-mix(in srgb, var(--color-accent) 8%, transparent); box-shadow: inset 3px 0 0 var(--color-accent); }
 .net-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -276,7 +277,7 @@ body.scanning .list-card::before {
 .devices-card .card-head { align-items: center; }
 .devices-title { display: flex; align-items: baseline; gap: 10px; }
 .devices li { border-top: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent); }
-.device { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem minmax(0, 9rem) 8.5rem; align-items: center; gap: 12px; padding: 6px 16px; min-height: 36px; }
+.device { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem minmax(0, 9rem) 8.5rem; align-items: center; gap: 12px; padding: 6px 16px; min-height: 40px; }
 .device-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .device-name .label { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .device-name .label.unnamed { color: var(--color-text-faint); font-weight: 400; }

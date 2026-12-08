@@ -101,7 +101,10 @@
     // A list from before, while the new one comes: said with when it was made.
     const stamp = running && fromBefore && meta.updated ? ` · ${T.asOf(when(meta.updated))}` : "";
     $("devices-count").textContent = counted + stamp;
-    $("devices-list").replaceChildren(
+    // The list scrolls inside its card (app.css): a refresh keeps where the user scrolled to.
+    const list = $("devices-list");
+    const scrolled = list.scrollTop;
+    list.replaceChildren(
       ...devices.map((d) => {
         const badges = [];
         if (d.router) badges.push(el("span", { class: "pill pill--accent", text: T.router }));
@@ -135,6 +138,7 @@
       }),
       ...(running && !fromBefore ? skeletonRows(["36%", "48%"]) : []),
     );
+    list.scrollTop = scrolled;
     $("devices-note").textContent = running ? "" : testing ? T.testing : meta.capped ? `${T.capped} ${T.note}` : T.note;
   }
 
