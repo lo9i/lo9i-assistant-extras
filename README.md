@@ -177,7 +177,10 @@ newer version later.
   crowded each channel is (2.4 and 5 GHz), and has Switch to best, saying which it would pick and why. It scans every
   15 seconds while it's open. A stability test, as a tool and on the page with live charts, pings the router and the
   internet (1.1.1.1, 8.8.8.8) and times DNS once a second while reading the signal, and says where a problem is: the
-  Wi-Fi/router side, the internet/ISP side, DNS, or none. Mac only, while lo9i runs in your login session. No speed
+  Wi-Fi/router side, the internet/ISP side, DNS, or none. It lists the devices on the network too (a tool, and a card
+  on the page): a ping of every address of the subnet fills the ARP table, which the helper app reads (macOS shows it
+  only to a process with local network access), with each one's Bonjour or DHCP name and its maker from a bundled copy
+  of the IEEE registry (from netaddr, BSD), never online. Mac only, while lo9i runs in your login session. No speed
   tests.
 
 ## Versions

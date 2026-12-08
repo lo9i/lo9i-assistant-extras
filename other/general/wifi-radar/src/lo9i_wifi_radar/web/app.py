@@ -23,7 +23,7 @@ from starlette.responses import FileResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from lo9i_wifi_radar import stability, wifi
+from lo9i_wifi_radar import devices, stability, wifi
 
 STATIC = Path(__file__).parent / "static"
 # A scan this recent answers the next request too.
@@ -199,6 +199,7 @@ def create_app(
     radar: Radar | None = None,
     join: Callable[..., Awaitable[None]] | None = None,
     runs: StabilityRuns | None = None,
+    find_devices: Callable[[], Awaitable[devices.Found]] | None = None,
 ) -> Starlette:
     """Tests pass a Radar over a fake scan, a `join` that joins nothing, and runs over a fake measure."""
     radar = radar or Radar()
@@ -249,10 +250,15 @@ def create_app(
         except wifi.WifiError as e:
             return _problem(str(e), code=e.code)
 
+    # One listing of the devices at a time; a stability test waits for it, and it for a test (list_devices).
+    listing = asyncio.Lock()
+
     async def stability_start(request: Request) -> Response:
         body = await _json(request)
         if body is None:
             return _problem("Send it as JSON.")
+        if listing.locked():
+            return _problem("The devices are being listed: start the test in a few seconds.", 409, "listing")
         if not runs.start(int(body.get("seconds") or stability.DEFAULT_SECONDS)):
             return _problem("A stability test is running already.", 409, "running")
         return JSONResponse({"ok": True})
@@ -276,8 +282,21 @@ def create_app(
         headers = {"cache-control": "no-store", "x-accel-buffering": "no"}
         return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)
 
+    async def list_devices(request: Request) -> Response:
+        """The devices on the network; one listing at a time. Refused while a stability test runs, whose numbers a
+        sweep of the subnet would skew."""
+        if runs.running:
+            return _problem("A stability test is running: list the devices after it.", 409, "testing")
+        async with listing:
+            try:
+                found = await (find_devices or devices.list_devices)()
+            except devices.DevicesError as e:
+                return _problem(str(e), 503, "devices")
+        return JSONResponse(found.as_dict() | {"at": time.time()}, headers={"cache-control": "no-store"})
+
     return Starlette(
         routes=[
+            Route("/api/devices", list_devices),
             Route("/api/stability", stability_start, methods=["POST"]),
             Route("/api/stability/stop", stability_stop, methods=["POST"]),
             Route("/api/stability/events", stability_events),
