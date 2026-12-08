@@ -1,6 +1,6 @@
 [project]
 name = "lo9i-wifi-radar"
-version = "1.5.1"
+version = "1.5.2"
 description = "The Wi-Fi networks around the Mac, and switching to the best one, for lo9i"
 requires-python = ">=3.12"
 dependencies = [

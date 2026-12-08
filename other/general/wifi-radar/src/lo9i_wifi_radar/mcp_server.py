@@ -121,9 +121,10 @@ async def connect_best() -> str:
 async def stability_test(ctx: Context, seconds: int = stability.DEFAULT_SECONDS) -> str:
     """Test how stable the user's connection is, for `seconds` (default 30, at most 300): once a second it pings the
     router and the internet (1.1.1.1, 8.8.8.8), times a DNS lookup and reads the Wi-Fi signal. Answers each one's
-    latency (min/avg/max/p95), jitter and loss, DNS failures and time, signal drops, and a verdict of where the
-    problem is: the Wi-Fi/router side, the internet/ISP side, DNS, or all fine. Use it when the user asks whether
-    their internet is stable, or why their Wi-Fi is slow or drops."""
+    latency (min/avg/max/p95), jitter and loss, DNS failures and time, signal drops, and a graded verdict: where any
+    trouble is (the Wi-Fi/router side, the internet/ISP side, DNS) and its level, ok (stable, an occasional spike is
+    normal on Wi-Fi), mild (some spikes or jitter, no real loss: not a problem) or problem. Use it
+    when the user asks whether their internet is stable, or why their Wi-Fi is slow or drops."""
     if not stability.available():
         raise ToolError("The stability test needs macOS's ping.")
     seconds = stability.clamp(seconds)
