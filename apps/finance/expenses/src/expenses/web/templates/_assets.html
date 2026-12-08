@@ -3,8 +3,10 @@
   {% if banner %}<p class="banner">{{ banner }}</p>{% endif %}
   {% include "_add_asset.html" %}
 
+  {# A card per asset with its obligations, as many to a row as fit (app.css's .asset-cards). #}
+  <div class="asset-cards">
   {% for g in groups %}
-  <div class="card group">
+  <article class="card group">
     {% if g.asset %}
     {% set a = g.asset %}
     <div class="group-head" id="asset-{{ a.id }}">
@@ -40,6 +42,7 @@
       {% endfor %}
     </div>
     {% with group = g.key, form = none, error = none, open = false %}{% include "_add_obligation.html" %}{% endwith %}
-  </div>
+  </article>
   {% endfor %}
+  </div>
 </section>
