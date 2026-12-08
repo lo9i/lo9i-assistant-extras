@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wi-Fi Radar</title>
   <link rel="icon" href="data:,">
-  <!-- Relative links: lo9i serves this under /wifi-radar/ (its daemon/pages.py). -->
-  <script src="static/theme.js"></script>
-  <link rel="stylesheet" href="static/app.css">
-  <script src="static/app.js" defer></script>
-  <script src="static/stability.js" defer></script>
-  <script src="static/devices.js" defer></script>
+  <!-- Relative links: lo9i serves this under /wifi-radar/ (its daemon/pages.py). ?v= is the plugin's version (app.py),
+       so an update's files replace what the browser kept. -->
+  <script src="static/theme.js?v=__VERSION__"></script>
+  <link rel="stylesheet" href="static/app.css?v=__VERSION__">
+  <script src="static/app.js?v=__VERSION__" defer></script>
+  <script src="static/stability.js?v=__VERSION__" defer></script>
+  <script src="static/devices.js?v=__VERSION__" defer></script>
 </head>
 <!-- No header of its own: lo9i's sidebar names the page, and it has a top bar, as the app's pages do. Text with
      data-t is written by app.js in the app's language. -->
