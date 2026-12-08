@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="static/app.css">
   <script src="static/app.js" defer></script>
   <script src="static/stability.js" defer></script>
+  <script src="static/devices.js" defer></script>
 </head>
 <!-- No header of its own: lo9i's sidebar names the page, and it has a top bar, as the app's pages do. Text with
      data-t is written by app.js in the app's language. -->
@@ -34,13 +35,28 @@
     </section>
 
     <div class="layout" id="content">
-      <section class="card surface--glass list-card" aria-labelledby="networks-title">
-        <header class="card-head">
-          <h2 class="card-title" id="networks-title" data-t="networks">Networks around</h2>
-          <span class="text-meta" id="networks-count"></span>
-        </header>
-        <ul class="networks" id="networks"></ul>
-      </section>
+      <div class="column">
+        <section class="card surface--glass list-card" aria-labelledby="networks-title">
+          <header class="card-head">
+            <h2 class="card-title" id="networks-title" data-t="networks">Networks around</h2>
+            <span class="text-meta" id="networks-count"></span>
+          </header>
+          <ul class="networks" id="networks"></ul>
+        </section>
+
+        <!-- The devices on the network (devices.js): listed on opening and on Refresh, never on a timer. -->
+        <section class="card surface--glass devices-card" id="devices" aria-labelledby="devices-title">
+          <header class="card-head">
+            <div class="devices-title">
+              <h2 class="card-title" id="devices-title">Devices</h2>
+              <span class="text-meta" id="devices-count"></span>
+            </div>
+            <button class="btn btn--ghost btn--sm" id="devices-button" type="button">Refresh</button>
+          </header>
+          <ul class="devices" id="devices-list"></ul>
+          <p class="text-meta devices-note" id="devices-note"></p>
+        </section>
+      </div>
 
       <div class="charts">
         <!-- The stability test (stability.js): compact until it runs. -->

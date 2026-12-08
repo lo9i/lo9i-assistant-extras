@@ -3,11 +3,15 @@
 // plugin starts with `open`: then macOS asks about it, and the permission is its own, not lo9i's.
 //
 //   WiFi Radar scan|current [--ask]
+//   WiFi Radar arp
 //
 // prints one JSON object: {"location": status, "interface": {...}, "networks": [...]} (networks only for scan).
-// With --ask, when the user hasn't been asked yet, it asks and waits for the answer.
+// With --ask, when the user hasn't been asked yet, it asks and waits for the answer. `arp` prints the kernel's ARP
+// table, {"arp": [{"ip", "index", "mac"}]}: macOS shows it only to a process with local network access, which an app
+// started with `open` has and the plugin's own Python doesn't.
 import CoreLocation
 import CoreWLAN
+import Darwin
 import Foundation
 
 final class Location: NSObject, CLLocationManagerDelegate {
@@ -129,10 +133,45 @@ func emit(_ object: [String: Any]) -> Never {
     exit(0)
 }
 
+/// The ARP table: sysctl {CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_FLAGS, RTF_LLINFO}, routing messages (net/route.h),
+/// each an rt_msghdr (92 bytes) then the IP's sockaddr_in and the link's sockaddr_dl. Entries with a MAC only.
+func arpTable() -> [[String: Any]] {
+    var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_FLAGS, RTF_LLINFO]
+    var size = 0
+    guard sysctl(&mib, 6, nil, &size, nil, 0) == 0 else { return [] }
+    var buffer = [UInt8](repeating: 0, count: size + 4096)
+    size = buffer.count
+    guard sysctl(&mib, 6, &buffer, &size, nil, 0) == 0 else { return [] }
+    var found: [[String: Any]] = []
+    var i = 0
+    while i + 4 <= size {
+        let length = Int(buffer[i]) | Int(buffer[i + 1]) << 8
+        if length == 0 { break }
+        defer { i += length }
+        let header = 92
+        guard length >= header + 16 else { continue }
+        let index = Int(buffer[i + 4]) | Int(buffer[i + 5]) << 8
+        let j = i + header
+        guard buffer[j + 1] == UInt8(AF_INET) else { continue }
+        let ip = (4..<8).map { String(buffer[j + $0]) }.joined(separator: ".")
+        let inLength = Int(buffer[j])
+        let k = j + (inLength == 0 ? 4 : (inLength + 3) & ~3)
+        guard k + 8 <= i + length, buffer[k + 1] == UInt8(AF_LINK), buffer[k + 6] == 6 else { continue }
+        let start = k + 8 + Int(buffer[k + 5])
+        guard start + 6 <= i + length else { continue }
+        let mac = buffer[start..<(start + 6)].map { String(format: "%02x", $0) }.joined(separator: ":")
+        found.append(["ip": ip, "index": index, "mac": mac])
+    }
+    return found
+}
+
 let arguments = CommandLine.arguments.dropFirst()
 let command = arguments.first ?? ""
+if command == "arp" {
+    emit(["arp": arpTable()])
+}
 guard command == "scan" || command == "current" else {
-    emit(["error": "usage: WiFi Radar scan|current [--ask]"])
+    emit(["error": "usage: WiFi Radar scan|current [--ask] | arp"])
 }
 let location = Location()
 if arguments.contains("--ask") {

@@ -213,7 +213,13 @@
     showScanning(false);
     if (state) render();
     schedule();
+    // The first scan done: what waits for it (devices.js) may start.
+    if (state && !ready) {
+      ready = true;
+      document.dispatchEvent(new CustomEvent("radar:ready"));
+    }
   }
+  let ready = false;
 
   // While a scan is on its way, what's shown stays, under a quiet sign that it's scanning: a pill in the top bar,
   // and a sweep along the list's top edge (app.css).
@@ -615,6 +621,7 @@
     // Pauses the scans (waiting for one on its way) while a stability test runs; they start again after it.
     async pauseScans(on) {
       testing = on;
+      document.dispatchEvent(new CustomEvent("radar:testing", { detail: on }));
       if (on) {
         clearTimeout(timer);
         await inflight;

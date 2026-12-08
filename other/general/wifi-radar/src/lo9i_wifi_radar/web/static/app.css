@@ -99,7 +99,7 @@ button, input { font: inherit; color: inherit; margin: 0; }
 
 /* The list on the left, the charts on the right; stacked on narrow screens. */
 .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.charts { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.charts, .column { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 @media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); } }
 
 .card { position: relative; padding: 16px 0; min-width: 0; }
@@ -265,3 +265,29 @@ body.scanning .list-card::before {
 :root[data-theme="light"] .verdict-mark { color: #ffffff; }
 .verdict-text { font-weight: 500; }
 .verdict .text-meta { margin-top: 2px; }
+
+/* The devices on the network (devices.js): one line each, the router and this Mac first. */
+.devices-card { position: relative; }
+.devices-card .card-head { align-items: center; }
+.devices-title { display: flex; align-items: baseline; gap: 10px; }
+.devices li { border-top: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent); }
+.device { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem minmax(0, 9rem) 8.5rem; align-items: center; gap: 12px; padding: 6px 16px; min-height: 36px; }
+.device-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.device-name .label { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device-name .label.unnamed { color: var(--color-text-faint); font-weight: 400; }
+.device-ip, .device-mac { font-family: var(--font-mono); font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: nowrap; }
+.device-vendor { font-size: var(--font-size-xs); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device-vendor.private { color: var(--color-text-faint); font-style: italic; }
+.devices-note { padding: 8px 16px 0; color: var(--color-text-faint); }
+.devices-note:empty { display: none; }
+/* A refresh keeps the list, with the same sweep as a scan along the card's top edge. */
+.devices-card.loading::before {
+  content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-accent) 70%, transparent), transparent) no-repeat;
+  background-size: 35% 100%; animation: sweep 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .devices-card.loading::before { animation: none; background-size: 100% 100%; opacity: 0.5; } }
+@media (max-width: 680px) {
+  .device { grid-template-columns: minmax(0, 1fr) auto; }
+  .device-vendor, .device-mac { display: none; }
+}
