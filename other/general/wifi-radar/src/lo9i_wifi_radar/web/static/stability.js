@@ -254,6 +254,20 @@
     return { start, targets, dnsN, dnsFailed, dnsTimes, signal, last };
   }
 
+  // For the Ask card (ask.js): the last test's verdict, in English for the assistant.
+  window.radar.context.stability = () => {
+    if (running) return "A stability test is running now.";
+    const result = events.find((e) => e.type === "result" || e.type === "failed");
+    if (!result) return "No stability test was run on this page yet.";
+    if (result.type === "failed") return `The last stability test failed: ${result.message}`;
+    const { code, reasons = [], level = "problem" } = result.verdict;
+    const E = TEXT.en;
+    const key = level === "mild" && E.verdicts[`${code}_mild`] ? `${code}_mild` : code;
+    const why = reasons.map((r) => E.reasons[r.code]?.(r.value, r) ?? r.code).join("; ");
+    const at = new Date((result.at || Date.now() / 1000) * 1000).toLocaleString("en");
+    return `Last stability test (${at}, ${level}): ${E.verdicts[key] || code}${why ? ` ${why}.` : ""}`;
+  };
+
   const avg = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 
   function draw() {

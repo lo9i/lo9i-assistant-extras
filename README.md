@@ -183,7 +183,8 @@ newer version later.
   of the IEEE registry (from netaddr, BSD), never online. The devices seen on each network (known by its router) are
   kept in the plugin's data folder: the page shows them at once and refreshes them in the background, and devices
   that stop answering show as offline with when they were last seen, for 7 days. Mac only, while lo9i runs in your
-  login session. No speed tests.
+  login session. No speed tests. An Ask card under the best network takes a question about what the page shows
+  (the networks, the devices, the last stability test) and answers it in the page's own conversation.
 
 ## Versions
 
@@ -223,6 +224,10 @@ that fails on a text the table lacks. whatsapp's is still only in English. A che
 A plugin that asks for a token or a password can check it when it's installed (`check:` in `server.yaml`: a
 command, or a tool of its MCP server), so a wrong one shows in the install dialog instead of on first use; what
 it writes is in lo9i's `docs/plugin-checks.md`. claude-code, telegram and contacts do.
+
+A plugin's page can show lo9i's Ask card, a small question box whose questions go to the assistant in that page's
+own conversation with a short text of what the page shows: include `/_lo9i/ask-card.js` and call
+`lo9i.mountAskCard(element, { getContext })`, as in lo9i's `docs/ask-card.md`. wifi-radar does.
 
 ## License
 

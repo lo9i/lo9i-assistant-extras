@@ -88,6 +88,9 @@ button, input { font: inherit; color: inherit; margin: 0; }
 .screen { max-width: 1600px; margin: 0 auto; padding: 0 16px 16px; }
 .best-line { min-height: 1.4em; margin: 0 0 12px; }
 .best-line strong { color: var(--color-text-primary); font-weight: 600; }
+/* The Ask card (ask.js): lo9i's, framed; compact, under the best network. */
+.ask-slot { max-width: 720px; margin: 0 0 12px; }
+.ask-slot:empty { display: none; }
 
 .surface--glass {
   background: var(--surface-glass-bg);

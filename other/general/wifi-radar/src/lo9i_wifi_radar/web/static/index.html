@@ -12,6 +12,9 @@
   <script src="static/app.js?v=__VERSION__" defer></script>
   <script src="static/stability.js?v=__VERSION__" defer></script>
   <script src="static/devices.js?v=__VERSION__" defer></script>
+  <!-- lo9i's own, at its root and not versioned: lo9i serves it to every page (its docs/ask-card.md). -->
+  <script src="/_lo9i/ask-card.js" defer></script>
+  <script src="static/ask.js?v=__VERSION__" defer></script>
 </head>
 <!-- No header of its own: lo9i's sidebar names the page, and it has a top bar, as the app's pages do. Text with
      data-t is written by app.js in the app's language. -->
@@ -28,6 +31,8 @@
 
   <main class="screen">
     <p class="best-line text-meta" id="best-line"></p>
+    <!-- The Ask card (ask.js): questions about what the page shows, answered in its own conversation. -->
+    <div class="ask-slot" id="ask"></div>
 
     <section class="notice-card surface--glass" id="problem" hidden>
       <p class="text-heading" id="problem-title"></p>

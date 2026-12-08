@@ -72,6 +72,21 @@
   // The network shown, by the SSID the Mac is on (app.js's scans): another one shows that network's devices.
   let ssid;
 
+  // For the Ask card (ask.js): the devices listed, in English for the assistant.
+  window.radar.context.devices = () => {
+    if (!rows) return "";
+    const devices = [...rows.values()].sort(order);
+    const online = devices.filter((d) => d.online !== false);
+    const offline = devices.length - online.length;
+    const listed = online.slice(0, 30).map((d) =>
+      [d.name || "unnamed", d.ip, d.private_mac ? "private address" : d.vendor, d.router ? "router" : "", d.this_mac ? "this Mac" : ""]
+        .filter(Boolean)
+        .join(" "),
+    );
+    const still = running ? " (a listing is still running)" : "";
+    return `${online.length} devices on the network${offline ? `, ${offline} seen before but offline` : ""}${still}: ${listed.join("; ")}.`;
+  };
+
   const key = (d) => d.mac || `ip:${d.ip}`;
   const order = (a, b) =>
     !a.router - !b.router || !a.this_mac - !b.this_mac || a.ip.split(".").map(Number).reduce((n, p) => n * 256 + p, 0) - b.ip.split(".").map(Number).reduce((n, p) => n * 256 + p, 0);

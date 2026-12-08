@@ -606,8 +606,23 @@
     resizing = setTimeout(() => state && !state.error && !$("content").hidden && (renderSignal(), renderChannels("channels-24", "2.4GHz"), renderChannels("channels-5", "5GHz")), 100);
   }).observe(document.body);
 
+  // What the page shows, for the Ask card (ask.js), in a few lines of English for the assistant.
+  function describeNetworks() {
+    if (!state) return "";
+    if (state.error) return `Wi-Fi problem: ${state.error.code || "unknown"}${state.error.message ? ` (${state.error.message})` : ""}`;
+    const current = state.networks.find((n) => n.current);
+    const on = current ? `Connected to ${current.ssid} (${current.rssi} dBm, ${current.band || "?"}, channel ${current.channel ?? "?"})` : "Not connected to any network";
+    const around = state.networks
+      .slice(0, 8)
+      .map((n) => `${n.ssid} ${n.rssi} dBm ${n.band || ""} ch ${n.channel ?? "?"}${n.saved ? " saved" : n.open ? " open" : ""}`.trim());
+    const best = state.best ? `Best: ${state.best.ssid} (${state.best.band || "?"}, ${state.best.rssi} dBm)${state.best.current ? ", already on it" : ""}` : "No saved or open network around";
+    return [`${on}.`, `${state.networks.length} networks around${state.hidden ? ` (${state.hidden} hidden)` : ""}: ${around.join("; ")}.`, `${best}.`].join("\n");
+  }
+
   // What stability.js shares with this page.
   window.radar = {
+    // Each part of the page says what it shows (`name: () => text`), which the Ask card sends with a question.
+    context: { networks: describeNetworks },
     language,
     el,
     svg,
