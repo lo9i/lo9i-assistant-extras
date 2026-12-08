@@ -9,6 +9,7 @@ isn't empty when the page opens again."""
 import argparse
 import asyncio
 import contextlib
+import importlib.metadata
 import json
 import os
 import socket
@@ -19,7 +20,7 @@ from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -29,6 +30,29 @@ STATIC = Path(__file__).parent / "static"
 # A scan this recent answers the next request too.
 FRESH_SECONDS = 10
 HISTORY_SECONDS = 10 * 60
+
+
+def _version() -> str:
+    try:
+        return importlib.metadata.version("lo9i-wifi-radar")
+    except importlib.metadata.PackageNotFoundError:
+        return "dev"
+
+
+def _index() -> str:
+    """The page, its files' links carrying the plugin's version: after an update the browser loads the new ones
+    rather than the ones it kept (a page whose new script met its old stylesheet drew the devices unstyled)."""
+    return (STATIC / "index.html").read_text().replace("__VERSION__", _version())
+
+
+class _Revalidated(StaticFiles):
+    """The page's files, which the browser asks about again before using what it kept (no-cache): without it, it
+    may go on using an old one after an update."""
+
+    def file_response(self, *args, **kwargs) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["cache-control"] = "no-cache"
+        return response
 
 
 def _point(point: dict) -> dict:
@@ -217,7 +241,7 @@ def create_app(
         return {"ok": True, "ssid": ssid, "connected": now is not None}
 
     async def index(request: Request) -> Response:
-        return FileResponse(STATIC / "index.html", headers={"cache-control": "no-cache"})
+        return HTMLResponse(_index(), headers={"cache-control": "no-cache"})
 
     async def state(request: Request) -> Response:
         return JSONResponse(await radar.state(), headers={"cache-control": "no-store"})
@@ -304,7 +328,7 @@ def create_app(
             Route("/api/state", state),
             Route("/api/connect", connect, methods=["POST"]),
             Route("/api/connect-best", connect_best, methods=["POST"]),
-            Mount("/static", StaticFiles(directory=STATIC), name="static"),
+            Mount("/static", _Revalidated(directory=STATIC), name="static"),
         ]
     )
 
