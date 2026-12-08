@@ -209,10 +209,13 @@ async def _save_host(request: Request, editing: str | None) -> Response:
             if not found.password and not values.get("remove_password"):
                 found = replace(found, password=saved.password)
             await service.change_host(editing, name, found)
+            request.app.state.probes.pop(editing, None)
+            request.app.state.probes.pop(name, None)
             for t in await service.tunnels(name):
                 await _tunnels(request).restart(t)
         else:
             await service.add_host(name, found)
+            request.app.state.probes.pop(name, None)
     except InvalidHostError as e:
         errors = e.errors
     except DuplicateHostError as e:

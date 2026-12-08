@@ -96,22 +96,37 @@
     if (host === picked) show(host);
   }
 
+  let socket = null;
   function check() {
+    socket?.close();
     const url = new URL(`statuses${location.search}`, document.baseURI);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    const socket = new WebSocket(url);
-    socket.addEventListener("message", (event) => {
+    const current = (socket = new WebSocket(url));
+    current.addEventListener("message", (event) => {
       const { host, html } = JSON.parse(event.data);
       replace(host, html);
     });
     // Without the socket (it couldn't open, or closed early), a row still checking asks for itself.
-    socket.addEventListener("close", () => {
+    current.addEventListener("close", () => {
+      if (current !== socket) return;
       for (const row of body.querySelectorAll("tr[data-checking]")) {
         const path = `hosts/${encodeURIComponent(row.dataset.host)}/row`;
         htmx.ajax("GET", path, { target: row, swap: "outerHTML" });
       }
     });
   }
+
+  // Check again: every row says it's checking, and comes again as its check ends.
+  function recheck() {
+    for (const row of rows()) {
+      row.setAttribute("data-checking", "");
+      row.cells[2].innerHTML = '<span class="faint">Checking…</span>';
+      row.cells[2].dataset.value = "2";
+      if (row.cells[3]) row.cells[3].innerHTML = '<span class="faint">…</span>';
+    }
+    check();
+  }
+  document.getElementById("recheck")?.addEventListener("click", recheck);
 
   search.addEventListener("input", filter);
   mark();

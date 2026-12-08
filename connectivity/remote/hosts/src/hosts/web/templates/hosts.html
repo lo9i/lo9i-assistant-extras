@@ -9,6 +9,7 @@
     {% endif %}
     <button class="btn btn--sm btn--neutral" hx-post="import" title="Adds the hosts of your SSH config (~/.ssh/config) that aren't here. Changes none, and never writes to it.">Re-import from SSH config</button>
     {% if hosts %}
+    <button id="recheck" class="btn btn--sm btn--neutral" title="Checks every host again: whether it answers, and its Herdr session.">Check again</button>
     <button class="btn btn--sm btn--neutral" hx-get="tunnels/new" hx-target="#tunnel-form" hx-swap="innerHTML">New tunnel</button>
     {% endif %}
     <button class="btn btn--sm btn--primary" hx-get="new-host" hx-target="#host-form" hx-swap="innerHTML">Add host</button>
