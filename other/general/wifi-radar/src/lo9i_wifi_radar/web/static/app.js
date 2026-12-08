@@ -330,6 +330,8 @@
     const list = $("networks");
     const networks = state.networks;
     $("networks-count").textContent = T.count(networks.length) + (state.hidden ? T.hidden(state.hidden) : "");
+    // The list scrolls inside its card (app.css): a refresh keeps where the user scrolled to.
+    const scrolled = list.scrollTop;
     list.replaceChildren(
       ...networks.map((network) => {
         const bands = [...new Set(network.points.map((p) => p.band).filter(Boolean))].map(band).join(" · ");
@@ -391,6 +393,7 @@
         return row;
       }),
     );
+    list.scrollTop = scrolled;
   }
 
   // Joining shows on its row (and on the best line for Switch to best) until the scan after it comes.
