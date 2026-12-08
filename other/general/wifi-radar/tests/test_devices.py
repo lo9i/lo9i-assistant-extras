@@ -40,3 +40,25 @@ def test_bonjour_lines_give_names_on_the_interface():
     assert devices.parse_browse(lines, 14) == [("Ana\u2019s MacBook Pro", "_airplay._tcp")]
     assert devices.clean_name("5C3A45A1B2C3@Living Room", "_raop._tcp") == "Living Room"
     assert devices.clean_name("pi [2c:cf:67:ec:e0:c5]", "_workstation._tcp") == "pi"
+
+
+async def test_the_page_streams_progress_then_the_devices():
+    import json
+
+    import httpx
+
+    from lo9i_wifi_radar.web.app import create_app
+
+    network = devices.Network("en0", "192.168.1.10", "255.255.255.0", "192.168.1.1")
+
+    async def find(progress):
+        progress({"type": "progress", "phase": "ping", "done": 100, "total": 253})
+        progress({"type": "progress", "phase": "names"})
+        return devices.Found(network, [devices.Device("192.168.1.1", "50:eb:f6:73:2e:00", router=True)], False)
+
+    app = create_app(find_devices=find)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://page") as client:
+        text = (await client.get("/api/devices/stream")).text
+    events = [json.loads(line[6:]) for line in text.splitlines() if line.startswith("data: ")]
+    assert [e.get("phase") or e["type"] for e in events] == ["start", "ping", "names", "devices"]
+    assert events[-1]["devices"][0]["router"] and not events[-1]["partial"]

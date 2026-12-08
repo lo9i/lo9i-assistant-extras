@@ -21,6 +21,7 @@ import ipaddress
 import re
 import socket
 import sys
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from functools import cache
 from pathlib import Path
@@ -190,18 +191,20 @@ async def current_network() -> Network:
     return Network(interface, ip, netmask, fields.get("gateway"))
 
 
-async def _ping(ip: str, limit: asyncio.Semaphore) -> None:
+async def _ping(ip: str, limit: asyncio.Semaphore, done: Callable[[], None]) -> None:
     async with limit:
         process = await asyncio.create_subprocess_exec(
             _PING, "-n", "-q", "-c", "1", "-W", str(_PING_WAIT_MS), ip,
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
         )  # fmt: skip
         await process.wait()
+    done()
 
 
-async def sweep(hosts: list[str]) -> None:
+async def sweep(hosts: list[str], done: Callable[[], None] = lambda: None) -> None:
+    """Pings each address once, many at a time; `done` is called after each."""
     limit = asyncio.Semaphore(_PINGS_AT_ONCE)
-    await asyncio.gather(*(_ping(ip, limit) for ip in hosts))
+    await asyncio.gather(*(_ping(ip, limit, done) for ip in hosts))
 
 
 # Names.
@@ -326,38 +329,85 @@ class Found:
         }
 
 
-async def list_devices() -> Found:
-    if sys.platform != "darwin":
-        raise DevicesError("Listing devices works only on macOS.")
-    network = await current_network()
-    hosts, capped = sweep_hosts(network.ip, network.netmask)
-    index = socket.if_nametoindex(network.interface)
-    _, names = await asyncio.gather(sweep(hosts), bonjour(index))
-    swept = set(hosts)
-    devices: dict[str, Device] = {}
+# How often the devices found so far are read during the sweep, and progress said at most.
+_PARTIAL_SECONDS = 1.0
+_PROGRESS_SECONDS = 0.12
+
+
+async def _arp(index: int, swept: set[str]) -> dict[str, str]:
+    """IP → MAC on the interface, among the swept addresses."""
     try:
         entries = (await wifi.read("arp")).get("arp", [])
     except wifi.WifiError as e:
         raise DevicesError(str(e)) from None
-    for entry in entries:
-        ip, mac = entry["ip"], entry["mac"]
-        if entry["index"] != index or ip not in swept or mac in ("ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00"):
-            continue
-        devices[ip] = Device(ip, normalize_mac(mac))
+    return {
+        e["ip"]: normalize_mac(e["mac"])
+        for e in entries
+        if e["index"] == index and e["ip"] in swept and e["mac"] not in ("ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00")
+    }
+
+
+async def list_devices(progress: Callable[[dict], None] | None = None) -> Found:
+    """The devices on the network. `progress` hears how it goes, for the page: {"type": "progress", "phase": "ping",
+    "done", "total"}, then {"phase": "names"}, and {"type": "devices", "partial": True, ...} with those found so far
+    (without their Bonjour names) about once a second while the sweep runs."""
+    if sys.platform != "darwin":
+        raise DevicesError("Listing devices works only on macOS.")
+    say = progress or (lambda event: None)
+    network = await current_network()
+    hosts, capped = sweep_hosts(network.ip, network.netmask)
+    index = socket.if_nametoindex(network.interface)
+    swept = set(hosts)
+    loop = asyncio.get_running_loop()
     my_mac, my_name = await asyncio.to_thread(_this_mac)
-    devices[network.ip] = Device(network.ip, normalize_mac(my_mac) if my_mac else None, this_mac=True)
-    if my_name:
+    reverse: dict[str, str] = {}
+
+    def build(macs: dict[str, str], names: dict[str, list[str]]) -> Found:
+        devices = {ip: Device(ip, mac) for ip, mac in macs.items()}
+        devices[network.ip] = Device(network.ip, normalize_mac(my_mac) if my_mac else None, this_mac=True)
         devices[network.ip].hostname = my_name
-    reverse = await reverse_names([ip for ip, d in devices.items() if not d.this_mac])
-    for ip, device in devices.items():
-        device.names = names.get(ip, [])
-        device.hostname = device.hostname or reverse.get(ip)
-        device.router = ip == network.gateway
-        if device.mac:
-            device.private_mac = is_private(device.mac)
-            device.vendor = vendor(device.mac)
-    ordered = sorted(devices.values(), key=lambda d: (not d.router, not d.this_mac, ipaddress.IPv4Address(d.ip)))
-    return Found(network, ordered, capped)
+        for ip, device in devices.items():
+            device.names = names.get(ip, [])
+            device.hostname = device.hostname or reverse.get(ip)
+            device.router = ip == network.gateway
+            if device.mac:
+                device.private_mac = is_private(device.mac)
+                device.vendor = vendor(device.mac)
+        ordered = sorted(devices.values(), key=lambda d: (not d.router, not d.this_mac, ipaddress.IPv4Address(d.ip)))
+        return Found(network, ordered, capped)
+
+    pinged = 0
+    said_at = 0.0
+
+    def pinged_one() -> None:
+        nonlocal pinged, said_at
+        pinged += 1
+        if pinged == len(hosts) or loop.time() - said_at >= _PROGRESS_SECONDS:
+            said_at = loop.time()
+            say({"type": "progress", "phase": "ping", "done": pinged, "total": len(hosts)})
+
+    say({"type": "progress", "phase": "ping", "done": 0, "total": len(hosts)})
+    sweeping = asyncio.create_task(sweep(hosts, pinged_one))
+    naming = asyncio.create_task(bonjour(index))
+    try:
+        # Those that answered so far, with their makers and the router's names for them.
+        while not sweeping.done():
+            await asyncio.wait({sweeping}, timeout=_PARTIAL_SECONDS)
+            if sweeping.done() or progress is None:
+                continue
+            with contextlib.suppress(DevicesError):
+                macs = await _arp(index, swept)
+                reverse |= await reverse_names([ip for ip in macs if ip not in reverse])
+                say({"type": "devices", "partial": True, **build(macs, {}).as_dict()})
+        await sweeping
+        say({"type": "progress", "phase": "names"})
+        macs = await _arp(index, swept)
+        reverse |= await reverse_names([ip for ip in macs if ip not in reverse])
+        names = await naming
+    finally:
+        for task in (sweeping, naming):
+            task.cancel()
+    return build(macs, names)
 
 
 def describe(found: Found) -> str:
