@@ -124,7 +124,7 @@ async def read_screen(
 def _host(h: Host, probe: Probe | None) -> dict[str, Any]:
     out: dict[str, Any] = {"name": h.name, "address": str(h.address or ""), "last_connected": h.last_connected}
     if probe is not None:
-        out |= {"reachable": probe.reachable, "herdr_installed": probe.installed, "session_running": probe.session}
+        out |= {"reachable": probe.reachable, "connected": probe.connected, "herdr_installed": probe.installed, "session_running": probe.session}
         if probe.problem:
             out["problem"] = probe.problem
     return out

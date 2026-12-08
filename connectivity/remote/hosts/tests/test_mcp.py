@@ -57,7 +57,7 @@ async def test_checking_says_which_answer_and_run_herdr(ssh: FakeSsh):
     listed = (await call("list_hosts", {})).structured_content["result"]
     nas, pi = listed  # By name.
     assert (pi["reachable"], pi["herdr_installed"], pi["session_running"]) == (True, True, True)
-    assert not nas["reachable"] and "refused the connection" in nas["problem"]
+    assert nas["reachable"] and not nas["connected"] and "refused the connection" in nas["problem"]
 
 
 async def test_a_command_comes_back_with_its_output_and_exit_code(ssh: FakeSsh, monkeypatch):

@@ -177,6 +177,8 @@ textarea.input { min-height: 5.5rem; resize: vertical; }
 .status-dot { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; vertical-align: middle; background: var(--tone, var(--color-text-faint)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone, var(--color-text-faint)) 18%, transparent); }
 .status-dot.online { --tone: var(--color-success); }
 .status-dot.offline { --tone: var(--color-danger); }
+.status-dot.warning { --tone: var(--color-warning, #e0a030); }
+.pill--warning { background: color-mix(in srgb, var(--color-warning, #e0a030) 18%, transparent); color: var(--color-warning, #e0a030); }
 
 /* The hosts table: the app's data table, with sortable headers and rows that open their host. */
 

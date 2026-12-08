@@ -17,7 +17,7 @@ import re
 import secrets
 from dataclasses import dataclass
 
-from .ssh import SSH_FAILED, TIMED_OUT, Result, Ssh, lasting, problem
+from .ssh import SSH_FAILED, TIMED_OUT, Result, Ssh, down, lasting, problem
 
 SESSION = "lo9i"
 INSTALLER = "https://herdr.dev/install.sh"
@@ -142,11 +142,14 @@ class BusyError(HerdrError):
 
 @dataclass(frozen=True)
 class Probe:
+    # The host answered on the network (it's up), whether or not ssh could sign in.
     reachable: bool
     installed: bool = False
     # lo9i's Herdr session is running on the host.
     session: bool = False
     problem: str = ""
+    # ssh signed in and ran the check; False when the host is down, or up but the sign-in failed (`problem`).
+    connected: bool = True
 
 
 @dataclass(frozen=True)
@@ -166,7 +169,8 @@ class Herdr:
         """Whether the host answers, has Herdr, and runs lo9i's session. Never waits for anyone to answer ssh."""
         result = await self._ssh.run(host, _PROBE, timeout=12)
         if result.code in (SSH_FAILED, TIMED_OUT):
-            return Probe(False, problem=_unreachable(host, result.err, result.code))
+            up = result.code != TIMED_OUT and not down(result.err)
+            return Probe(up, problem=_unreachable(host, result.err, result.code), connected=False)
         if result.code == NOT_INSTALLED:
             return Probe(True)
         return Probe(True, installed=True, session=_running(result.out))
@@ -272,7 +276,9 @@ def _unreachable(host: str, err: str, code: int) -> str:
     if code == TIMED_OUT:
         return f"{host} didn't answer in time."
     reason = problem(err)
-    return f"Can't reach {host}: {reason}" + (" Check its details on the Hosts page." if lasting(err) else "")
+    if down(err):
+        return f"Can't reach {host}: {reason}"
+    return f"{host} is up, but ssh can't connect: {reason}" + (" Check its details on the Hosts page." if lasting(err) else "")
 
 
 def _herdr_error(text: str) -> str:

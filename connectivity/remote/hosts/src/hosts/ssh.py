@@ -27,15 +27,18 @@ _PROBLEMS = (
     ("no route to host", "there's no network path to it from here."),
     ("network is unreachable", "there's no network path to it from here."),
     ("connection refused", "it refused the connection. Is its SSH server running?"),
-    ("host key verification failed", "its identity (host key) isn't the one this computer knows for it."),
-    ("identification has changed", "its identity (host key) isn't the one this computer knows for it."),
-    ("permission denied", "it didn't accept this computer's SSH key, or the host's password."),
-    ("too many authentication failures", "it didn't accept this computer's SSH key, or the host's password."),
+    ("identification has changed", "its host key changed: it isn't the one saved for it in ~/.ssh/known_hosts. If it was reinstalled, remove the old key from known_hosts."),
+    ("host key verification failed", "its host key isn't the one saved for it in ~/.ssh/known_hosts, or none is saved."),
+    ("permission denied", "sign-in was refused: it didn't accept this computer's SSH key, or the host's password."),
+    ("too many authentication failures", "sign-in was refused: it didn't accept this computer's SSH key, or the host's password."),
     ("connection closed", "it closed the connection."),
     ("closed by remote host", "it closed the connection."),
     ("connection reset", "the connection was cut."),
     ("broken pipe", "the connection was cut."),
 )
+# What ssh says when the host itself didn't answer: it's down, or not on this network. Anything else means it
+# answered (it's up) but the connection or sign-in failed.
+_DOWN = ("could not resolve hostname", "timed out", "no route to host", "network is unreachable")
 # Problems trying again won't fix: the user has to do something first.
 _LASTING = ("host key verification failed", "identification has changed", "permission denied", "too many auth")
 
@@ -101,6 +104,12 @@ def problem(err: str, otherwise: str | None = None) -> str:
         return otherwise
     lines = [line.strip() for line in err.splitlines() if line.strip()]
     return lines[-1] if lines else "the connection failed."
+
+
+def down(err: str) -> bool:
+    """Whether the host didn't answer at all, as opposed to answering and refusing or failing the sign-in."""
+    lowered = err.lower()
+    return any(found in lowered for found in _DOWN)
 
 
 def lasting(err: str) -> bool:

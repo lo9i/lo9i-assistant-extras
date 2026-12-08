@@ -10,11 +10,12 @@
       {# How many of its tunnels are on, kept current by its tunnels' card (_tunnels.html). #}
       <span id="tunnels-count"></span>
       {% if probe is none %}<span class="pill">Checking…</span>
+      {% elif probe.reachable and not probe.connected %}<span class="pill pill--accent">Online</span><span class="pill pill--warning" title="{{ probe.problem }}">Can't sign in</span>
       {% elif probe.reachable %}<span class="pill pill--accent">Online</span>
       {% else %}<span class="pill pill--danger" title="{{ probe.problem }}">Offline</span>{% endif %}
     </div>
   </header>
-  {% if offline %}<p class="text-meta">{{ probe.problem }}</p>{% endif %}
+  {% if probe is not none and probe.problem %}<p class="text-meta">{{ probe.problem }}</p>{% endif %}
   <dl>
     <dt class="micro-label">Address</dt>
     <dd class="mono">{{ h.address or '—' }}</dd>
@@ -27,7 +28,7 @@
     </dd>
     <dt class="micro-label">Session</dt>
     <dd>
-      {% if probe is none or not probe.reachable %}—
+      {% if probe is none or not probe.connected %}—
       {% elif probe.session %}Running
       {% elif probe.installed %}Not running
       {% else %}No Herdr: its terminal installs it{% endif %}
