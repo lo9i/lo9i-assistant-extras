@@ -40,9 +40,6 @@
 
     <div class="layout" id="content">
       <div class="column">
-        <!-- The Ask card (ask.js): lo9i's own card, questions about what the page shows, answered in its own
-             conversation. First in the column, above the networks. -->
-        <div class="ask-slot" id="ask"></div>
         <section class="card surface--glass list-card" aria-labelledby="networks-title">
           <header class="card-head">
             <h2 class="card-title" id="networks-title" data-t="networks">Networks around</h2>
@@ -109,6 +106,10 @@
           </div>
           <div class="verdict" id="stability-verdict" hidden></div>
         </section>
+
+        <!-- The Ask card (ask.js): lo9i's own card, questions about what the page shows, answered in its own
+             conversation. Last in the column, under the stability test. -->
+        <div class="ask-slot" id="ask"></div>
       </div>
     </div>
   </main>
