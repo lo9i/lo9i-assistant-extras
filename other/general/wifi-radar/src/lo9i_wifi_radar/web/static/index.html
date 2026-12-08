@@ -31,8 +31,6 @@
 
   <main class="screen">
     <p class="best-line text-meta" id="best-line"></p>
-    <!-- The Ask card (ask.js): questions about what the page shows, answered in its own conversation. -->
-    <div class="ask-slot" id="ask"></div>
 
     <section class="notice-card surface--glass" id="problem" hidden>
       <p class="text-heading" id="problem-title"></p>
@@ -42,6 +40,9 @@
 
     <div class="layout" id="content">
       <div class="column">
+        <!-- The Ask card (ask.js): lo9i's own card, questions about what the page shows, answered in its own
+             conversation. First in the column, above the networks. -->
+        <div class="ask-slot" id="ask"></div>
         <section class="card surface--glass list-card" aria-labelledby="networks-title">
           <header class="card-head">
             <h2 class="card-title" id="networks-title" data-t="networks">Networks around</h2>
