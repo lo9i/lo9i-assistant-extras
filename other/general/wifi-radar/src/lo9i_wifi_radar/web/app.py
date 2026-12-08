@@ -24,7 +24,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from lo9i_wifi_radar import devices, stability, wifi
+from lo9i_wifi_radar import devices, devices_cache, stability, wifi
 
 STATIC = Path(__file__).parent / "static"
 # A scan this recent answers the next request too.
@@ -224,8 +224,12 @@ def create_app(
     join: Callable[..., Awaitable[None]] | None = None,
     runs: StabilityRuns | None = None,
     find_devices: Callable[..., Awaitable[devices.Found]] | None = None,
+    cache: devices_cache.DeviceCache | None = None,
+    find_key: Callable[[], Awaitable[tuple[devices.Network, str | None]]] | None = None,
 ) -> Starlette:
-    """Tests pass a Radar over a fake scan, a `join` that joins nothing, and runs over a fake measure."""
+    """Tests pass a Radar over a fake scan, a `join` that joins nothing, runs over a fake measure, a listing of fake
+    devices, and a cache in a folder of their own with the network it's on."""
+    cache = cache or devices_cache.DeviceCache()
     radar = radar or Radar()
     runs = runs or StabilityRuns()
 
@@ -306,17 +310,18 @@ def create_app(
         headers = {"cache-control": "no-store", "x-accel-buffering": "no"}
         return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)
 
-    async def list_devices(request: Request) -> Response:
-        """The devices on the network; one listing at a time. Refused while a stability test runs, whose numbers a
-        sweep of the subnet would skew."""
-        if runs.running:
-            return _problem("A stability test is running: list the devices after it.", 409, "testing")
-        async with listing:
-            try:
-                found = await (find_devices or devices.list_devices)()
-            except devices.DevicesError as e:
-                return _problem(str(e), 503, "devices")
-        return JSONResponse(found.as_dict() | {"at": time.time()}, headers={"cache-control": "no-store"})
+    async def cached_devices(request: Request) -> Response:
+        """The devices kept for the network the Mac is on (devices_cache.py), to show at once while a listing runs:
+        {"network_key", "updated", "devices"}, or devices null for a network not listed before."""
+        try:
+            _, key = await (find_key or devices.network_key)()
+        except devices.DevicesError as e:
+            return _problem(str(e), 503, "devices")
+        entry = cache.network(key) or {}
+        return JSONResponse(
+            {"network_key": key, "updated": entry.get("updated"), "devices": entry.get("devices")},
+            headers={"cache-control": "no-store"},
+        )
 
     async def stream_devices(request: Request) -> Response:
         """The devices as Server-Sent Events: progress (pings done, then names), the devices found so far, and at
@@ -334,7 +339,14 @@ def create_app(
                 async def run() -> None:
                     try:
                         found = await (find_devices or devices.list_devices)(queue.put_nowait)
-                        queue.put_nowait({"type": "devices", "partial": False, **found.as_dict(), "at": time.time()})
+                        final = found.as_dict()
+                        # Merged with what was seen on this network before: those not answering now stay, offline.
+                        if key := found.router_mac:
+                            entry = cache.update(
+                                key, final["devices"], subnet=final["subnet"], gateway=final["gateway"]
+                            )
+                            final |= {"devices": entry["devices"], "updated": entry["updated"]}
+                        queue.put_nowait({"type": "devices", "partial": False, **final, "at": time.time()})
                     except devices.DevicesError as e:
                         queue.put_nowait({"type": "error", "code": "devices", "message": str(e)})
                     queue.put_nowait(None)
@@ -351,7 +363,7 @@ def create_app(
 
     return Starlette(
         routes=[
-            Route("/api/devices", list_devices),
+            Route("/api/devices/cached", cached_devices),
             Route("/api/devices/stream", stream_devices),
             Route("/api/stability", stability_start, methods=["POST"]),
             Route("/api/stability/stop", stability_stop, methods=["POST"]),

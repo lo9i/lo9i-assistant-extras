@@ -283,6 +283,8 @@ body.scanning .list-card::before {
 .device-ip, .device-mac { font-family: var(--font-mono); font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: nowrap; }
 .device-vendor { font-size: var(--font-size-xs); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .device-vendor.private { color: var(--color-text-faint); font-style: italic; }
+#devices-list li.offline .device { opacity: 0.55; }
+#devices-list li.offline .device-vendor { font-style: normal; }
 .devices-note { padding: 8px 16px 0; color: var(--color-text-faint); }
 .devices-note:empty { display: none; }
 /* A refresh keeps the list, with the same sweep as a scan along the card's top edge. */

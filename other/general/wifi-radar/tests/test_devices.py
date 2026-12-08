@@ -42,11 +42,12 @@ def test_bonjour_lines_give_names_on_the_interface():
     assert devices.clean_name("pi [2c:cf:67:ec:e0:c5]", "_workstation._tcp") == "pi"
 
 
-async def test_the_page_streams_progress_then_the_devices():
+async def test_the_page_streams_progress_then_the_devices_and_keeps_them(tmp_path):
     import json
 
     import httpx
 
+    from lo9i_wifi_radar.devices_cache import DeviceCache
     from lo9i_wifi_radar.web.app import create_app
 
     network = devices.Network("en0", "192.168.1.10", "255.255.255.0", "192.168.1.1")
@@ -56,9 +57,15 @@ async def test_the_page_streams_progress_then_the_devices():
         progress({"type": "progress", "phase": "names"})
         return devices.Found(network, [devices.Device("192.168.1.1", "50:eb:f6:73:2e:00", router=True)], False)
 
-    app = create_app(find_devices=find)
+    async def find_key():
+        return network, "50:eb:f6:73:2e:00"
+
+    app = create_app(find_devices=find, cache=DeviceCache(tmp_path), find_key=find_key)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://page") as client:
+        assert (await client.get("/api/devices/cached")).json()["devices"] is None
         text = (await client.get("/api/devices/stream")).text
+        kept = (await client.get("/api/devices/cached")).json()
     events = [json.loads(line[6:]) for line in text.splitlines() if line.startswith("data: ")]
     assert [e.get("phase") or e["type"] for e in events] == ["start", "ping", "names", "devices"]
     assert events[-1]["devices"][0]["router"] and not events[-1]["partial"]
+    assert [d["ip"] for d in kept["devices"]] == ["192.168.1.1"] and kept["updated"]

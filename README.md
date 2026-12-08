@@ -180,8 +180,10 @@ newer version later.
   Wi-Fi/router side, the internet/ISP side, DNS, or none. It lists the devices on the network too (a tool, and a card
   on the page): a ping of every address of the subnet fills the ARP table, which the helper app reads (macOS shows it
   only to a process with local network access), with each one's Bonjour or DHCP name and its maker from a bundled copy
-  of the IEEE registry (from netaddr, BSD), never online. Mac only, while lo9i runs in your login session. No speed
-  tests.
+  of the IEEE registry (from netaddr, BSD), never online. The devices seen on each network (known by its router) are
+  kept in the plugin's data folder: the page shows them at once and refreshes them in the background, and devices
+  that stop answering show as offline with when they were last seen, for 7 days. Mac only, while lo9i runs in your
+  login session. No speed tests.
 
 ## Versions
 

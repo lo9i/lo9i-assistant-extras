@@ -213,13 +213,9 @@
     showScanning(false);
     if (state) render();
     schedule();
-    // The first scan done: what waits for it (devices.js) may start.
-    if (state && !ready) {
-      ready = true;
-      document.dispatchEvent(new CustomEvent("radar:ready"));
-    }
+    // Each scan's state, for what follows the network the Mac is on (devices.js).
+    if (state) document.dispatchEvent(new CustomEvent("radar:state", { detail: state }));
   }
-  let ready = false;
 
   // While a scan is on its way, what's shown stays, under a quiet sign that it's scanning: a pill in the top bar,
   // and a sweep along the list's top edge (app.css).
