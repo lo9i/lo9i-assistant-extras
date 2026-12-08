@@ -29,18 +29,37 @@ _DNS_TIMEOUT = 2.0
 _REPLY = re.compile(r"icmp_seq=(\d+) .*time=([\d.]+) ms")
 _TIMEOUT = re.compile(r"Request timeout for icmp_seq (\d+)")
 
-# Past these, a part of the path is a problem. Loss in percent, times in ms.
-GATEWAY_LOSS = 2.0
-GATEWAY_P95 = 50.0
+# How bad each part of the path is, all in one place. A verdict has a level: ok (stable; a spike now and then is
+# normal on Wi-Fi), mild (spikes or jitter worth knowing about, no real loss) or problem (real loss, frequent spikes
+# or drops, or slow all along). Loss in percent, times in ms, shares of a run's replies or samples.
+OK, MILD, PROBLEM = 0, 1, 2
+LEVELS = ("ok", "mild", "problem")
+# Loss is a problem past this share, and with at least LOSS_MIN_LOST pings lost; any less is mild.
+LOSS_PROBLEM_PCT = 2.0
+LOSS_MIN_LOST = 2
+# A reply slower than this is a spike: the router answers over Wi-Fi in a few ms, the internet in tens.
+GATEWAY_SPIKE_MS = 50.0
+INTERNET_SPIKE_MS = 150.0
+# Spikes in up to this share of the replies are ok (noted); more is mild; past SPIKES_PROBLEM_SHARE, a problem.
+SPIKES_OK_SHARE = 0.05
+SPIKES_PROBLEM_SHARE = 0.25
+# A median past these is slow all along: a problem.
+GATEWAY_SLOW_MS = 100.0
+INTERNET_SLOW_MS = 250.0
+# Jitter (average change between replies) past these is mild.
 GATEWAY_JITTER = 20.0
-INTERNET_LOSS = 2.0
-INTERNET_P95 = 150.0
 INTERNET_JITTER = 30.0
+# DNS: failures past this share (and at least 2) or an average past DNS_SLOW_MS are a problem; one failure, or an
+# average past DNS_MILD_MS, mild.
 DNS_FAILURES = 5.0
-DNS_AVG = 300.0
-WEAK_RSSI = -75
-# A sample this far under the run's median signal, or the link gone, is a drop.
+DNS_MILD_MS = 300.0
+DNS_SLOW_MS = 1000.0
+# A signal sample this far under the run's median is a dip; dips in up to DIPS_OK_SHARE of the samples are ok, more
+# mild, past DIPS_PROBLEM_SHARE (or the link gone at all) a problem.
 DROP_DB = 10
+DIPS_OK_SHARE = 0.05
+DIPS_PROBLEM_SHARE = 0.15
+WEAK_RSSI = -75
 
 
 def clamp(seconds: int | float) -> int:
@@ -209,7 +228,7 @@ class Latency:
     def loss(self) -> float:
         return 100.0 * (self.sent - len(self.replies)) / self.sent if self.sent else 0.0
 
-    def stats(self) -> dict:
+    def stats(self, spike_ms: float) -> dict:
         if not self.replies:
             return {"sent": self.sent, "received": 0, "loss_pct": round(self.loss, 1)}
         ordered = sorted(self.replies)
@@ -225,9 +244,11 @@ class Latency:
             "loss_pct": round(self.loss, 1),
             "min_ms": round(ordered[0], 1),
             "avg_ms": round(statistics.fmean(ordered), 1),
+            "median_ms": round(statistics.median(ordered), 1),
             "max_ms": round(ordered[-1], 1),
             "p95_ms": round(p95, 1),
             "jitter_ms": round(jitter, 1),
+            "spikes": sum(1 for r in self.replies if r > spike_ms),
         }
 
 
@@ -264,7 +285,10 @@ def summarize(events: list[dict]) -> dict:
     return {
         "seconds": start.get("seconds"),
         "gateway": start.get("gateway"),
-        "targets": {name: latency.stats() for name, latency in targets.items()},
+        "targets": {
+            name: latency.stats(GATEWAY_SPIKE_MS if name == "gateway" else INTERNET_SPIKE_MS)
+            for name, latency in targets.items()
+        },
         "dns": dns,
         "wifi": _wifi_stats(wifi),
     }
@@ -296,67 +320,109 @@ def _internet(summary: dict) -> list[dict]:
     return [s for name, s in summary["targets"].items() if name != "gateway"]
 
 
+def _judge(stats: dict, side: str) -> tuple[int, list[dict]]:
+    """How bad one target's pings were, and why: (level, reasons), each reason with its own level."""
+    gateway = side == "gateway"
+    spike_ms, slow_ms, jitter_ms = (
+        (GATEWAY_SPIKE_MS, GATEWAY_SLOW_MS, GATEWAY_JITTER)
+        if gateway
+        else (INTERNET_SPIKE_MS, INTERNET_SLOW_MS, INTERNET_JITTER)
+    )
+    reasons: list[dict] = []
+    lost = stats["sent"] - stats["received"]
+    if lost:
+        bad = lost >= LOSS_MIN_LOST and stats["loss_pct"] > LOSS_PROBLEM_PCT
+        reasons.append({"code": f"{side}_loss", "value": stats["loss_pct"], "level": PROBLEM if bad else MILD})
+    if stats["received"]:
+        if stats["median_ms"] > slow_ms:
+            reasons.append({"code": f"{side}_slow", "value": stats["median_ms"], "level": PROBLEM})
+        spikes = stats["spikes"]
+        if spikes:
+            share = spikes / stats["received"]
+            level = PROBLEM if share > SPIKES_PROBLEM_SHARE else MILD if share > SPIKES_OK_SHARE else OK
+            reasons.append(
+                {"code": f"{side}_spikes", "value": spikes, "max": stats["max_ms"], "over": spike_ms, "level": level}
+            )
+        if stats["jitter_ms"] > jitter_ms:
+            reasons.append({"code": f"{side}_jitter", "value": stats["jitter_ms"], "level": MILD})
+    return max((r["level"] for r in reasons), default=OK), reasons
+
+
+def _judge_signal(wifi: dict) -> tuple[int, list[dict]]:
+    if not wifi.get("samples"):
+        return OK, []
+    dips = wifi["drops"] - wifi["disconnected"]
+    share = dips / wifi["samples"]
+    level = PROBLEM if wifi["disconnected"] or share > DIPS_PROBLEM_SHARE else MILD if share > DIPS_OK_SHARE else OK
+    return (level, [{"code": "signal_drops", "value": wifi["drops"], "level": level}]) if wifi["drops"] else (OK, [])
+
+
+def _judge_dns(dns: dict) -> tuple[int, list[dict]]:
+    reasons: list[dict] = []
+    if not dns["queries"]:
+        return OK, reasons
+    if dns["failures"]:
+        bad = dns["failures"] >= 2 and dns["failure_pct"] > DNS_FAILURES
+        reasons.append({"code": "dns_failures", "value": dns["failure_pct"], "level": PROBLEM if bad else MILD})
+    avg = dns.get("avg_ms", 0)
+    if avg > DNS_MILD_MS:
+        reasons.append({"code": "dns_slow", "value": avg, "level": PROBLEM if avg > DNS_SLOW_MS else MILD})
+    return max((r["level"] for r in reasons), default=OK), reasons
+
+
 def verdict(summary: dict) -> dict:
-    """Where the problem is: {"code": wifi | isp | dns | ok | no_gateway_answer | offline, "reasons": [{"code", ...}]}.
-    The Wi-Fi/router side first, since the rest of the path goes through it."""
+    """Where the trouble is and how bad: {"code": wifi | isp | dns | ok | no_gateway_answer | offline | too_short,
+    "level": ok | mild | problem, "reasons": [{"code", "value", "level", ...}]}. The Wi-Fi/router side first, since the
+    rest of the path goes through it: a problem there is the answer, whatever beyond it looks like."""
     router = summary["targets"].get("gateway")
     internet = _internet(summary)
     wifi = summary.get("wifi") or {}
-    dns = summary["dns"]
-    reasons: list[dict] = []
 
-    def judge(stats: dict, side: str, loss: float, p95: float, jitter: float) -> None:
-        if stats["loss_pct"] > loss:
-            reasons.append({"code": f"{side}_loss", "value": stats["loss_pct"]})
-        if stats.get("p95_ms", 0) > p95:
-            reasons.append({"code": f"{side}_latency", "value": stats["p95_ms"]})
-        if stats.get("jitter_ms", 0) > jitter:
-            reasons.append({"code": f"{side}_jitter", "value": stats["jitter_ms"]})
+    def done(code: str, level: int, reasons: list[dict]) -> dict:
+        reasons = sorted(reasons, key=lambda r: -r.get("level", 0))
+        return {"code": code, "level": LEVELS[level], "reasons": [r | {"level": LEVELS[r["level"]]} for r in reasons]}
 
     if not any(s["sent"] for s in summary["targets"].values()):
-        return {"code": "too_short", "reasons": []}
+        return done("too_short", OK, [])
     internet_down = bool(internet) and all(s["received"] == 0 for s in internet)
     if internet_down and (router is None or router["received"] == 0):
-        return {"code": "offline", "reasons": [{"code": "nothing_answers" if router else "no_route"}]}
+        return done("offline", PROBLEM, [{"code": "nothing_answers" if router else "no_route", "level": PROBLEM}])
 
-    if router and router["received"]:
-        judge(router, "gateway", GATEWAY_LOSS, GATEWAY_P95, GATEWAY_JITTER)
-    if wifi.get("drops"):
-        reasons.append({"code": "signal_drops", "value": wifi["drops"]})
-    wifi_side = bool(reasons)
-    if wifi_side:
-        if wifi.get("rssi_avg") is not None and wifi["rssi_avg"] < WEAK_RSSI:
-            reasons.append({"code": "weak_signal", "value": wifi["rssi_avg"]})
-        return {"code": "wifi", "reasons": reasons}
-
+    pinged, gateway_reasons = _judge(router, "gateway") if router and router["received"] else (OK, [])
+    signal, signal_reasons = _judge_signal(wifi)
+    wifi_level, wifi_reasons = max(pinged, signal), gateway_reasons + signal_reasons
+    if wifi_level > OK and wifi.get("rssi_avg") is not None and wifi["rssi_avg"] < WEAK_RSSI:
+        wifi_reasons.append({"code": "weak_signal", "value": wifi["rssi_avg"], "level": OK})
     # The better of the internet targets: one far address having a bad day isn't the connection's problem.
+    isp_level, isp_reasons = OK, []
     if internet:
-        best = min(internet, key=lambda s: (s["loss_pct"], s.get("p95_ms", 1e9)))
-        judge(best, "internet", INTERNET_LOSS, INTERNET_P95, INTERNET_JITTER)
-    if reasons:
-        return {"code": "isp", "reasons": reasons}
+        best = min(internet, key=lambda s: (s["loss_pct"], s.get("spikes", 0), s.get("p95_ms", 1e9)))
+        isp_level, isp_reasons = _judge(best, "internet")
+    dns_level, dns_reasons = _judge_dns(summary["dns"])
 
-    if dns["queries"] and (dns["failure_pct"] > DNS_FAILURES or dns.get("avg_ms", 0) > DNS_AVG):
-        if dns["failure_pct"] > DNS_FAILURES:
-            reasons.append({"code": "dns_failures", "value": dns["failure_pct"]})
-        if dns.get("avg_ms", 0) > DNS_AVG:
-            reasons.append({"code": "dns_slow", "value": dns["avg_ms"]})
-        return {"code": "dns", "reasons": reasons}
-
+    # The worst side; on a tie, the nearer one (what's beyond the router goes through it).
+    sides = [("wifi", wifi_level, wifi_reasons), ("isp", isp_level, isp_reasons), ("dns", dns_level, dns_reasons)]
+    code, level, reasons = max(sides, key=lambda side: side[1])
+    if level > OK:
+        return done(code, level, [r for r in reasons if r["level"] or r["code"] == "weak_signal"])
+    # Stable: what was noted (a spike or dip now and then) goes along.
+    notes = [r for _, _, side in sides for r in side]
     if router is not None and router["received"] == 0:
         # Some routers don't answer pings: the internet is fine, so the router can't be judged.
-        return {"code": "no_gateway_answer", "reasons": []}
-    return {"code": "ok", "reasons": []}
+        return done("no_gateway_answer", OK, notes)
+    return done("ok", OK, notes)
 
 
 _REASONS = {
     "gateway_loss": "{value}% of pings to the router were lost",
-    "gateway_latency": "the router took up to {value} ms to answer (95th percentile)",
+    "gateway_slow": "the router took {value} ms to answer (median), slow all along",
+    "gateway_spikes": "latency spikes over {over:g} ms from the router: {value} (up to {max} ms)",
     "gateway_jitter": "the router's answer time varied by {value} ms on average (jitter)",
     "signal_drops": "the Wi-Fi signal dropped {value} times",
     "weak_signal": "the signal is weak ({value} dBm on average)",
-    "internet_loss": "{value}% of pings to the internet were lost while the router answered them all",
-    "internet_latency": "the internet took up to {value} ms to answer (95th percentile) while the router was quick",
+    "internet_loss": "{value}% of pings to the internet were lost while the router answered",
+    "internet_slow": "the internet took {value} ms to answer (median), slow all along, while the router was quick",
+    "internet_spikes": "latency spikes over {over:g} ms from the internet: {value} (up to {max} ms)",
     "internet_jitter": "the internet's answer time varied by {value} ms on average (jitter)",
     "dns_failures": "{value}% of DNS lookups failed",
     "dns_slow": "DNS lookups took {value} ms on average",
@@ -367,7 +433,10 @@ _VERDICTS = {
     "wifi": "The problem is on the Wi-Fi/router side (between the Mac and the router)",
     "isp": "The problem is on the internet/ISP side: the Mac reaches the router fine, but beyond it doesn't",
     "dns": "The connection is fine but DNS (name lookups) is failing or slow",
-    "ok": "All fine: the Wi-Fi, the router, the internet and DNS were stable",
+    "wifi_mild": "Some latency spikes on the Wi-Fi (mild), between the Mac and the router; the connection works",
+    "isp_mild": "Some latency spikes on the internet side (mild), beyond the router; the connection works",
+    "dns_mild": "DNS (name lookups) was somewhat slow or missed a lookup (mild); the connection works",
+    "ok": "Stable connection: the Wi-Fi, the router, the internet and DNS answered well",
     "no_gateway_answer": "The internet and DNS were stable; the router doesn't answer pings, so it couldn't be timed",
     "offline": "No connection",
     "too_short": "The test stopped before any ping was answered or timed out",
@@ -376,11 +445,11 @@ _VERDICTS = {
 
 def describe(summary: dict, found: dict) -> str:
     """The verdict and numbers in plain words, for the assistant."""
-    lines = [_VERDICTS[found["code"]] + "."]
+    mild = found["level"] == "mild" and found["code"] in ("wifi", "isp", "dns")
+    lines = [_VERDICTS[found["code"] + ("_mild" if mild else "")] + f". (Level: {found['level']}.)"]
     if found["reasons"]:
-        lines.append(
-            "Why: " + "; ".join(_REASONS[r["code"]].format(value=r.get("value")) for r in found["reasons"]) + "."
-        )
+        words = "; ".join(_REASONS[r["code"]].format(**r) for r in found["reasons"])
+        lines.append(("Noted, normal on Wi-Fi now and then: " if found["level"] == "ok" else "Why: ") + words + ".")
     lines.append(f"Over {summary['seconds']} s:")
     for name, stats in summary["targets"].items():
         label = f"router ({summary['gateway']})" if name == "gateway" else name

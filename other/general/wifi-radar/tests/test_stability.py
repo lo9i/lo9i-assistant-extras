@@ -24,34 +24,54 @@ def _verdict(*args, **kwargs):
 
 
 @pytest.mark.parametrize(
-    ("router", "internet", "dns", "rssi", "code", "reason"),
+    ("router", "internet", "dns", "rssi", "code", "level", "reason"),
     [
-        ([3] * 10, [12] * 10, None, None, "ok", None),
+        ([3] * 10, [12] * 10, None, None, "ok", "ok", None),
+        # One spike in 20 replies: stable, the spike noted.
+        ([3] * 9 + [120] + [3] * 10, [12] * 20, [20] * 20, [-50] * 20, "ok", "ok", "gateway_spikes"),
+        # No loss, a few spikes of 80-140 ms: mild, still placed between the Mac and the router.
+        ([3, 90, 4, 120, 3, 5, 80] + [3] * 13, [12] * 20, [20] * 20, [-50] * 20, "wifi", "mild", "gateway_spikes"),
+        # A single lost ping is negligible.
+        ([3, None] + [3] * 18, [12, None] + [12] * 18, [20] * 20, [-50] * 20, "wifi", "mild", "gateway_loss"),
         # The router loses pings: everything beyond it does too, but the problem is the Wi-Fi/router side.
-        ([3, None, 3, None, 3, 3, 3, 3, 3, 3], [12, None, 12, None] + [12] * 6, None, None, "wifi", "gateway_loss"),
-        ([3, 90, 4, 120, 3, 5, 80, 3, 4, 100], [12] * 10, None, None, "wifi", "gateway_latency"),
-        ([3] * 10, [12] * 10, None, [-50] * 5 + [-70] + [-50] * 4, "wifi", "signal_drops"),
+        (
+            [3, None, 3, None, 3, 3, 3, 3, 3, 3],
+            [12, None, 12, None] + [12] * 6,
+            None,
+            None,
+            "wifi",
+            "problem",
+            "gateway_loss",
+        ),
+        # Spikes in most of the replies, or slow all along: a problem.
+        ([3, 90, 120, 100, 3, 80, 90, 3, 4, 100], [12] * 10, None, None, "wifi", "problem", "gateway_spikes"),
+        ([150] * 10, [160] * 10, None, None, "wifi", "problem", "gateway_slow"),
+        ([3] * 10, [12] * 10, None, [-50] * 5 + [-70] + [-50] * 4, "wifi", "mild", "signal_drops"),
         # The router answers well, the internet doesn't: the ISP's side.
-        ([3] * 10, [12, None, None, 12, 12, None, 12, 12, 12, 12], None, None, "isp", "internet_loss"),
-        ([3] * 10, [12] * 10, [20, None, None, 20, 20, 20, 20, 20, 20, 20], None, "dns", "dns_failures"),
-        ([3] * 10, [12] * 10, [400] * 10, None, "dns", "dns_slow"),
+        ([3] * 10, [12, None, None, 12, 12, None, 12, 12, 12, 12], None, None, "isp", "problem", "internet_loss"),
+        ([3] * 10, [12, 300, 12, 12, 400, 12, 12, 12, 12, 12], None, None, "isp", "mild", "internet_spikes"),
+        ([3] * 10, [12] * 10, [20, None, None, 20, 20, 20, 20, 20, 20, 20], None, "dns", "problem", "dns_failures"),
+        ([3] * 10, [12] * 10, [400] * 10, None, "dns", "mild", "dns_slow"),
+        ([3] * 10, [12] * 10, [1200] * 10, None, "dns", "problem", "dns_slow"),
         # A router that never answers pings, with the internet fine, can't be judged.
-        ([None] * 10, [12] * 10, None, None, "no_gateway_answer", None),
-        ([None] * 10, [None] * 10, None, None, "offline", "nothing_answers"),
+        ([None] * 10, [12] * 10, None, None, "no_gateway_answer", "ok", None),
+        ([None] * 10, [None] * 10, None, None, "offline", "problem", "nothing_answers"),
     ],
 )
-def test_the_verdict_places_the_problem(router, internet, dns, rssi, code, reason):
+def test_the_verdict_places_and_grades_the_problem(router, internet, dns, rssi, code, level, reason):
     found = _verdict(router, internet, dns, rssi)
-    assert found["code"] == code
+    assert (found["code"], found["level"]) == (code, level)
     if reason:
         assert reason in [r["code"] for r in found["reasons"]]
-    assert stability.describe(stability.summarize(_events(router, internet, dns, rssi)), found)
+    text = stability.describe(stability.summarize(_events(router, internet, dns, rssi)), found)
+    assert ("problem" in text.split(".")[0].lower()) == (level == "problem" and code in ("wifi", "isp"))
 
 
 def test_latency_numbers():
     stats = stability.summarize(_events([2, 4, 6, None], [10] * 4, dns=[20] * 4, rssi=[-50] * 4))["targets"]["gateway"]
     assert stats == {
-        "sent": 4, "received": 3, "loss_pct": 25.0, "min_ms": 2, "avg_ms": 4, "max_ms": 6, "p95_ms": 6, "jitter_ms": 2,
+        "sent": 4, "received": 3, "loss_pct": 25.0, "min_ms": 2, "avg_ms": 4, "median_ms": 4, "max_ms": 6, "p95_ms": 6,
+        "jitter_ms": 2, "spikes": 0,
     }  # fmt: skip
 
 

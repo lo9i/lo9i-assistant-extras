@@ -32,8 +32,12 @@
       latencyLabel: "Answer time, ms",
       lastRun: (time) => `Last run ${time}`,
       failedRun: "The test failed:",
+      normal: "now and then, normal on Wi-Fi",
       verdicts: {
-        ok: "All fine: the Wi-Fi, the router, the internet and DNS were stable.",
+        ok: "Stable connection: the Wi-Fi, the router, the internet and DNS answered well.",
+        wifi_mild: "Some latency spikes on the Wi-Fi (mild), between the Mac and the router. The connection works.",
+        isp_mild: "Some latency spikes on the internet side (mild), beyond the router. The connection works.",
+        dns_mild: "DNS (name lookups) was somewhat slow or missed a lookup (mild). The connection works.",
         wifi: "The problem is on the Wi-Fi/router side, between the Mac and the router.",
         isp: "The problem is on the internet/ISP side: the router answers well, but beyond it doesn't.",
         dns: "The connection is fine, but DNS (name lookups) is failing or slow.",
@@ -43,12 +47,14 @@
       },
       reasons: {
         gateway_loss: (v) => `${number(v)}% of pings to the router were lost`,
-        gateway_latency: (v) => `the router took up to ${number(v)} ms to answer (95th percentile)`,
+        gateway_slow: (v) => `the router took ${number(v)} ms to answer (median), slow all along`,
+        gateway_spikes: (v, r) => `${v} ${v === 1 ? "spike" : "spikes"} from the router over ${number(r.over)} ms (up to ${number(r.max)} ms)`,
         gateway_jitter: (v) => `the router's answer time varied by ${number(v)} ms (jitter)`,
         signal_drops: (v) => `the Wi-Fi signal dropped ${v} times`,
         weak_signal: (v) => `the signal is weak (${v} dBm on average)`,
         internet_loss: (v) => `${number(v)}% of pings to the internet were lost`,
-        internet_latency: (v) => `the internet took up to ${number(v)} ms to answer (95th percentile)`,
+        internet_slow: (v) => `the internet took ${number(v)} ms to answer (median), slow all along`,
+        internet_spikes: (v, r) => `${v} ${v === 1 ? "spike" : "spikes"} from the internet over ${number(r.over)} ms (up to ${number(r.max)} ms)`,
         internet_jitter: (v) => `the internet's answer time varied by ${number(v)} ms (jitter)`,
         dns_failures: (v) => `${number(v)}% of DNS lookups failed`,
         dns_slow: (v) => `DNS lookups took ${number(v)} ms on average`,
@@ -77,8 +83,12 @@
       latencyLabel: "Tiempo de respuesta, ms",
       lastRun: (time) => `Última prueba ${time}`,
       failedRun: "La prueba falló:",
+      normal: "algo aislado, normal en Wi-Fi",
       verdicts: {
-        ok: "Todo bien: el Wi-Fi, el router, internet y el DNS estuvieron estables.",
+        ok: "Conexión estable: el Wi-Fi, el router, internet y el DNS respondieron bien.",
+        wifi_mild: "Algunos picos de latencia en el Wi-Fi (leve), entre la Mac y el router. La conexión funciona.",
+        isp_mild: "Algunos picos de latencia del lado de internet (leve), más allá del router. La conexión funciona.",
+        dns_mild: "El DNS (la resolución de nombres) estuvo algo lento o falló alguna consulta (leve). La conexión funciona.",
         wifi: "El problema está del lado del Wi-Fi/router, entre la Mac y el router.",
         isp: "El problema está del lado de internet/el proveedor: el router responde bien, pero más allá no.",
         dns: "La conexión está bien, pero el DNS (la resolución de nombres) falla o es lento.",
@@ -88,12 +98,14 @@
       },
       reasons: {
         gateway_loss: (v) => `se perdió el ${number(v)}% de los pings al router`,
-        gateway_latency: (v) => `el router tardó hasta ${number(v)} ms en responder (percentil 95)`,
+        gateway_slow: (v) => `el router tardó ${number(v)} ms en responder (mediana), lento todo el tiempo`,
+        gateway_spikes: (v, r) => `${v} ${v === 1 ? "pico" : "picos"} del router por encima de ${number(r.over)} ms (hasta ${number(r.max)} ms)`,
         gateway_jitter: (v) => `el tiempo de respuesta del router varió ${number(v)} ms (jitter)`,
         signal_drops: (v) => `la señal Wi-Fi cayó ${v} veces`,
         weak_signal: (v) => `la señal es débil (${v} dBm de promedio)`,
         internet_loss: (v) => `se perdió el ${number(v)}% de los pings a internet`,
-        internet_latency: (v) => `internet tardó hasta ${number(v)} ms en responder (percentil 95)`,
+        internet_slow: (v) => `internet tardó ${number(v)} ms en responder (mediana), lento todo el tiempo`,
+        internet_spikes: (v, r) => `${v} ${v === 1 ? "pico" : "picos"} de internet por encima de ${number(r.over)} ms (hasta ${number(r.max)} ms)`,
         internet_jitter: (v) => `el tiempo de respuesta de internet varió ${number(v)} ms (jitter)`,
         dns_failures: (v) => `falló el ${number(v)}% de las consultas DNS`,
         dns_slow: (v) => `las consultas DNS tardaron ${number(v)} ms de promedio`,
@@ -409,21 +421,24 @@
     box.hidden = !result;
     if (!result) return;
     if (result.type === "failed") {
-      box.className = "verdict problem";
+      box.className = "verdict critical";
       box.replaceChildren(el("p", {}, el("b", { text: T.failedRun }), ` ${result.message}`));
       return;
     }
-    const { code, reasons } = result.verdict;
-    const tone = code === "ok" || code === "no_gateway_answer" ? "good" : code === "offline" ? "critical" : "problem";
+    // The level (stability.py) sets the color and the words: ok, mild (a warning) or a problem (an error).
+    const { code, reasons, level = "problem" } = result.verdict;
+    const tone = level === "ok" ? "good" : level === "mild" ? "warning" : "critical";
     box.className = `verdict ${tone}`;
-    const mark = tone === "good" ? "✓" : tone === "critical" ? "✕" : "!";
+    const key = level === "mild" && T.verdicts[`${code}_mild`] ? `${code}_mild` : code;
+    const why = reasons.map((r) => T.reasons[r.code]?.(r.value, r) ?? r.code).join(" · ");
+    const mark = tone === "good" ? "✓" : code === "offline" ? "✕" : "!";
     box.replaceChildren(
       el("span", { class: "verdict-mark", "aria-hidden": "true", text: mark }),
       el(
         "div",
         {},
-        el("p", { class: "verdict-text", text: T.verdicts[code] || code }),
-        reasons.length ? el("p", { class: "text-meta", text: reasons.map((r) => T.reasons[r.code]?.(r.value) ?? r.code).join(" · ") }) : null,
+        el("p", { class: "verdict-text", text: T.verdicts[key] || code }),
+        why ? el("p", { class: "text-meta", text: level === "ok" ? `${why} (${T.normal})` : why }) : null,
       ),
     );
   }

@@ -265,7 +265,7 @@ body.scanning .list-card::before {
 /* The verdict: a status color with its mark and words, never the color alone. */
 .verdict { display: flex; gap: 10px; align-items: flex-start; margin: 8px 16px 0; padding: 10px 12px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--tone) 10%, transparent); box-shadow: inset 3px 0 0 var(--tone); }
 .verdict.good { --tone: var(--color-success); }
-.verdict.problem { --tone: var(--color-warn); }
+.verdict.warning { --tone: var(--color-warn); }
 .verdict.critical { --tone: var(--color-danger); }
 .verdict-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; background: var(--tone); color: var(--color-action-on-primary); }
 :root[data-theme="light"] .verdict-mark { color: #ffffff; }
