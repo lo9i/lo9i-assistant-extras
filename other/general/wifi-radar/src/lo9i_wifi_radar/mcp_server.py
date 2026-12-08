@@ -5,7 +5,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from lo9i_wifi_radar import devices, stability, wifi
+from lo9i_wifi_radar import devices, devices_cache, stability, wifi
 
 INSTRUCTIONS = """\
 The Wi-Fi networks around the user's Mac (scan_networks), the one it's on (current_network), joining one
@@ -143,11 +143,21 @@ async def list_devices() -> str:
     """List the devices connected to the network the user's Mac is on: each one's IP, MAC, name (its Bonjour name,
     or the router's name for it) and maker (from its MAC), with the router and this Mac marked, and private
     (random) MACs noted. Takes a few seconds: it pings every address of the subnet (a /24 at most) and asks Bonjour.
-    Devices asleep or offline may be missing. Use it for "who's on my Wi-Fi" or "what devices are connected"."""
+    Devices that don't answer now but were seen on this network in the last 7 days are listed apart, with when they
+    were last seen. Use it for "who's on my Wi-Fi" or "what devices are connected"."""
     try:
-        return devices.describe(await devices.list_devices())
+        found = await devices.list_devices()
     except devices.DevicesError as e:
         raise ToolError(str(e)) from None
+    # Kept with the network's earlier listings (the page's too): those not answering now, with when last seen.
+    offline: list[dict] = []
+    if key := found.router_mac:
+        fresh = [d.as_dict() for d in found.devices]
+        entry = devices_cache.DeviceCache().update(
+            key, fresh, subnet=str(found.network.subnet), gateway=found.network.gateway
+        )
+        offline = [d for d in entry["devices"] if not d["online"]]
+    return devices.describe(found, offline)
 
 
 def main() -> None:

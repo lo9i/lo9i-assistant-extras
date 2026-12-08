@@ -21,6 +21,7 @@ import ipaddress
 import re
 import socket
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from functools import cache
@@ -320,13 +321,36 @@ class Found:
     devices: list[Device]
     capped: bool
 
+    @property
+    def router_mac(self) -> str | None:
+        """What the network is known by in the cache (devices_cache.py)."""
+        return next((d.mac for d in self.devices if d.router and d.mac), None)
+
     def as_dict(self) -> dict:
         return {
             "interface": self.network.interface,
             "subnet": str(self.network.subnet),
+            "gateway": self.network.gateway,
+            "network_key": self.router_mac,
             "capped": self.capped,
             "devices": [d.as_dict() for d in self.devices],
         }
+
+
+async def network_key() -> tuple[Network, str | None]:
+    """The network the Mac is on and its router's MAC, which the cache knows it by: from the ARP table, after a
+    ping to the router if it isn't there yet. A second or so, so the page can show the cached devices at once."""
+    network = await current_network()
+    if not network.gateway:
+        return network, None
+    index = socket.if_nametoindex(network.interface)
+    for attempt in range(2):
+        macs = await _arp(index, {network.gateway})
+        if network.gateway in macs:
+            return network, macs[network.gateway]
+        if attempt == 0:
+            await _ping(network.gateway, asyncio.Semaphore(1), lambda: None)
+    return network, None
 
 
 # How often the devices found so far are read during the sweep, and progress said at most.
@@ -410,8 +434,17 @@ async def list_devices(progress: Callable[[dict], None] | None = None) -> Found:
     return build(macs, names)
 
 
-def describe(found: Found) -> str:
-    """The devices in plain lines, for the assistant."""
+def ago(seconds: float) -> str:
+    if seconds < 3600:
+        return f"{max(1, round(seconds / 60))} min ago"
+    if seconds < 2 * 86400:
+        return f"{round(seconds / 3600)} h ago"
+    return f"{round(seconds / 86400)} days ago"
+
+
+def describe(found: Found, offline: list[dict] = (), now: float | None = None) -> str:
+    """The devices in plain lines, for the assistant; `offline`: those seen on this network before that didn't
+    answer now (devices_cache.py), with when they were last seen."""
     lines = [f"{len(found.devices)} devices on {found.network.interface} ({found.network.subnet}):"]
     for d in found.devices:
         marks = [m for m, on in (("ROUTER", d.router), ("THIS MAC", d.this_mac)) if on]
@@ -427,6 +460,16 @@ def describe(found: Found) -> str:
         elif d.vendor:
             line += f"; {d.vendor}"
         lines.append(line)
+    if offline:
+        now = now or time.time()
+        lines.append(f"Not answering now, seen on this network before ({len(offline)}):")
+        for d in offline:
+            line = f"- {d['ip']}" + (f": {d['name']}" if d.get("name") else "")
+            if d.get("mac"):
+                line += f"; MAC {d['mac']}" + (" (private address)" if d.get("private_mac") else "")
+            if d.get("vendor") and not d.get("private_mac"):
+                line += f"; {d['vendor']}"
+            lines.append(line + f"; last seen {ago(now - d['last_seen'])}")
     if found.capped:
         lines.append("The subnet is larger than a /24: only the /24 around this Mac was checked.")
     lines.append("Devices that were asleep or offline may be missing; phones often use a private (random) MAC.")
