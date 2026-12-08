@@ -1,6 +1,7 @@
-// The devices on the network, on the Wi-Fi page (web/app.py's /api/devices): listed once the first scan is done and
-// on Refresh, never on a timer (a sweep of the subnet is heavier than a scan), and not while a stability test runs,
-// whose numbers it would skew. Skeletons the first time; a refresh keeps the list under a sweep, as a scan does.
+// The devices on the network, on the Wi-Fi page (web/app.py's /api/devices/stream): listed as the page opens (beside
+// its first scan, which doesn't disturb it) and on Refresh, never on a timer (a sweep of the subnet is heavier than a
+// scan), and not while a stability test runs, whose numbers it would skew. While it runs, a bar and a line say how far
+// it is (pings sent, then names), and the devices found so far show as they answer, their Bonjour names at the end.
 (() => {
   const { language, el, bone, say } = window.radar;
   const TEXT = {
@@ -16,6 +17,10 @@
       note: "Devices asleep or offline may be missing.",
       testing: "Paused during the stability test.",
       failed: "The devices couldn't be listed.",
+      starting: "Starting…",
+      pinging: (done, total) => `Pinging ${done}/${total}`,
+      names: "Reading names…",
+      soFar: (n) => (n === 1 ? "1 so far" : `${n} so far`),
     },
     es: {
       title: "Dispositivos",
@@ -29,6 +34,10 @@
       note: "Pueden faltar dispositivos dormidos o apagados.",
       testing: "En pausa durante la prueba de estabilidad.",
       failed: "No se pudieron listar los dispositivos.",
+      starting: "Iniciando…",
+      pinging: (done, total) => `Haciendo ping ${done}/${total}`,
+      names: "Leyendo nombres…",
+      soFar: (n) => `${n} por ahora`,
     },
   };
   const T = TEXT[language];
@@ -39,25 +48,28 @@
   button.textContent = T.refresh;
 
   let found = null;
+  // Found so far, while a listing runs: shown until the whole list comes.
+  let partial = false;
   let loading = false;
   let testing = false;
 
-  function skeletons() {
-    $("devices-count").replaceChildren(bone("4.5rem"));
-    $("devices-list").replaceChildren(
-      ...["40%", "28%", "52%", "34%", "46%", "30%"].map((w) =>
+  const skeletonRows = (widths) =>
+    widths.map((w) =>
         el(
           "li",
           {},
           el("div", { class: "device" }, el("div", { class: "device-name" }, bone(w)), bone("6rem"), bone("5rem"), bone("7.5rem")),
         ),
-      ),
     );
+
+  function skeletons() {
+    $("devices-count").replaceChildren(bone("4.5rem"));
+    $("devices-list").replaceChildren(...skeletonRows(["40%", "28%", "52%", "34%", "46%", "30%"]));
   }
 
   function render() {
     if (!found) return;
-    $("devices-count").textContent = T.count(found.devices.length);
+    $("devices-count").textContent = partial ? T.soFar(found.devices.length) : T.count(found.devices.length);
     $("devices-list").replaceChildren(
       ...found.devices.map((d) => {
         const badges = [];
@@ -70,39 +82,72 @@
           el(
             "div",
             { class: "device", title },
-            el("div", { class: "device-name" }, el("span", { class: `label${d.name ? "" : " unnamed"}`, text: d.name || T.unnamed }), ...badges),
+            el(
+              "div",
+              { class: "device-name" },
+              // Its Bonjour name may still come: a placeholder rather than "No name" while the listing runs.
+              d.name || !partial ? el("span", { class: `label${d.name ? "" : " unnamed"}`, text: d.name || T.unnamed }) : bone("40%"),
+              ...badges,
+            ),
             el("span", { class: "device-ip", text: d.ip }),
             el("span", { class: `device-vendor${d.private_mac ? " private" : ""}`, text: d.private_mac ? T.private : d.vendor || "–" }),
             el("span", { class: "device-mac", text: d.mac || "–" }),
           ),
         );
       }),
+      ...(partial ? skeletonRows(["36%", "48%"]) : []),
     );
-    $("devices-note").textContent = testing ? T.testing : found.capped ? `${T.capped} ${T.note}` : T.note;
+    $("devices-note").textContent = partial ? "" : testing ? T.testing : found.capped ? `${T.capped} ${T.note}` : T.note;
   }
 
-  async function load() {
+  function showProgress(event) {
+    const box = $("devices-progress");
+    box.hidden = !event;
+    if (!event) return;
+    const ping = event.phase === "ping" && event.total;
+    // The pings are most of the wait; names the rest.
+    const share = event.phase === "names" ? 0.9 : ping ? 0.85 * (event.done / event.total) : 0.02;
+    $("devices-bar").style.width = `${Math.round(Math.max(0.02, share) * 100)}%`;
+    $("devices-progress-text").textContent = event.phase === "names" ? T.names : ping ? T.pinging(event.done, event.total) : T.starting;
+  }
+
+  function load() {
     if (loading || testing) return;
     loading = true;
     button.disabled = true;
     if (!found) skeletons();
     card.classList.add("loading");
-    try {
-      const response = await fetch("api/devices", { cache: "no-store" });
-      const answer = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(answer.error || T.failed);
-      found = answer;
-    } catch (error) {
-      say(error.message || T.failed, true);
-      if (!found) {
-        $("devices-list").replaceChildren();
-        $("devices-count").textContent = "";
+    showProgress({ phase: "start" });
+    const source = new EventSource("api/devices/stream");
+    const finish = (message) => {
+      source.close();
+      if (message) {
+        say(message, true);
+        if (!found) {
+          $("devices-list").replaceChildren();
+          $("devices-count").textContent = "";
+        }
       }
-    }
-    loading = false;
-    card.classList.remove("loading");
-    button.disabled = testing;
-    render();
+      loading = false;
+      partial = false;
+      card.classList.remove("loading");
+      showProgress(null);
+      button.disabled = testing;
+      render();
+    };
+    source.onmessage = (e) => {
+      const event = JSON.parse(e.data);
+      if (event.type === "progress") showProgress(event);
+      else if (event.type === "devices") {
+        // A refresh keeps the full list until the new one is complete; the first listing fills in as it goes.
+        if (event.partial && found && !partial) return;
+        found = event;
+        partial = event.partial;
+        if (!event.partial) finish();
+        else render();
+      } else if (event.type === "error") finish(event.message || T.failed);
+    };
+    source.onerror = () => loading && finish(T.failed);
   }
 
   button.addEventListener("click", load);
@@ -112,12 +157,9 @@
     render();
     if (testing && !found) $("devices-note").textContent = T.testing;
     // Opened during a test: the list comes after it.
-    if (!testing && !found && started) load();
+    if (!testing && !found) load();
   });
-  // On opening: once the first scan is done, so the two don't run at once; a little later if it never comes.
+  // On opening, at once: beside the first scan, which doesn't disturb it (both found everything they find alone).
   skeletons();
-  let started = false;
-  const start = () => !started && ((started = true), load());
-  document.addEventListener("radar:ready", start, { once: true });
-  setTimeout(start, 15000);
+  load();
 })();

@@ -291,3 +291,10 @@ body.scanning .list-card::before {
   .device { grid-template-columns: minmax(0, 1fr) auto; }
   .device-vendor, .device-mac { display: none; }
 }
+
+/* How far a device listing is: a thin bar and a short line above the rows (devices.js). */
+.devices-progress { display: flex; align-items: center; gap: 10px; padding: 0 16px 10px; }
+.devices-progress .text-meta { flex: none; font-variant-numeric: tabular-nums; }
+.progress-bar { flex: 1; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--color-text-primary) 8%, transparent); }
+.progress-bar i { display: block; height: 100%; width: 2%; border-radius: 2px; background: var(--color-accent); transition: width 0.25s ease; }
+@media (prefers-reduced-motion: reduce) { .progress-bar i { transition: none; } }

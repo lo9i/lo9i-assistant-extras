@@ -223,7 +223,7 @@ def create_app(
     radar: Radar | None = None,
     join: Callable[..., Awaitable[None]] | None = None,
     runs: StabilityRuns | None = None,
-    find_devices: Callable[[], Awaitable[devices.Found]] | None = None,
+    find_devices: Callable[..., Awaitable[devices.Found]] | None = None,
 ) -> Starlette:
     """Tests pass a Radar over a fake scan, a `join` that joins nothing, and runs over a fake measure."""
     radar = radar or Radar()
@@ -318,9 +318,41 @@ def create_app(
                 return _problem(str(e), 503, "devices")
         return JSONResponse(found.as_dict() | {"at": time.time()}, headers={"cache-control": "no-store"})
 
+    async def stream_devices(request: Request) -> Response:
+        """The devices as Server-Sent Events: progress (pings done, then names), the devices found so far, and at
+        the end all of them, or an error."""
+
+        async def stream() -> AsyncIterator[str]:
+            if runs.running:
+                message = "A stability test is running: list the devices after it."
+                yield f"data: {json.dumps({'type': 'error', 'code': 'testing', 'message': message})}\n\n"
+                return
+            queue: asyncio.Queue = asyncio.Queue()
+            yield f"data: {json.dumps({'type': 'progress', 'phase': 'start'})}\n\n"
+            async with listing:
+
+                async def run() -> None:
+                    try:
+                        found = await (find_devices or devices.list_devices)(queue.put_nowait)
+                        queue.put_nowait({"type": "devices", "partial": False, **found.as_dict(), "at": time.time()})
+                    except devices.DevicesError as e:
+                        queue.put_nowait({"type": "error", "code": "devices", "message": str(e)})
+                    queue.put_nowait(None)
+
+                task = asyncio.create_task(run())
+                try:
+                    while (event := await queue.get()) is not None:
+                        yield f"data: {json.dumps(event)}\n\n"
+                finally:
+                    task.cancel()
+
+        headers = {"cache-control": "no-store", "x-accel-buffering": "no"}
+        return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)
+
     return Starlette(
         routes=[
             Route("/api/devices", list_devices),
+            Route("/api/devices/stream", stream_devices),
             Route("/api/stability", stability_start, methods=["POST"]),
             Route("/api/stability/stop", stability_stop, methods=["POST"]),
             Route("/api/stability/events", stability_events),
