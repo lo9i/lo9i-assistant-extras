@@ -69,3 +69,17 @@ async def test_the_page_streams_progress_then_the_devices_and_keeps_them(tmp_pat
     assert [e.get("phase") or e["type"] for e in events] == ["start", "ping", "names", "devices"]
     assert events[-1]["devices"][0]["router"] and not events[-1]["partial"]
     assert [d["ip"] for d in kept["devices"]] == ["192.168.1.1"] and kept["updated"]
+
+
+def test_a_mac_at_two_addresses_is_kept_where_it_answered():
+    # A stale ARP entry at the old address (.249) and the live one at the new (.248).
+    macs = {"192.168.50.248": "3c:7c:3f:20:44:ca", "192.168.50.249": "3c:7c:3f:20:44:ca", "192.168.50.2": "aa:00"}
+    assert devices.one_ip_per_mac(macs, {"192.168.50.248"}, {}) == {
+        "192.168.50.248": "3c:7c:3f:20:44:ca", "192.168.50.2": "aa:00",
+    }  # fmt: skip
+    assert devices.one_ip_per_mac(macs, {"192.168.50.249"}, {}) == {
+        "192.168.50.249": "3c:7c:3f:20:44:ca", "192.168.50.2": "aa:00",
+    }  # fmt: skip
+    # Neither answered (pings ignored): the one with Bonjour names, else the lower address.
+    assert "192.168.50.249" in devices.one_ip_per_mac(macs, set(), {"192.168.50.249": ["NAS"]})
+    assert "192.168.50.248" in devices.one_ip_per_mac(macs, set(), {})

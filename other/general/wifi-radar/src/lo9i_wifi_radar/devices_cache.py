@@ -27,21 +27,31 @@ def device_key(device: dict) -> str:
 
 
 def merge(cached: list[dict], fresh: list[dict], now: float, keep: float = KEEP_SECONDS) -> list[dict]:
-    """The network's devices after a listing: those that answered (online, seen now; a name they had kept when they
-    gave none this time), and those that didn't (offline, as last seen) unless unseen for longer than `keep`. The
-    router and this Mac first, then by IP."""
+    """The network's devices after a listing: those that answered (online, seen now, at the address and with the names
+    the listing found), and those that didn't (offline, as last seen) unless unseen for longer than `keep`. A device
+    is matched by its MAC, so one with a new address moves there rather than leaving a row at the old one. A name kept
+    from before is used only for a device that gave none this time and is at the same address, or that announced it
+    itself (Bonjour): a name from the router's DNS belongs to the address, and an old lease's name stays behind
+    with it. The router and this Mac first, then by IP."""
     before = {device_key(d): d for d in cached}
     merged: dict[str, dict] = {}
     for device in fresh:
         key = device_key(device)
+        if key in merged:
+            continue
         old = before.get(key, {})
         entry = {k: device.get(k) for k in _FIELDS}
-        if not entry.get("name") and old.get("name"):
+        same_place = old.get("ip") == entry["ip"] or old.get("name") in (old.get("names") or [])
+        if not entry.get("name") and old.get("name") and same_place:
             entry["name"] = old["name"]
         entry |= {"online": True, "first_seen": old.get("first_seen", now), "last_seen": now}
         merged[key] = entry
+    taken = {d["ip"] for d in merged.values()}
     for key, old in before.items():
         if key in merged or now - old.get("last_seen", 0) > keep:
+            continue
+        # Known only by its address, now another device's: it was that one before its MAC was seen.
+        if not old.get("mac") and old.get("ip") in taken:
             continue
         merged[key] = old | {"online": False, "router": False, "this_mac": False}
     return sorted(merged.values(), key=_order)

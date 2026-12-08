@@ -192,20 +192,36 @@ async def current_network() -> Network:
     return Network(interface, ip, netmask, fields.get("gateway"))
 
 
-async def _ping(ip: str, limit: asyncio.Semaphore, done: Callable[[], None]) -> None:
+async def _ping(ip: str, limit: asyncio.Semaphore, done: Callable[[], None], answered: set[str] | None = None) -> None:
     async with limit:
         process = await asyncio.create_subprocess_exec(
             _PING, "-n", "-q", "-c", "1", "-W", str(_PING_WAIT_MS), ip,
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
         )  # fmt: skip
-        await process.wait()
+        if await process.wait() == 0 and answered is not None:
+            answered.add(ip)
     done()
 
 
-async def sweep(hosts: list[str], done: Callable[[], None] = lambda: None) -> None:
-    """Pings each address once, many at a time; `done` is called after each."""
+async def sweep(hosts: list[str], done: Callable[[], None] = lambda: None, answered: set[str] | None = None) -> None:
+    """Pings each address once, many at a time; `done` is called after each, and those that replied go in
+    `answered`."""
     limit = asyncio.Semaphore(_PINGS_AT_ONCE)
-    await asyncio.gather(*(_ping(ip, limit, done) for ip in hosts))
+    await asyncio.gather(*(_ping(ip, limit, done, answered) for ip in hosts))
+
+
+def one_ip_per_mac(macs: dict[str, str], answered: set[str], names: dict[str, list[str]]) -> dict[str, str]:
+    """IP → MAC with each MAC at one address. The kernel keeps an ARP entry for some 20 minutes after its device last
+    answered there, so a device that just got a new address from DHCP (a NAS moved from .249 to .248) is in the table
+    at both: the one that answered this sweep's ping is it, else the one with Bonjour names, else the lower."""
+    at: dict[str, list[str]] = {}
+    for ip, mac in macs.items():
+        at.setdefault(mac, []).append(ip)
+    kept = {}
+    for mac, ips in at.items():
+        best = min(ips, key=lambda ip: (ip not in answered, not names.get(ip), ipaddress.IPv4Address(ip)))
+        kept[best] = mac
+    return {ip: mac for ip, mac in macs.items() if kept.get(ip) == mac}
 
 
 # Names.
@@ -386,7 +402,10 @@ async def list_devices(progress: Callable[[dict], None] | None = None) -> Found:
     my_mac, my_name = await asyncio.to_thread(_this_mac)
     reverse: dict[str, str] = {}
 
+    answered: set[str] = set()
+
     def build(macs: dict[str, str], names: dict[str, list[str]]) -> Found:
+        macs = one_ip_per_mac(macs, answered, names)
         devices = {ip: Device(ip, mac) for ip, mac in macs.items()}
         devices[network.ip] = Device(network.ip, normalize_mac(my_mac) if my_mac else None, this_mac=True)
         devices[network.ip].hostname = my_name
@@ -411,7 +430,7 @@ async def list_devices(progress: Callable[[dict], None] | None = None) -> Found:
             say({"type": "progress", "phase": "ping", "done": pinged, "total": len(hosts)})
 
     say({"type": "progress", "phase": "ping", "done": 0, "total": len(hosts)})
-    sweeping = asyncio.create_task(sweep(hosts, pinged_one))
+    sweeping = asyncio.create_task(sweep(hosts, pinged_one, answered))
     naming = asyncio.create_task(bonjour(index))
     try:
         # Those that answered so far, with their makers and the router's names for them.
