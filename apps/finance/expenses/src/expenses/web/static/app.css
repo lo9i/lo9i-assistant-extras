@@ -168,8 +168,8 @@ details > summary:hover { color: var(--color-text-primary); }
 .group-head.editing { display: block; }
 /* The Assets page: a card per asset, sized to its content, as many to a row as fit, one on a phone; each as tall
    as its own content, not its row's tallest. */
-.asset-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; align-items: start; }
-.asset-cards .group { min-width: 0; }
+.asset-cards { columns: 280px; column-gap: 12px; }
+.asset-cards .group { min-width: 0; break-inside: avoid; margin: 0 0 12px; display: block; width: 100%; box-sizing: border-box; }
 .asset-cards .group-head .main, .asset-cards .row .main { flex-basis: 140px; }
 .asset-cards .actions { margin-left: auto; }
 

@@ -3,7 +3,7 @@
   {% if banner %}<p class="banner">{{ banner }}</p>{% endif %}
   {% include "_add_asset.html" %}
 
-  {# A card per asset with its obligations, as many to a row as fit (app.css's .asset-cards). #}
+  {# A card per asset with its obligations, packed into columns with no gaps (app.css's .asset-cards). #}
   <div class="asset-cards">
   {% for g in groups %}
   <article class="card group">
