@@ -173,6 +173,16 @@ details > summary:hover { color: var(--color-text-primary); }
 .asset-cards .group { min-width: 0; break-inside: avoid; margin: 0 0 12px; display: block; width: 100%; box-sizing: border-box; }
 .asset-cards .group-head .main, .asset-cards .row .main { flex-basis: 140px; }
 .asset-cards .actions { margin-left: auto; }
+/* The asset stands out as the card's header (a tinted band, a bigger title); its
+   obligations sit below, indented on a thin line, in a lighter weight. */
+.asset-cards .group { padding: 0 0 8px; overflow: hidden; }
+.asset-cards .group-head { background: var(--color-tint); padding: 12px 16px; margin-bottom: 4px; border-bottom: 1px solid var(--color-border); }
+.asset-cards .group-head .title { font-size: var(--font-size-lg); font-weight: 700; }
+.asset-cards .list { margin: 0 16px 0 24px; border-left: 2px solid var(--color-divider); }
+.asset-cards .list .row { padding: 8px 0 8px 12px; }
+.asset-cards .list .row .title { font-size: var(--font-size-sm); font-weight: 500; }
+.asset-cards .list .empty { padding-left: 12px; }
+.asset-cards .group > :not(.group-head):not(.list) { margin-left: 16px; margin-right: 16px; }
 
 /* A short label, as the app's pill. */
 .tag {
@@ -290,3 +300,12 @@ form.inline { display: flex; gap: 8px; }
 dialog.popup { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; padding: 20px; border: 1px solid var(--color-border, transparent); color: inherit; }
 dialog.popup::backdrop { background: rgba(0, 0, 0, 0.5); }
 dialog.popup h3 { margin: 0 0 12px; }
+
+/* An asset's Edit and Delete: icons in the header's top right corner, shown on hover. */
+.asset-cards .group-head { position: relative; padding-right: 72px; }
+.icon-actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+.group-head:hover .icon-actions, .icon-actions:focus-within { opacity: 1; }
+@media (hover: none) { .icon-actions { opacity: 1; } }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; }
+.icon-btn:hover { background: var(--color-tint); color: var(--color-text-primary); }
+.icon-btn.danger:hover { color: var(--color-danger); }
