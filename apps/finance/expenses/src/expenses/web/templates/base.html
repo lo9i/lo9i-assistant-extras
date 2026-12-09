@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="{{ asset('app.css') }}">
   <script src="{{ asset('htmx.min.js') }}"></script>
 </head>
-{# No brand of its own: lo9i's sidebar names the page. The top bar has the tabs, as the app's pages do. #}
+{# No brand of its own: lo9i's sidebar names the page. The top bar has the tabs, as the app's pages do, and the page's own buttons at its right. #}
 <body>
   <header class="topbar">
     <nav>
@@ -19,6 +19,7 @@
       <a href="categories" class="{{ 'on' if nav == 'categories' }}">Categories</a>
       <a href="settings" class="{{ 'on' if nav == 'settings' }}">Settings</a>
     </nav>
+    {% block topbar_actions %}{% endblock %}
   </header>
   <main>
     <div id="toast" class="banner" hidden></div>

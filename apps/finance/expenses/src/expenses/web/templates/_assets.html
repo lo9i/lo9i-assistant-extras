@@ -1,7 +1,8 @@
 {% from "_macros.html" import schedule %}
 <section id="assets">
   {% if banner %}<p class="banner">{{ banner }}</p>{% endif %}
-  {% include "_add_asset.html" %}
+  {# Re-rendered after an add, which closes it. #}
+  <dialog id="add-asset-dialog" class="card popup" onclick="if (event.target === this) this.close()">{% include "_add_asset.html" %}</dialog>
 
   {# A card per asset with its obligations, packed into columns with no gaps (app.css's .asset-cards). #}
   <div class="asset-cards">

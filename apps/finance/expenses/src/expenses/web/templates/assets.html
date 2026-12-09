@@ -1,3 +1,4 @@
 {% extends "base.html" %}
 {% set nav = "assets" %}
+{% block topbar_actions %}<button class="primary small topbar-action" onclick="document.getElementById('add-asset-dialog').showModal()">+ Add asset</button>{% endblock %}
 {% block main %}{% include "_assets.html" %}{% endblock %}

@@ -1,9 +1,13 @@
-<details id="add-asset" class="card" {{ 'open' if open }}>
-  <summary>+ Add asset</summary>
+{# The add form, in the popup the top bar's "+ Add asset" opens (_assets.html); a failed add re-renders only this. #}
+<div id="add-asset">
+  <h3>Add asset</h3>
   <form class="stack" hx-post="assets" hx-target="#assets" hx-swap="outerHTML">
     {% set v = form or {} %}
     {% include "_asset_fields.html" %}
     {% if error %}<p class="error">{{ error }}</p>{% endif %}
-    <div class="buttons"><button class="primary">Add</button></div>
+    <div class="buttons">
+      <button type="button" class="ghost" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="primary">Add</button>
+    </div>
   </form>
-</details>
+</div>
