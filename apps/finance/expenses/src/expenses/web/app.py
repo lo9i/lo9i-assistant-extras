@@ -474,17 +474,34 @@ def _asset_routes(app: FastAPI) -> None:
     async def edit_obligation(request: Request, id: int, conn: Conn) -> HTMLResponse:
         ob = service.get_obligation(conn, id)
         return _render(
-            request, "_edit_obligation.html", ob=ob, form=None, categories=service.list_categories(conn)
+            request,
+            "_edit_obligation.html",
+            ob=ob,
+            form=None,
+            categories=service.list_categories(conn),
+            assets=service.list_assets(conn),
         )
 
     @app.post("/obligations/{id}", response_class=HTMLResponse)
     async def save_obligation(request: Request, id: int, conn: Conn) -> HTMLResponse:
         form = dict(await request.form())
         try:
-            service.update_obligation(conn, id, **_obligation_args(form, request.state.currency))
+            asset = _text(form, "asset_id")
+            service.update_obligation(
+                conn,
+                id,
+                asset_id=None if asset in ("", NO_ASSET) else asset,
+                **_obligation_args(form, request.state.currency),
+            )
         except ExpensesError as e:
             ob = service.get_obligation(conn, id)
-            ctx = {"ob": ob, "form": form, "error": str(e), "categories": service.list_categories(conn)}
+            ctx = {
+                "ob": ob,
+                "form": form,
+                "error": str(e),
+                "categories": service.list_categories(conn),
+                "assets": service.list_assets(conn),
+            }
             return _form_error(request, "_edit_obligation.html", f"#ob-{id}", **ctx)
         return _render(request, "_assets.html", **_assets_ctx(conn))
 

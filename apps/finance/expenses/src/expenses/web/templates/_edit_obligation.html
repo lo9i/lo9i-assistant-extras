@@ -1,6 +1,13 @@
 <div class="row editing" id="ob-{{ ob.id }}">
   <form class="stack" hx-post="obligations/{{ ob.id }}" hx-target="#assets" hx-swap="outerHTML">
     {% set v = form or ob %}
+    {# Moving it to another asset takes its bills along. #}
+    <label>Asset
+      <select name="asset_id">
+        <option value="">No asset</option>
+        {% for a in assets %}<option value="{{ a.id }}" {{ 'selected' if (v.asset_id or '') == a.id }}>{{ a.name }}</option>{% endfor %}
+      </select>
+    </label>
     {% include "_obligation_fields.html" %}
     {% if error %}<p class="error">{{ error }}</p>{% endif %}
     <div class="buttons">

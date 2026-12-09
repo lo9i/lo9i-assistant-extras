@@ -331,6 +331,7 @@ def update_obligation(
     id: int,
     *,
     name: str = UNSET,
+    asset_id: str | None = UNSET,
     category: str = UNSET,
     notes: str = UNSET,
     metadata: dict[str, str] = UNSET,
@@ -342,13 +343,19 @@ def update_obligation(
 ) -> Obligation:
     """`due_day=None` stops it repeating. `expected_amount=None` goes back to
     estimating from the last bill. `metadata` replaces the stored object.
+    `asset_id=None` makes it of no asset; its bills follow it to the new asset.
     Pending bills made ahead of time follow a new due day or fixed amount."""
     cur = get_obligation(conn, id)
     fields: dict[str, Any] = {}
-    if name is not UNSET:
-        fields["name"] = _required(name, "name")
-        if _name_taken(conn, cur.asset_id, fields["name"], id):
-            raise Conflict(f'"{cur.asset_id or "no asset"}" already has obligation "{name}"')
+    if asset_id is not UNSET:
+        fields["asset_id"] = None if asset_id is None else _asset_id(conn, asset_id)
+    owner = fields.get("asset_id", cur.asset_id)
+    if name is not UNSET or "asset_id" in fields:
+        new_name = cur.name if name is UNSET else _required(name, "name")
+        if name is not UNSET:
+            fields["name"] = new_name
+        if _name_taken(conn, owner, new_name, id):
+            raise Conflict(f'"{owner or "no asset"}" already has obligation "{new_name}"')
     if notes is not UNSET:
         fields["notes"] = notes.strip()
     if metadata is not UNSET:

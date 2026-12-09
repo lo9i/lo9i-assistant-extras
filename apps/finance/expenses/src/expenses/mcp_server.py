@@ -264,6 +264,7 @@ def add_obligation(
 def update_obligation(
     id: int,
     name: str | None = None,
+    asset_id: Annotated[str | None, Field(description="Move it to this asset, its bills too")] = None,
     category: str | None = None,
     due_day: int | None = None,
     every_months: int | None = None,
@@ -277,7 +278,7 @@ def update_obligation(
         list[str] | None,
         Field(
             description="Fields to unset: due_day (stop repeating), expected_amount "
-            "(estimate instead), anchor_month"
+            "(estimate instead), anchor_month, asset_id (make it of no asset)"
         ),
     ] = None,
 ) -> dict:
@@ -285,8 +286,9 @@ def update_obligation(
     with _db() as conn:
         changes = _changes(
             clear,
-            {"due_day", "expected_amount", "anchor_month"},
+            {"due_day", "expected_amount", "anchor_month", "asset_id"},
             name=name,
+            asset_id=asset_id,
             category=category,
             due_day=due_day,
             every_months=every_months,
