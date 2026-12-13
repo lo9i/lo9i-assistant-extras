@@ -34,6 +34,8 @@
     {# The host's health: its Monitoring switch and what the last check found (_health.html). #}
     <aside id="health" class="tunnels-panel health-panel surface--glass" hidden>
       <div hx-get="{{ path }}/health" hx-trigger="load" hx-swap="outerHTML"></div>
+      {# lo9i's Ask card, about this host (ask.js). #}
+      <div class="ask-slot" data-ask data-host="{{ h.name }}"></div>
     </aside>
     {# The host's tunnels: they run on this Mac, so they go on when the terminal disconnects. #}
     <aside id="tunnels" class="tunnels-panel surface--glass" hidden>
@@ -45,6 +47,8 @@
 <script src="{{ asset('xterm.js') }}"></script>
 <script src="{{ asset('addon-fit.js') }}"></script>
 <script src="{{ asset('terminal.js') }}"></script>
+<script src="/_lo9i/ask-card.js"></script>
+<script src="{{ asset('ask.js') }}"></script>
 <script>
   // The health and tunnels panels open and close from the top bar, and stay as they were left next time.
   for (const [id, key] of [["health", "hosts.health"], ["tunnels", "hosts.tunnels"]]) {

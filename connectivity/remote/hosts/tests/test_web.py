@@ -103,7 +103,7 @@ def test_hidden_hosts_leave_the_table_until_asked_for(client):
 
 def test_the_host_picked_shows_on_the_right_the_first_until_one_is(client):
     page = client.get("/").text  # By name: nas first.
-    assert '<div id="details" class="column">' in page and 'data-details="nas"' in page
+    assert '<div id="details" class="stack">' in page and 'data-details="nas"' in page
     assert 'hx-get="hosts/nas/tunnels" hx-trigger="load"' in page  # Its tunnels, in their own card.
     page = client.get("/?host=pi").text
     assert 'data-details="pi"' in page and 'data-details="nas"' not in page

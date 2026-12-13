@@ -200,3 +200,28 @@ async def test_the_page_starts_from_what_was_brought_in(fake_herdr, monkeypatch)
     with TestClient(app):
         assert app.state.monitor.state.levels == levels
         assert app.state.monitor.state.alert["text"] == "told"
+
+
+async def test_the_ask_card_gets_the_picked_hosts_health(page):
+    client, _ = page
+    await service.set_monitored("pi", True)
+    context = client.get("/hosts/pi/ask-context").text
+    assert context.startswith("The host picked on the Hosts page: pi (lo9i@lo9i-pi.local).")
+    assert "Problems: pi disk /: 95% (limit 90%); pi memory: 92% (limit 90%)" in context
+    assert "certificate a.com 100 days left (expires 2027-03-23)" in context
+    assert "disk / 95% [crit]" in context and "domain a.com unknown [unknown]" in context
+    assert "Last WhatsApp alert, sent to you" in context
+    assert "nas" not in context
+    unwatched = client.get("/hosts/nas/ask-context").text
+    assert "nas" in unwatched and "monitoring is off" in unwatched and "disk" not in unwatched
+    assert client.get("/hosts/nobody/ask-context").status_code == 404
+
+
+def test_the_ask_card_is_on_the_hosts_page_and_beside_the_terminal(page):
+    client, _ = page
+    hosts = client.get("/").text
+    assert '<div id="ask" data-ask></div>' in hosts and "/_lo9i/ask-card.js" in hosts and "ask.js" in hosts
+    # Outside the picked host's cards, which change as rows are clicked.
+    assert hosts.index('id="ask"') > hosts.index('id="details"')
+    terminal = client.get("/hosts/pi").text
+    assert 'data-ask data-host="pi"' in terminal and "/_lo9i/ask-card.js" in terminal

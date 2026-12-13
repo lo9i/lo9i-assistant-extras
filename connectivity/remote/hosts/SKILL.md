@@ -44,4 +44,5 @@ How to work with it:
 2. About an alert they got, or what it has been seeing: `health_status`, the last automatic check, the problems it follows and the last alert (or why it couldn't be sent), without checking again.
 3. To look into a problem (logs, which process eats memory, why a site answers 500), use `run_command` on the same host with read-only commands (`journalctl`, `tail` of Apache's error log, `df -h`, `top -bn1`). Fixing it changes the host: say what you'd run and get the user's OK first.
 4. Which hosts are watched is the user's switch on the Hosts page; the interval, thresholds, sites and who gets the alerts are the plugin's settings in Plugins. There are no tools to change them.
-5. "WhatsApp isn't running" in the last alert: the whatsapp plugin is off, not installed or not linked; alerts wait until it is.
+5. Questions asked from the Hosts page's **Ask the assistant** card (under the picked host, and in the Health panel beside a terminal) come with the host picked and its last health check as the page's context: answer about that host, and use `check_health` or `run_command` (read-only) when the context isn't enough.
+6. "WhatsApp isn't running" in the last alert: the whatsapp plugin is off, not installed or not linked; alerts wait until it is.

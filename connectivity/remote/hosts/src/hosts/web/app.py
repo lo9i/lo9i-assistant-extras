@@ -31,7 +31,7 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -458,6 +458,50 @@ def _health_routes(app: FastAPI) -> None:
         return _health(request, await service.host(name))
 
 
+def _ask_routes(app: FastAPI) -> None:
+    @app.get("/hosts/{name}/ask-context", response_class=PlainTextResponse)
+    async def ask_context(request: Request, name: str) -> str:
+        """What the page knows of the host, for lo9i's Ask card (ask.js, lo9i's docs/ask-card.md): sent with a
+        question as the page's context, so the assistant knows which host is meant and what its last check found."""
+        h = await service.host(name)
+        return ask_context_text(h, request.app.state.probes.get(name), _monitor(request))
+
+
+# lo9i sends at most this much of a page's context.
+_CONTEXT_CHARS = 4000
+
+
+def ask_context_text(h: Host, probe: Probe | None, monitor: Monitor) -> str:
+    lines = [f"The host picked on the Hosts page: {h.name} ({h.address or 'no address'})."]
+    if probe is not None:
+        lines.append(f"It {'answers' if probe.reachable else 'does not answer'} now" + (
+            f": {probe.problem}" if probe.problem else "."))  # fmt: skip
+    report, s = monitor.state.report, monitor.settings
+    if not h.monitored:
+        lines.append("Its health monitoring is off (its switch on the Hosts page); check_health can check it now.")
+    elif report is None:
+        lines.append("Its health monitoring is on; no check has run yet.")
+    else:
+        when = datetime.fromtimestamp(report.checked_at).strftime("%Y-%m-%d %H:%M")
+        lines.append(f"Its health monitoring is on, every {s.interval_minutes:g} min; last check {when}.")
+        groups, problems = _host_health(report, h.name, s)
+        lines.append("Problems: " + ("; ".join(c.line() for c in problems) if problems else "none."))
+        for title, rows in groups:
+            if rows:
+                lines.append(f"{title}: " + "; ".join(_short(c) for c in rows))
+        if alert := monitor.state.alert:
+            sent = f"not sent ({alert['error']})" if alert.get("error") else f"sent to {alert.get('to', '')}"
+            text = " / ".join(alert.get("text", "").splitlines()[1:])
+            lines.append(f"Last WhatsApp alert, {sent}: {text}")
+    text = "\n".join(lines)
+    return text if len(text) <= _CONTEXT_CHARS else text[: _CONTEXT_CHARS - 1] + "…"
+
+
+def _short(c: Check) -> str:
+    level = "" if c.level == "ok" else f" [{c.level}]"
+    return f"{c.label} {c.value}{level}" + (f" ({c.note})" if c.note else "")
+
+
 def _monitor(request: Request) -> Monitor:
     return request.app.state.monitor
 
@@ -649,6 +693,7 @@ def create_app(
     _tunnel_routes(app)
     _api_routes(app)
     _health_routes(app)
+    _ask_routes(app)
     _terminal_routes(app, command)
     return app
 

@@ -70,11 +70,16 @@
     {% endif %}
   </section>
 
-  {# The host picked: the one the address names (?host=), else the first. #}
-  <div id="details" class="column">
-    {% if selected %}
-    {% with h = selected, probe = probes.get(selected.name) %}{% include "_details.html" %}{% endwith %}
-    {% endif %}
+  <div class="column">
+    {# The host picked: the one the address names (?host=), else the first. #}
+    <div id="details" class="stack">
+      {% if selected %}
+      {% with h = selected, probe = probes.get(selected.name) %}{% include "_details.html" %}{% endwith %}
+      {% endif %}
+    </div>
+    {# lo9i's Ask card, about the host picked (ask.js): outside #details, so picking another host keeps the
+       conversation on screen. #}
+    {% if hosts %}<div id="ask" data-ask></div>{% endif %}
   </div>
 </main>
 {# Adding or changing a tunnel, or a host: the form (_tunnel_form.html, _host_form.html) comes into its dialog, which
@@ -98,4 +103,7 @@
   }
 </script>
 <script src="{{ asset('table.js') }}"></script>
+{# lo9i's own, at its root and not versioned: lo9i serves it to every page (its docs/ask-card.md). #}
+<script src="/_lo9i/ask-card.js"></script>
+<script src="{{ asset('ask.js') }}"></script>
 {% endblock %}

@@ -125,7 +125,8 @@ newer version later.
   when something changes, once when a problem appears and once when it's back to normal, in your chat with yourself
   (or to the number in its settings) through the whatsapp plugin, which has to be installed and linked. Each host's
   health is a card under its details and a Health panel beside its terminal (red only for what's critical), and the
-  assistant checks it now (`check_health`) or reads the last check (`health_status`). The interval, thresholds,
+  assistant checks it now (`check_health`) or reads the last check (`health_status`). An Ask card (lo9i's) under the
+  picked host, and in the Health panel, sends a question to the assistant with that host and its last check. The interval, thresholds,
   sites and alerts' number are its settings in Plugins, each with a default. Needs lo9i with plugin data keys
   (plugin format 4).
 - **hackernews** (`media/news/hackernews`): read Hacker News: the front page, Show HN, Ask HN and newest
@@ -242,7 +243,7 @@ it writes is in lo9i's `docs/plugin-checks.md`. claude-code, telegram and contac
 
 A plugin's page can show lo9i's Ask card, a small question box whose questions go to the assistant in that page's
 own conversation with a short text of what the page shows: include `/_lo9i/ask-card.js` and call
-`lo9i.mountAskCard(element, { getContext })`, as in lo9i's `docs/ask-card.md`. wifi-radar does.
+`lo9i.mountAskCard(element, { getContext })`, as in lo9i's `docs/ask-card.md`. wifi-radar and hosts do.
 
 ## License
 
