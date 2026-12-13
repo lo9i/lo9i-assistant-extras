@@ -7,9 +7,10 @@ from .probe import Facts
 from .settings import Settings
 from .sites import Answer
 
-Level = Literal["ok", "warn", "crit"]
+# unknown: a value that couldn't be read (an expiry date), shown but never alerted on (alerts.py).
+Level = Literal["ok", "warn", "crit", "unknown"]
 # Shown before a check in the report and the alerts.
-MARK = {"ok": "✅", "warn": "⚠️", "crit": "🔴"}
+MARK = {"ok": "✅", "warn": "⚠️", "crit": "🔴", "unknown": "❔"}
 
 
 @dataclass(frozen=True)
@@ -25,7 +26,8 @@ class Check:
     note: str = ""
 
     def line(self) -> str:
-        where = "" if self.scope == "sites" or "://" in self.label else f"{self.scope} "
+        own = "://" in self.label or self.label.startswith(("certificate ", "domain "))
+        where = "" if self.scope in ("sites", "domains") or own else f"{self.scope} "
         return f"{where}{self.label}: {self.value}" + (f" ({self.note})" if self.note else "")
 
     def as_dict(self) -> dict:

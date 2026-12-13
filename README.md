@@ -119,7 +119,9 @@ newer version later.
   load per core, memory, disk use per mount, Apache (running and answering) and MySQL (running, `mysqladmin ping`,
   connections against its maximum, slow queries for information). And each site, from your computer, as a visitor: its
   HTTP status, how long it took and its certificate; the sites in its settings, or else the ones each host's Apache
-  serves by name. Thresholds, hosts, sites, interval and the alerts' number are its settings in Plugins, each with a
+  serves by name. Once a day, when each HTTPS site's certificate expires and when each site's domain registration does
+  (once per registrable domain, from RDAP, NIC Argentina's for .ar, or whois), warning 30 days before and critical 7
+  days before by default; a date it can't read shows as unknown and is never alerted on. Thresholds, hosts, sites, interval and the alerts' number are its settings in Plugins, each with a
   default. It writes only when something changes, once when a problem appears and once when it's back to normal, in
   your WhatsApp chat with yourself (or to the number you give) through the whatsapp plugin, which has to be installed
   and linked. It checks from the process of its **Server health** page, which lo9i keeps running while the plugin is

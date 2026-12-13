@@ -22,6 +22,11 @@ class Settings:
     load_per_core: float = 2.0
     site_ms: float = 3000
     mysql_connections: float = 80
+    # Days left before a site's certificate, or its domain's registration, expires.
+    cert_warn: float = 30
+    cert_crit: float = 7
+    domain_warn: float = 30
+    domain_crit: float = 7
     # Who gets the alerts on WhatsApp: a phone number with its country code, or "" for the user's own chat.
     whatsapp_to: str = ""
 
@@ -39,6 +44,10 @@ def from_env(env: Mapping[str, str] | None = None) -> Settings:
         load_per_core=_number(env.get("HEALTH_LOAD"), d.load_per_core),
         site_ms=_number(env.get("HEALTH_SITE_MS"), d.site_ms),
         mysql_connections=_number(env.get("HEALTH_MYSQL_CONNECTIONS"), d.mysql_connections),
+        cert_warn=_number(env.get("HEALTH_CERT_WARN"), d.cert_warn),
+        cert_crit=_number(env.get("HEALTH_CERT_CRIT"), d.cert_crit),
+        domain_warn=_number(env.get("HEALTH_DOMAIN_WARN"), d.domain_warn),
+        domain_crit=_number(env.get("HEALTH_DOMAIN_CRIT"), d.domain_crit),
         whatsapp_to=(env.get("HEALTH_WHATSAPP_TO") or "").strip(),
     )
 

@@ -72,7 +72,7 @@ def _page(monitor: Monitor) -> str:
                 for c in report.checks
                 if c.scope == scope
             )
-            title = "Sites" if scope == "sites" else scope
+            title = {"sites": "Sites", "domains": "Domains"}.get(scope, scope)
             extra = ""
             if scope in report.slow_queries:
                 extra = f"<p class=muted>MySQL slow queries since it started: {report.slow_queries[scope]}</p>"

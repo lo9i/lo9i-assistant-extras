@@ -12,10 +12,11 @@ import os
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import alerts, notify, probe, sites
+from . import alerts, expiry, notify, probe, sites
 from .checks import MARK, Check, host_checks, site_checks, slow_queries
 from .settings import Settings
 
@@ -26,6 +27,8 @@ FIRST_DELAY_SECONDS = 30.0
 _INTERNET = (("1.1.1.1", 443), ("8.8.8.8", 53), ("9.9.9.9", 443))
 
 Send = Callable[[str], Awaitable[str]]
+# A group's title in the report.
+TITLES = {"sites": "Sites:", "domains": "Domains:"}
 
 
 @dataclass
@@ -42,7 +45,7 @@ class Report:
 
     @property
     def problems(self) -> list[Check]:
-        return [c for c in self.checks if c.level != "ok"]
+        return [c for c in self.checks if c.level in ("warn", "crit")]
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -77,7 +80,7 @@ class Report:
         scopes = list(dict.fromkeys(c.scope for c in self.checks))
         for scope in scopes:
             lines.append("")
-            lines.append("Sites:" if scope == "sites" else f"{scope}:")
+            lines.append(TITLES.get(scope, f"{scope}:"))
             lines += [f"{MARK[c.level]} {c.label}: {c.value}" + (f" ({c.note})" if c.note else "")
                       for c in self.checks if c.scope == scope]  # fmt: skip
             if scope in self.slow_queries:
@@ -85,8 +88,9 @@ class Report:
         return "\n".join(lines)
 
 
-async def run_checks(s: Settings, discovered: dict[str, list[str]] | None = None) -> Report:
-    """Every host and site now. `discovered`: each host's sites from before, checked when it isn't reached."""
+async def run_checks(s: Settings, discovered: dict[str, list[str]] | None = None, fresh: bool = False) -> Report:
+    """Every host and site now. `discovered`: each host's sites from before, checked when it isn't reached.
+    Certificates and domains are looked up when their last lookup is a day old (expiry.py), or now if `fresh`."""
     report = Report(time.time())
     if not await online():
         report.offline = True
@@ -110,6 +114,10 @@ async def run_checks(s: Settings, discovered: dict[str, list[str]] | None = None
     answers = await asyncio.gather(*(sites.check(urls, s.site_ms) for _, urls in jobs))
     for (scope, _), found in zip(jobs, answers, strict=True):
         report.checks += site_checks(found, s, scope)
+    cache = expiry.Cache(expiry.cache_path())
+    await expiry.refresh(cache, (u for _, urls in jobs for u in urls), fresh)
+    report.checks += expiry.expiry_checks(cache, jobs, s, date.today())
+    report.covered.add("domains")
     return report
 
 

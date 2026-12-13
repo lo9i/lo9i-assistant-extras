@@ -18,8 +18,9 @@ from .monitor import Report, State, run_checks, state_path
 
 INSTRUCTIONS = """\
 The health of the user's Linux servers (online, Apache, MySQL, disk, memory, CPU load) and of their sites (HTTP
-status and response time). The plugin checks them on its own every few minutes and tells the user on WhatsApp when
-something goes wrong and when it's back to normal. check_health checks now and gives the report; health_status
+status and response time), and when the sites' certificates and domains expire. The plugin checks them on its own
+every few minutes (expiry dates once a day) and tells the user on WhatsApp when something goes wrong and when it's
+back to normal. check_health checks now and gives the report; health_status
 gives the last automatic check and the last alert sent, without checking.
 """
 
@@ -34,13 +35,14 @@ async def check_health(
         str, Field(description="Only this host, by its SSH name; empty for every host in the settings")
     ] = "",
 ) -> dict:
-    """Checks the servers now (over SSH: online, Apache, MySQL, disk per mount, memory, CPU load) and their sites
-    (from this computer: HTTP status, response time), and gives the report: problems first, then every check with
-    its value. Takes up to a minute. Read-only; it sends no alert."""
+    """Checks the servers now (over SSH: online, Apache, MySQL, disk per mount, memory, CPU load), their sites (from
+    this computer: HTTP status, response time, certificate chain), each HTTPS site's certificate expiry and each
+    site's domain registration expiry (days left, with the date), and gives the report: problems first, then every
+    check with its value. Takes up to a minute. Read-only; it sends no alert."""
     s = settings.from_env()
     if host.strip():
         s = replace(s, hosts=(host.strip(),))
-    report = await run_checks(s, _discovered())
+    report = await run_checks(s, _discovered(), fresh=True)
     return _result(report)
 
 

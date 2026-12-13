@@ -4,9 +4,11 @@ version = "0.1.0"
 description = "Watches the user's Linux servers and tells them on WhatsApp when something goes wrong"
 requires-python = ">=3.12"
 dependencies = [
+    "cryptography>=46",
     "fastapi>=0.142.2",
     "httpx>=0.28.1",
     "mcp>=2.2.0",
+    "publicsuffixlist>=1.0",
     "uvicorn>=0.54.0",
 ]
 

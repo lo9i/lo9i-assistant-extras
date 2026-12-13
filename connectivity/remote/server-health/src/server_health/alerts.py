@@ -4,13 +4,15 @@ again. The levels told last are kept between rounds (monitor.py saves them), so 
 
 A check missing from a round says nothing: its host wasn't reached (its scope isn't among those `covered`), and
 its last level stands, so a host coming back doesn't tell every one of its checks as recovered. Missing from a
-scope that was covered (a site taken off the list, a disk unmounted), it's forgotten without telling."""
+scope that was covered (a site taken off the list, a disk unmounted), it's forgotten without telling. A check whose
+value couldn't be read (unknown: a domain's expiry no registry gives) is never told, and keeps its last level."""
 
 from dataclasses import dataclass
 
 from .checks import MARK, Check
 
 OK = "ok"
+UNKNOWN = "unknown"
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,10 @@ def compare(before: dict[str, str], checks: list[Check], covered: set[str]) -> t
     after = {k: level for k, level in before.items() if k not in seen and scope_of(k) not in covered}
     changes = []
     for c in checks:
+        if c.level == UNKNOWN:
+            if c.key in before:
+                after[c.key] = before[c.key]
+            continue
         was = before.get(c.key, OK)
         if c.level != OK:
             after[c.key] = c.level
