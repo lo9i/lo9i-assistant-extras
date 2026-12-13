@@ -180,3 +180,23 @@ async def test_without_server_health_nothing_is_brought_in():
     finally:
         conn.close()
     assert await service.monitored_hosts() == []
+
+
+async def test_the_page_starts_from_what_was_brought_in(fake_herdr, monkeypatch):
+    """The monitor is made before the page starts; what server-health had told must be its state once it runs, or
+    its first round tells it all again."""
+    await service.all_hosts()
+    old = folder().parent.parent / "server-health"
+    old.mkdir(parents=True)
+    levels = {"pi:site:http://admin.a.com/": "crit"}
+    (old / "state.json").write_text(json.dumps({"levels": levels, "report": {"checked_at": 1.0, "checks": [
+        CHECKS[0].as_dict()]}, "alert": {"at": 1.0, "text": "told", "to": "you"}}))  # fmt: skip
+
+    async def later(self, first_delay=0):
+        return None
+
+    monkeypatch.setattr(Monitor, "run", later)
+    app = create_app(fake_herdr)
+    with TestClient(app):
+        assert app.state.monitor.state.levels == levels
+        assert app.state.monitor.state.alert["text"] == "told"

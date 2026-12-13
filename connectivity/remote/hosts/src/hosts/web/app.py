@@ -606,6 +606,8 @@ def create_app(
         watching = None
         if watch:
             await _import_health()
+            # The monitor read its state before: what was brought in is its state now, so nothing is told again.
+            app.state.monitor.state.reload()
             watching = asyncio.create_task(app.state.monitor.run())
         # No tunnel outlives the page: lo9i stopping it (or the daemon stopping) stops them all.
         try:

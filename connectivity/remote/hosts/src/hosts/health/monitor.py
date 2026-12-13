@@ -149,6 +149,10 @@ class State:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.reload()
+
+    def reload(self) -> None:
+        """What the file says now: after something else wrote it (health/migrate.py)."""
         data = self._read()
         self.levels: dict[str, str] = data.get("levels", {})
         self.report = Report.from_dict(data["report"]) if data.get("report") else None
