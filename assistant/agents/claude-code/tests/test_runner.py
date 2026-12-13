@@ -19,7 +19,7 @@ from claude_agent_sdk import (
 )
 
 from claude_code_tasks import runner
-from claude_code_tasks.task_folder import Context, Inbox, Step, Task, note
+from claude_code_tasks.task_folder import Context, Inbox, Step, Task, Usage, note
 
 
 def _task(follow_up_of=""):
@@ -223,6 +223,40 @@ async def test_a_run_reports_the_result_and_keeps_the_token_out_of_the_environme
         "ANTHROPIC_API_KEY": "sk-ant-api03-x"
     }
     assert runner.TOKEN_ENV not in os.environ
+
+
+def _took(fresh, written, read, output):
+    return {
+        "input_tokens": fresh,
+        "cache_creation_input_tokens": written,
+        "cache_read_input_tokens": read,
+        "output_tokens": output,
+    }
+
+
+def test_the_tally_counts_each_call_once_as_it_streams_and_each_turn_by_its_result():
+    told = []
+    tally = runner.Tally(told.append)
+    first = AssistantMessage([TextBlock("Looking")], "c", usage=_took(2, 100, 900, 5), message_id="m1")
+    tally.took(first)
+    tally.took(AssistantMessage([TextBlock("…")], "c", usage=_took(2, 100, 900, 40), message_id="m1"))  # it, again
+    tally.took(AssistantMessage([TextBlock("Done")], "c", usage=_took(1, 0, 1_000, 8), message_id="m2"))
+    assert told[-1] == Usage(2_003, 1_900, 48, 2)
+    turn = ResultMessage("success", 1, 1, False, 2, "s", usage=_took(3, 100, 1_900, 60))  # the turn's whole calls
+    tally.took(turn)
+    assert told[-1] == tally.total == Usage(2_003, 1_900, 60, 2)
+    tally.took(AssistantMessage([TextBlock("Next")], "c", usage=_took(1, 10, 2_000, 4), message_id="m3"))
+    assert tally.total == Usage(4_014, 3_900, 64, 3)  # each result is its own turn's, not the session's
+    tally.took(UserMessage("hi"))
+    assert len(told) == 5  # nothing new to tell
+
+
+async def test_the_outcome_says_what_its_calls_took(monkeypatch, inbox):
+    replies = [AssistantMessage([TextBlock("Fixed")], "c", usage=_took(2, 0, 500, 9), message_id="m1"), _result()]
+    _fake(monkeypatch, lambda text: replies)
+    told = []
+    outcome = await runner.run(_task(), lambda _: None, inbox, _unmeasured, told.append)
+    assert outcome.usage == told[-1] == Usage(502, 500, 9, 1)
 
 
 async def test_the_outcome_says_how_full_its_context_is_once_it_answered(monkeypatch, inbox):

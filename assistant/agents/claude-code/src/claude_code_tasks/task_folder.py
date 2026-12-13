@@ -2,8 +2,8 @@
 starts the worker with the folder as its last argument; the worker writes its pid, appends each step to
 progress.log as a JSON line, and writes result.json last. Stopping the task signals the worker's process
 group, so the worker leads its own and everything it starts goes with it. While it works, what the user
-sends it comes through inbox/ (Inbox). How full the agent's context is goes in context.json, written whole
-as it works and once more just before result.json."""
+sends it comes through inbox/ (Inbox). How full the agent's context is goes in context.json, and the tokens its
+model calls took in usage.json, each written whole as it works and once more just before result.json."""
 
 import asyncio
 import json
@@ -44,6 +44,25 @@ class Context:
 
 
 @dataclass(frozen=True)
+class Usage:
+    """The tokens the agent's model calls took, and how many it made, counted as lo9i counts a conversation's:
+    `input_tokens` with what the cache read and wrote, `cache_read_tokens` the part read from it."""
+
+    input_tokens: int = 0
+    cache_read_tokens: int = 0
+    output_tokens: int = 0
+    model_calls: int = 0
+
+    def __add__(self, other: "Usage") -> "Usage":
+        return Usage(
+            self.input_tokens + other.input_tokens,
+            self.cache_read_tokens + other.cache_read_tokens,
+            self.output_tokens + other.output_tokens,
+            self.model_calls + other.model_calls,
+        )
+
+
+@dataclass(frozen=True)
 class Outcome:
     ok: bool
     # The agent's final answer, or what went wrong.
@@ -53,6 +72,8 @@ class Outcome:
     # Once it answered; None when it can't say. Written to context.json: an older lo9i reads result.json
     # into its own fields and would fail on one it doesn't know.
     context: Context | None = None
+    # What its model calls took, the whole task's; None when it can't say. Written to usage.json, as the context.
+    usage: Usage | None = None
 
 
 @dataclass(frozen=True)
@@ -142,9 +163,11 @@ def _message(path: Path) -> Message:
 Progress = Callable[[Step], None]
 # Records how full the agent's context is now, while it works. It never fails: the task goes on without it.
 Measured = Callable[[Context], None]
+# Records the tokens the agent's model calls took so far, the whole task's, while it works. It never fails either.
+Counted = Callable[[Usage], None]
 # Runs the task with the agent and says how it ended, taking what the user sends meanwhile from the inbox.
 # Errors it raises end the task as failed.
-Runner = Callable[[Task, Progress, Inbox, Measured], Awaitable[Outcome]]
+Runner = Callable[[Task, Progress, Inbox, Measured, Counted], Awaitable[Outcome]]
 
 
 def main(runner: Runner) -> None:
@@ -169,10 +192,16 @@ async def run(folder: Path, task: Task, runner: Runner) -> Outcome:
         except OSError as e:
             print(f"Couldn't write how full the context is: {e}", file=sys.stderr)
 
+    def counted(usage: Usage) -> None:
+        try:
+            _write_whole(folder / "usage.json", asdict(usage))
+        except OSError as e:
+            print(f"Couldn't write the tokens it took: {e}", file=sys.stderr)
+
     inbox = Inbox(folder)
     inbox.open()
     try:
-        outcome = await runner(task, progress, inbox, measured)
+        outcome = await runner(task, progress, inbox, measured, counted)
     except Exception as e:
         outcome = Outcome(ok=False, text=f"{type(e).__name__}: {e}")
     finally:
@@ -181,11 +210,13 @@ async def run(folder: Path, task: Task, runner: Runner) -> Outcome:
 
 
 def _write_outcome(folder: Path, outcome: Outcome) -> None:
-    """The context first: lo9i reads it once the result tells it the task ended."""
+    """The context and usage first: lo9i reads them once the result tells it the task ended."""
     if outcome.context is not None:
         _write_whole(folder / "context.json", asdict(outcome.context))
+    if outcome.usage is not None:
+        _write_whole(folder / "usage.json", asdict(outcome.usage))
     result = asdict(outcome)
-    del result["context"]
+    del result["context"], result["usage"]
     _write_whole(folder / "result.json", result)
 
 

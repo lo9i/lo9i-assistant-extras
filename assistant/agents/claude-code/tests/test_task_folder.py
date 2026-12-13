@@ -8,13 +8,24 @@ import subprocess
 import sys
 from datetime import datetime
 
-from claude_code_tasks.task_folder import Context, Inbox, Message, Outcome, Step, Task, _write_outcome, note, run
+from claude_code_tasks.task_folder import (
+    Context,
+    Inbox,
+    Message,
+    Outcome,
+    Step,
+    Task,
+    Usage,
+    _write_outcome,
+    note,
+    run,
+)
 
 _TASK = Task("t1", "/repo", "fix it", "s1", "", "2026-10-08T00:00:00+00:00")
 
 
 async def test_steps_are_json_lines_each_with_when_it_was_written_and_the_outcome_says_when_it_ended(tmp_path):
-    async def runner(task, progress, inbox, measured):
+    async def runner(task, progress, inbox, measured, counted):
         progress(note("Using Claude on your GitHub Copilot plan"))
         progress(Step("tool", tool="Bash", detail="pytest", id="1"))
         return Outcome(ok=True, text="Fixed.", cost_usd=0.5)
@@ -30,7 +41,7 @@ async def test_steps_are_json_lines_each_with_when_it_was_written_and_the_outcom
 
 
 async def test_an_error_ends_the_task_as_failed(tmp_path):
-    async def runner(task, progress, inbox, measured):
+    async def runner(task, progress, inbox, measured, counted):
         raise RuntimeError("no login")
 
     outcome = await run(tmp_path, _TASK, runner)
@@ -53,7 +64,7 @@ def test_the_context_goes_in_a_file_of_its_own_so_an_older_lo9i_still_reads_the_
 async def test_how_full_the_context_is_is_written_whole_as_it_works_and_a_failure_there_doesnt_end_it(tmp_path, capsys):
     written = []
 
-    async def runner(task, progress, inbox, measured):
+    async def runner(task, progress, inbox, measured, counted):
         measured(Context(42_000, 200_000))
         written.append(json.loads((tmp_path / "context.json").read_text()))
         (tmp_path / "context.json").unlink()
@@ -64,6 +75,21 @@ async def test_how_full_the_context_is_is_written_whole_as_it_works_and_a_failur
     outcome = await run(tmp_path, _TASK, runner)
     assert written == [{"tokens": 42_000, "window": 200_000, "model": ""}] and not (tmp_path / "context.json").exists()
     assert outcome.ok and "Couldn't write how full the context is" in capsys.readouterr().err
+
+
+async def test_the_tokens_it_took_are_written_whole_as_it_works_and_again_with_the_outcome(tmp_path):
+    written = []
+
+    async def runner(task, progress, inbox, measured, counted):
+        counted(Usage(1_000, 600, 50, 1))
+        written.append(json.loads((tmp_path / "usage.json").read_text()))
+        return Outcome(ok=True, text="Fixed.", usage=Usage(3_000, 2_000, 120, 2))
+
+    outcome = await run(tmp_path, _TASK, runner)
+    assert written == [{"input_tokens": 1_000, "cache_read_tokens": 600, "output_tokens": 50, "model_calls": 1}]
+    _write_outcome(tmp_path, outcome)
+    assert json.loads((tmp_path / "usage.json").read_text())["model_calls"] == 2
+    assert "usage" not in json.loads((tmp_path / "result.json").read_text())  # an older lo9i reads it into its fields
 
 
 def test_the_worker_writes_its_pid_and_stops_at_once_when_already_stopped(tmp_path):

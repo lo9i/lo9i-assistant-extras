@@ -29,7 +29,19 @@ from claude_agent_sdk.types import TERMINAL_TASK_STATUSES, ThinkingConfig
 
 from claude_code_tasks import claude_cli
 from claude_code_tasks.relay import Relay
-from claude_code_tasks.task_folder import Context, Inbox, Measured, Message, Outcome, Progress, Step, Task, note
+from claude_code_tasks.task_folder import (
+    Context,
+    Counted,
+    Inbox,
+    Measured,
+    Message,
+    Outcome,
+    Progress,
+    Step,
+    Task,
+    Usage,
+    note,
+)
 
 # The plugin's optional field: a Claude token (`claude setup-token`, from a Pro or Max plan) or an
 # Anthropic API key.
@@ -73,30 +85,38 @@ _MEASURE_SECONDS = 15
 _SETTLE_SECONDS = 10.0
 
 
-async def run(task: Task, progress: Progress, inbox: Inbox, measured: Measured) -> Outcome:
+def _uncounted(usage: Usage) -> None:
+    pass
+
+
+async def run(
+    task: Task, progress: Progress, inbox: Inbox, measured: Measured, counted: Counted = _uncounted
+) -> Outcome:
     """With the Claude token when there is one, else on the user's Copilot plan."""
     token, github_token = _take(TOKEN_ENV), _take(COPILOT_ENV)
+    tally = Tally(counted)
     if token:
-        return await _run(task, progress, inbox, measured, options(task, auth_env(token)))
+        return await _run(task, progress, inbox, measured, tally, options(task, auth_env(token)))
     if not github_token:
         raise RuntimeError(NO_LOGIN)
     async with Relay(github_token).running() as relay:
         progress(note("Using Claude on your GitHub Copilot plan"))
-        outcome = await _run(task, progress, inbox, measured, options(task, relay.claude_env()))
+        outcome = await _run(task, progress, inbox, measured, tally, options(task, relay.claude_env()))
     # Claude Code prices its calls at Anthropic's API rates, which isn't what Copilot charges.
     return replace(outcome, cost_usd=None)
 
 
 async def _run(
-    task: Task, progress: Progress, inbox: Inbox, measured: Measured, settings: ClaudeAgentOptions
+    task: Task, progress: Progress, inbox: Inbox, measured: Measured, tally: "Tally", settings: ClaudeAgentOptions
 ) -> Outcome:
     async with ClaudeSDKClient(settings) as client:
-        result = await Session(client, progress, inbox, Gauge(client, measured)).answer(task.prompt)
+        result = await Session(client, progress, inbox, Gauge(client, measured), tally).answer(task.prompt)
         context = await _context(client) if result is not None else None
+    usage = tally.total if tally.total.model_calls else None
     if result is None:
-        return Outcome(ok=False, text="Claude Code ended without a result.")
+        return Outcome(ok=False, text="Claude Code ended without a result.", usage=usage)
     text = result.result or f"Claude Code ended with {result.subtype}."
-    return Outcome(ok=not result.is_error, text=text, cost_usd=result.total_cost_usd, context=context)
+    return Outcome(ok=not result.is_error, text=text, cost_usd=result.total_cost_usd, context=context, usage=usage)
 
 
 async def _context(client: ClaudeSDKClient) -> Context | None:
@@ -147,6 +167,41 @@ class Gauge:
             self._asking.cancel()
 
 
+class Tally:
+    """The tokens Claude Code's model calls take, told as they come. Each of its messages says what its call took
+    so far, the same message again as it streams (the last one counts, by its id); each turn's result says what the
+    turn's calls took in all (each result its own turn's, not the session's), which takes their place once it comes."""
+
+    def __init__(self, counted: Counted) -> None:
+        self._counted = counted
+        self._settled = Usage()
+        self._turn: dict[str, Usage] = {}
+
+    @property
+    def total(self) -> Usage:
+        return sum(self._turn.values(), self._settled)
+
+    def took(self, message: object) -> None:
+        if isinstance(message, AssistantMessage) and message.usage:
+            key = message.message_id or message.uuid or f"call {len(self._turn)}"
+            self._turn[key] = _usage(message.usage, calls=1)
+        elif isinstance(message, ResultMessage) and message.usage:
+            calls = len(self._turn) or message.num_turns
+            self._settled += _usage(message.usage, calls)
+            self._turn = {}
+        else:
+            return
+        self._counted(self.total)
+
+
+def _usage(usage: dict[str, Any], calls: int) -> Usage:
+    """Anthropic's usage as lo9i counts it: the input with what the cache read and wrote."""
+    read = int(usage.get("cache_read_input_tokens") or 0)
+    written = int(usage.get("cache_creation_input_tokens") or 0)
+    fresh = int(usage.get("input_tokens") or 0)
+    return Usage(fresh + written + read, read, int(usage.get("output_tokens") or 0), calls)
+
+
 @dataclass(frozen=True)
 class _Sent:
     """A message sent to Claude Code: its text, its id in the inbox ("" for the task's) and the uuid Claude Code
@@ -165,8 +220,8 @@ class Session:
     once Claude Code has answered every message and its background tasks (agents, commands) have ended,
     with its last result: ending it stops Claude Code with everything it started."""
 
-    def __init__(self, client: ClaudeSDKClient, progress: Progress, inbox: Inbox, gauge: Gauge) -> None:
-        self._client, self._progress, self._inbox, self._gauge = client, progress, inbox, gauge
+    def __init__(self, client: ClaudeSDKClient, progress: Progress, inbox: Inbox, gauge: Gauge, tally: Tally) -> None:
+        self._client, self._progress, self._inbox, self._gauge, self._tally = client, progress, inbox, gauge, tally
         self._steps = Steps()
         # The messages sent that Claude Code hasn't taken yet.
         self._untaken: list[_Sent] = []
@@ -214,6 +269,7 @@ class Session:
                 self._turn_over = False
             self._taken(message)
             self._track(message)
+            self._tally.took(message)
             if isinstance(message, ResultMessage):
                 self._result, self._turn_over = message, True
                 self._working = bool(self._untaken)

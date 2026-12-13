@@ -42,6 +42,10 @@ _NO_MESSAGES = (
     "Copilot's worker takes no messages while it works (lo9i's docs/agent-plugins.md: inbox/ is optional), "
     "so its task folder has no inbox."
 )
+_NO_USAGE = (
+    "Only Claude Code's worker says what its model calls took (usage.json, lo9i's docs/agent-plugins.md: optional); "
+    "Copilot's doesn't yet."
+)
 ACCEPTED = {
     ("agent task folder", "Kind"): _NO_MESSAGES,
     ("agent task folder", "Message"): _NO_MESSAGES,
@@ -53,6 +57,10 @@ ACCEPTED = {
         "Copilot's CLI says how full its context is only once it's done (--usage-output-file, usage.py), so its "
         "worker has none to write while it works (lo9i's docs/agent-plugins.md: context.json then comes once)."
     ),
+    ("agent task folder", "Usage"): _NO_USAGE,
+    ("agent task folder", "Counted"): _NO_USAGE,
+    ("agent task folder", "Outcome"): _NO_USAGE,
+    ("agent task folder", "_write_outcome"): _NO_USAGE,
 }
 
 
