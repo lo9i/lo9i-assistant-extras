@@ -68,7 +68,7 @@ newer version later.
   Web, over WhatsApp Web's protocol ([whatsmeow](https://github.com/tulir/whatsmeow), through
   [neonize](https://github.com/krypton-byte/neonize), whose wheels bring it built for each system). Link it by
   scanning the QR code its setup in Plugins shows (web and terminal apps), or, with your number entered, with a
-  code to type in WhatsApp. Its messages start with 🤖; approvals and questions are numbered options you answer
+  code to type in WhatsApp. Other plugins of yours write to you in that chat through it too (server-health's alerts). Its messages start with 🤖; approvals and questions are numbered options you answer
   with the number. Text, photos, documents and voice notes in, text out, written slowly. It's not an official
   API: use it at your own risk.
 - **gmail**, **microsoft**, **icloud**, **yahoo**, **aol**, **fastmail** (`communications/email/<name>`):
@@ -113,6 +113,18 @@ newer version later.
   where you see them; a command asks you first. They also list your SSH tunnels, switch them on and off, and add
   or delete one when you ask, asking you first. Keys held only by your ssh agent work too. Needs lo9i with plugin
   data keys (plugin format 4).
+- **server-health** (`connectivity/remote/server-health`): watches your Linux servers and tells you on WhatsApp when
+  something is wrong. Every few minutes (5 by default) it checks each host over ssh, as your terminal reaches it
+  (`~/.ssh/config`, your keys and ssh agent), only reading: that it's up (and whether it answers ping when ssh fails), CPU
+  load per core, memory, disk use per mount, Apache (running and answering) and MySQL (running, `mysqladmin ping`,
+  connections against its maximum, slow queries for information). And each site, from your computer, as a visitor: its
+  HTTP status, how long it took and its certificate; the sites in its settings, or else the ones each host's Apache
+  serves by name. Thresholds, hosts, sites, interval and the alerts' number are its settings in Plugins, each with a
+  default. It writes only when something changes, once when a problem appears and once when it's back to normal, in
+  your WhatsApp chat with yourself (or to the number you give) through the whatsapp plugin, which has to be installed
+  and linked. It checks from the process of its **Server health** page, which lo9i keeps running while the plugin is
+  on; the page shows the last check and the last alert, with Check now, and its sidebar item counts the problems. The
+  assistant's tools check now (`check_health`) or read the last check, and a skill.
 - **hackernews** (`media/news/hackernews`): read Hacker News: the front page, Show HN, Ask HN and newest
   stories, search, and mentions of a word (your project's name) in stories and comments. Read-only; no account
   needed. Good for a Home section.
