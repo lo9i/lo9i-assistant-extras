@@ -297,3 +297,22 @@ body.full { height: 100vh; min-height: 0; display: flex; flex-direction: column;
   .tunnels-panel { position: absolute; inset: 0; width: auto; z-index: 2; border-width: 0; }
   .term-body { position: relative; }
 }
+
+/* A host's health (_health.html): compact rows, red only for what's critical. */
+.health-card { padding: 0; }
+.health { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 14px; }
+.health .panel-head { padding: 0; border: 0; }
+.health-actions { flex: none; display: flex; align-items: center; gap: 6px; }
+.health-summary { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0; }
+.health h3 { margin: 6px 0 0; }
+.health-list { list-style: none; margin: 0; padding: 0; font-size: var(--font-size-sm, 13px); }
+.health-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; padding: 2px 0; }
+.health-row .status-dot { margin-right: 0; }
+.health-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.health-value { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.health-note { grid-column: 2 / -1; color: var(--color-text-faint); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
+.health-row.warn .health-value { color: var(--color-warning, #e0a030); }
+.health-row.crit .health-value { color: var(--color-danger); }
+.health-alert { margin-top: 4px; }
+.warn-text { color: var(--color-warning, #e0a030); }
+.health-panel .health { padding: 16px; }

@@ -35,7 +35,7 @@ def discover(vhosts: list[tuple[int, str]]) -> list[str]:
 
 def client(verify: bool = True) -> httpx.AsyncClient:
     return httpx.AsyncClient(
-        timeout=TIMEOUT, follow_redirects=False, verify=verify, headers={"User-Agent": "server-health"}
+        timeout=TIMEOUT, follow_redirects=False, verify=verify, headers={"User-Agent": "lo9i-hosts"}
     )
 
 

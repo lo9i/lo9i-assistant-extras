@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from server_health import notify
+from hosts.health import notify
 
 
 async def serving(path, answers):

@@ -1,8 +1,9 @@
 """Web UI: the Hosts page (a table of the plugin's hosts, each checked as the page loads, added, changed,
 deleted and imported from the SSH config there, with its tunnels, which are switched on and off and added
-there too) and a terminal page per host (xterm.js over a WebSocket, terminal.py) with the host's tunnels beside
-it (tunnels.py), which this process runs, so they stop with it. lo9i starts it (see server.yaml) and shows it in
-its web app:
+there too, and its health) and a terminal page per host (xterm.js over a WebSocket, terminal.py) with the host's
+tunnels and health beside it. This process runs the tunnels (tunnels.py), so they stop with it, and the health
+monitor (health/monitor.py), which checks the watched hosts every few minutes and alerts on WhatsApp. lo9i starts
+it (see server.yaml) and shows it in its web app:
 
     HOSTS_DB=/path/hosts.db LO9I_DATA_KEY=… hosts-web --socket /path/web.sock
 
@@ -18,6 +19,7 @@ import asyncio
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import re
 import socket
@@ -37,9 +39,13 @@ from .. import connect, db, details, service, tunnels
 from ..db import DuplicateHostError, DuplicateTunnelError
 from ..details import InvalidHostError
 from ..errors import ConnectError, LockedError
+from ..health import expiry, migrate, notify
+from ..health import settings as health_settings
+from ..health.checks import Check
+from ..health.monitor import Monitor, Report, State, state_path
 from ..herdr import ATTACH, Herdr, HerdrError, Probe
 from ..service import Host, UnknownHostError, UnknownTunnelError
-from ..ssh import OpenSsh, terminal_command
+from ..ssh import OpenSsh, Ssh, terminal_command
 from ..tunnels import InvalidTunnelError, Status, Tunnel, Tunnels
 from .terminal import Terminal, bridge
 
@@ -428,6 +434,63 @@ async def _shown_hosts() -> list[Host]:
     return [h for h in await service.all_hosts() if not h.hidden]
 
 
+def _health_routes(app: FastAPI) -> None:
+    """A host's health card (_health.html): on the hosts page under its details, and beside its terminal."""
+
+    @app.get("/hosts/{name}/health", response_class=HTMLResponse)
+    async def health(request: Request, name: str) -> HTMLResponse:
+        return _health(request, await service.host(name))
+
+    @app.post("/hosts/{name}/health/monitoring", response_class=HTMLResponse)
+    async def monitoring(request: Request, name: str, on: bool) -> HTMLResponse:
+        """Its switch. Turned on, it's checked at once, in the background; the card shows it in a minute."""
+        await service.set_monitored(name, on)
+        if on:
+            task = asyncio.create_task(_monitor(request).now())
+            request.app.state.background.add(task)
+            task.add_done_callback(request.app.state.background.discard)
+        return _health(request, await service.host(name))
+
+    @app.post("/hosts/{name}/health/check", response_class=HTMLResponse)
+    async def check_now(request: Request, name: str) -> HTMLResponse:
+        """A round now, of every watched host, alerting as the monitor's own would."""
+        await _monitor(request).now()
+        return _health(request, await service.host(name))
+
+
+def _monitor(request: Request) -> Monitor:
+    return request.app.state.monitor
+
+
+def _health(request: Request, h: Host) -> HTMLResponse:
+    monitor = _monitor(request)
+    report, alert = monitor.state.report, monitor.state.alert
+    groups, problems = _host_health(report, h.name, monitor.settings) if report and h.monitored else ([], [])
+    checked = ago(datetime.fromtimestamp(report.checked_at, UTC).isoformat()).lower() if report else ""
+    shown_alert = None
+    if alert:
+        when = ago(datetime.fromtimestamp(alert.get("at", 0), UTC).isoformat()).lower()
+        shown_alert = {"when": when, "error": alert.get("error", ""), "to": alert.get("to", "")}
+    return _render(
+        request, "_health.html", h=h, groups=groups, problems=problems, checked=checked,
+        every=f"{monitor.settings.interval_minutes:g}", alert=shown_alert,
+    )  # fmt: skip
+
+
+def _host_health(report: Report, name: str, s: health_settings.Settings) -> tuple[list, list[Check]]:
+    """What the report found on the host, in groups (server, sites, expiry), and its problems. Its sites are the
+    ones found in its Apache, or the ones in the settings; its domains are theirs."""
+    urls = list(s.sites) or report.discovered.get(name, [])
+    scopes = {name, "sites"}
+    domains = {f"domains:domain:{d}" for d in expiry.domains(urls)}
+    mine = [c for c in report.checks if c.scope in scopes or c.key in domains]
+    server = [c for c in mine if c.scope == name and ":site:" not in c.key and ":cert:" not in c.key]
+    sites = [c for c in mine if ":site:" in c.key]
+    expiries = [c for c in mine if ":cert:" in c.key or ":domain:" in c.key]
+    problems = [c for c in mine if c.level in ("warn", "crit")]
+    return [("Server", server), ("Sites", sites), ("Expiry", expiries)], problems
+
+
 def _api_routes(app: FastAPI) -> None:
     """The tunnels as JSON, for the assistant's tools (mcp_server.py): this process runs them, so the tools
     add, start, stop and delete them here."""
@@ -532,15 +595,26 @@ def create_app(
     herdr: Herdr | None = None,
     command: Callable[[str, list[str]], list[str]] = attach_command,
     running: Tunnels | None = None,
+    monitor: Monitor | None = None,
+    watch: bool = True,
 ) -> FastAPI:
-    """Tests pass a Herdr over a fake ssh, a local command for the terminal, and tunnels over a fake ssh."""
+    """Tests pass a Herdr over a fake ssh, a local command for the terminal, tunnels over a fake ssh, and a health
+    monitor of their own, which doesn't run on its own (`watch`)."""
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        watching = None
+        if watch:
+            await _import_health()
+            watching = asyncio.create_task(app.state.monitor.run())
         # No tunnel outlives the page: lo9i stopping it (or the daemon stopping) stops them all.
         try:
             yield
         finally:
+            if watching is not None:
+                watching.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await watching
             await app.state.tunnels.stop_all()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -548,6 +622,9 @@ def create_app(
     app.state.tunnels = running or Tunnels()
     # What checking each host found last, by name: the table shows it at once while it checks them again.
     app.state.probes = {}
+    app.state.monitor = monitor or _new_monitor(OpenSsh())
+    # Rounds started by a host's switch, kept until they end.
+    app.state.background = set()
 
     @app.exception_handler(UnknownHostError)
     @app.exception_handler(UnknownTunnelError)
@@ -569,8 +646,31 @@ def create_app(
     _host_form_routes(app)
     _tunnel_routes(app)
     _api_routes(app)
+    _health_routes(app)
     _terminal_routes(app, command)
     return app
+
+
+def _new_monitor(ssh: Ssh) -> Monitor:
+    s = health_settings.from_env()
+    return Monitor(State(state_path()), s, lambda text: notify.whatsapp(text, s.whatsapp_to), _targets, ssh)
+
+
+async def _targets() -> list[tuple[str, str]]:
+    """The watched hosts, each with its hostname."""
+    return [(h.name, h.address.hostname if h.address else h.name) for h in await service.monitored_hosts()]
+
+
+async def _import_health() -> None:
+    """What the server-health plugin had found, once (health/migrate.py), after the hosts were first imported."""
+    try:
+        await service.all_hosts()
+        switched = await asyncio.to_thread(service._db, migrate.from_server_health)
+    except Exception:
+        logging.getLogger(__name__).exception("Couldn't bring in server-health's checks")
+        return
+    if switched:
+        logging.getLogger(__name__).info("Brought in server-health's checks; watching %s", ", ".join(switched))
 
 
 def main() -> None:
@@ -580,6 +680,10 @@ def main() -> None:
     db.connect().close()
 
     import uvicorn
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    # httpx logs every request at INFO.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     sock = listen(args.socket)  # Kept referenced: closing it would close the fd uvicorn serves.
     uvicorn.run(create_app(), fd=sock.fileno())

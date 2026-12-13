@@ -115,7 +115,7 @@ async def test_the_tools_reach_the_channel_over_its_socket(tmp_path, monkeypatch
 
 
 async def test_another_plugin_tells_the_user_in_their_own_chat(tmp_path):
-    """server-health's alerts: to the user's own number, marked as the assistant's, and outside the hourly limit."""
+    """The hosts plugin's health alerts: to the user's own number, marked as the assistant's, and outside the hourly limit."""
     whatsapp = FakeWhatsApp()
     serving = asyncio.create_task(serve(tmp_path, Others(whatsapp)))
     while not (tmp_path / SOCKET).exists():

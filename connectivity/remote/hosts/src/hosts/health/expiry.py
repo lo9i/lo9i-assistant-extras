@@ -36,6 +36,7 @@ from cryptography import x509
 from publicsuffixlist import PublicSuffixList
 
 from .checks import Check, Level
+from .folder import folder
 from .settings import Settings
 
 BOOTSTRAP = "https://data.iana.org/rdap/dns.json"
@@ -224,7 +225,7 @@ class Cache:
 
 
 def cache_path() -> Path:
-    return Path(os.environ.get("HEALTH_DATA", "~/.lo9i/data/server-health")).expanduser() / "expiry.json"
+    return folder() / "expiry.json"
 
 
 async def refresh(c: Cache, urls: Iterable[str], s: Settings, fresh: bool = False, now: float | None = None) -> None:
@@ -238,7 +239,7 @@ async def refresh(c: Cache, urls: Iterable[str], s: Settings, fresh: bool = Fals
     names = [n for n in domains(urls) if fresh or c.due(f"domain:{n}", c.domains.get(n), s.domain_warn, now)]
     if not certs and not names:
         return
-    async with httpx.AsyncClient(timeout=TIMEOUT, headers={"User-Agent": "server-health"}) as client:
+    async with httpx.AsyncClient(timeout=TIMEOUT, headers={"User-Agent": "lo9i-hosts"}) as client:
         if names and (fresh or c.bootstrap is None or now - c.checked.get("bootstrap", 0) >= DAY_SECONDS):
             with contextlib.suppress(httpx.HTTPError, ValueError):
                 c.bootstrap = (await client.get(BOOTSTRAP)).raise_for_status().json()

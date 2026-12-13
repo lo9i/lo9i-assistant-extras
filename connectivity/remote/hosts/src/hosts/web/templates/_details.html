@@ -1,5 +1,5 @@
 {# The host picked in the table (app.py's details): what checking it found, how it signs in, its terminal, changing,
-   hiding and deleting it, and its tunnels, with their switches, Add, Edit and Delete (_tunnels.html, loaded into
+   hiding and deleting it, its health (_health.html), and its tunnels, with their switches, Add, Edit and Delete (_tunnels.html, loaded into
    its card, which keeps itself current). An offline host's terminal can't connect, so Terminal is off then. #}
 {% set path = 'hosts/' ~ (h.name | urlencode) %}
 {% set offline = probe is not none and not probe.reachable %}
@@ -51,6 +51,9 @@
     <button class="btn btn--sm btn--ghost" hx-delete="{{ path }}"
             hx-confirm="Delete the host “{{ h.name }}” and its tunnels? Your SSH config stays as it is.">Delete</button>
   </div>
+</section>
+<section class="details health-card surface--glass">
+  <div hx-get="{{ path }}/health" hx-trigger="load" hx-swap="outerHTML"></div>
 </section>
 <section class="details tunnels-card surface--glass">
   <div hx-get="{{ path }}/tunnels" hx-trigger="load" hx-swap="outerHTML"></div>

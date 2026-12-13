@@ -1,11 +1,12 @@
-"""What a host says about itself: one ssh connection per check, which runs SCRIPT with the host's `sh` and reads its
-`key=value` lines. ssh is the system's, with the user's ~/.ssh/config, keys and agent (server.yaml's ssh_agent), so a
-host is named as in the user's terminal (`ssh sigsegv`). Nothing on the host is changed."""
+"""What a host says about itself: one ssh connection per check, the plugin's own (ssh.py, with the host's details
+from its list, connect.py), which runs SCRIPT with the host's `sh` and reads its `key=value` lines. Nothing on the
+host is changed."""
 
 import asyncio
 import os
-import shlex
 from dataclasses import dataclass, field
+
+from ..ssh import TIMED_OUT, Ssh, problem
 
 # Read-only. In the C locale, so numbers come with a decimal point whatever the host's language. Apache and MySQL
 # are looked for under their usual service names; one the host doesn't have says nothing.
@@ -38,20 +39,7 @@ for s in mysql mariadb mysqld; do
 done
 """
 
-SSH_OPTIONS = ("-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=10")
 TIMEOUT = 60.0
-# What ssh says when it fails, in plain words; the first one found in its message is used.
-_PROBLEMS = (
-    ("could not resolve hostname", "its address couldn't be found"),
-    ("timed out", "it didn't answer"),
-    ("no route to host", "there's no network path to it"),
-    ("network is unreachable", "there's no network path to it"),
-    ("connection refused", "it refused the SSH connection"),
-    ("host key verification failed", "its host key isn't the one in ~/.ssh/known_hosts"),
-    ("permission denied", "it didn't accept this computer's SSH key"),
-    ("connection closed", "it closed the connection"),
-    ("connection reset", "the connection was cut"),
-)
 
 
 @dataclass
@@ -94,53 +82,13 @@ def parse(host: str, out: str) -> Facts:
     return facts
 
 
-async def gather(host: str) -> Facts:
-    """The host's facts; when ssh fails, why, and whether the host answers a ping."""
-    code, out, err = await _ssh(host)
-    if code == 0 and "cores=" in out:
-        return parse(host, out)
-    why = "the check didn't end within a minute" if code is None else problem(err)
-    return Facts(host, error=why, pings=await ping(await address(host)))
-
-
-async def _ssh(host: str) -> tuple[int | None, str, str]:
-    process = await asyncio.create_subprocess_exec(
-        "ssh", *SSH_OPTIONS, "--", host, "sh -c " + shlex.quote(SCRIPT),
-        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        env=os.environ,
-    )  # fmt: skip
-    try:
-        out, err = await asyncio.wait_for(process.communicate(), TIMEOUT)
-    except TimeoutError:
-        process.kill()
-        await process.wait()
-        return None, "", ""
-    return process.returncode, out.decode(errors="replace"), err.decode(errors="replace")
-
-
-def problem(err: str) -> str:
-    lowered = err.lower()
-    for found, said in _PROBLEMS:
-        if found in lowered:
-            return said
-    lines = [line.strip() for line in err.splitlines() if line.strip()]
-    return lines[-1] if lines else "ssh failed"
-
-
-async def address(host: str) -> str:
-    """The address ~/.ssh/config gives the host (`ssh -G`), or its name."""
-    try:
-        process = await asyncio.create_subprocess_exec(
-            "ssh", "-G", "--", host, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
-        )
-        out, _ = await asyncio.wait_for(process.communicate(), 10)
-    except (OSError, TimeoutError):
-        return host
-    for line in out.decode(errors="replace").splitlines():
-        key, _, value = line.partition(" ")
-        if key == "hostname" and value.strip():
-            return value.strip()
-    return host
+async def gather(host: str, ssh: Ssh, address: str = "") -> Facts:
+    """The host's facts; when ssh fails, why, and whether the host answers a ping (at `address`, its hostname)."""
+    result = await ssh.run(host, SCRIPT, timeout=TIMEOUT)
+    if result.code == 0 and "cores=" in result.out:
+        return parse(host, result.out)
+    why = "the check didn't end within a minute" if result.code == TIMED_OUT else problem(result.err).rstrip(".")
+    return Facts(host, error=why, pings=await ping(address or host))
 
 
 async def ping(address: str) -> bool:

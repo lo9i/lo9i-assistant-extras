@@ -1,8 +1,8 @@
 """What the plugin keeps, in SQLite at HOSTS_DB (lo9i sets it to its data folder,
 ~/.lo9i/data/hosts/hosts.db): the hosts, each one's name readable and its details (details.py) encrypted with
 the plugin's key (vault.py), whether the user hid it and when they last opened its terminal; and their tunnels
-(tunnels.py). The hosts were imported once from the user's SSH config (service.py); since then they're only
-these.
+(tunnels.py); and which hosts the health checks watch (`monitored`, health/). The hosts were imported once from
+the user's SSH config (service.py); since then they're only these.
 
 A database from before the plugin kept its hosts has rows for hosts only hidden or opened, with no details:
 they aren't hosts until the import gives them some, keeping what the user set.
@@ -41,6 +41,8 @@ _MIGRATIONS = (
     "ALTER TABLE hosts ADD COLUMN details TEXT",
     # Whether the SSH config was imported (`imported`), so it's done once, even if every host is deleted after.
     "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    # Whether the health checks watch it (its switch on the Hosts page): off until the user turns it on.
+    "ALTER TABLE hosts ADD COLUMN monitored INTEGER NOT NULL DEFAULT 0",
 )
 _TUNNEL = "SELECT id, host, name, kind, listen_port, target_host, target_port FROM tunnels"
 
@@ -137,6 +139,27 @@ def mark_imported(conn: sqlite3.Connection, when: datetime | None = None) -> Non
     moment = (when or datetime.now(UTC)).isoformat(timespec="seconds")
     with conn:
         conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('imported', ?)", (moment,))
+
+
+def flag(conn: sqlite3.Connection, key: str) -> bool:
+    """Whether something done once was done (meta), like `imported`."""
+    return conn.execute("SELECT 1 FROM meta WHERE key = ?", (key,)).fetchone() is not None
+
+
+def set_flag(conn: sqlite3.Connection, key: str, when: datetime | None = None) -> None:
+    moment = (when or datetime.now(UTC)).isoformat(timespec="seconds")
+    with conn:
+        conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (key, moment))
+
+
+def monitored(conn: sqlite3.Connection) -> set[str]:
+    """The hosts the health checks watch."""
+    return {row[0] for row in conn.execute("SELECT name FROM hosts WHERE monitored AND details IS NOT NULL")}
+
+
+def set_monitored(conn: sqlite3.Connection, name: str, on: bool) -> None:
+    with conn:
+        conn.execute("UPDATE hosts SET monitored = ? WHERE name = ?", (int(on), name))
 
 
 def hidden(conn: sqlite3.Connection) -> set[str]:

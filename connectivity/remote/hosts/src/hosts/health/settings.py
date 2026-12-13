@@ -1,6 +1,7 @@
-"""The plugin's settings: its fields in server.yaml, which lo9i gives its processes as env values, changed in its
-details in Plugins. Every one may be left empty, which means its default here; a value that doesn't read as one
-(a word where a number goes) is taken as empty too, so a typo never stops the checks."""
+"""The health checks' settings: the plugin's HEALTH_* fields in server.yaml, which lo9i gives its processes as env
+values, changed in its details in Plugins. Which hosts are checked isn't one: each host has its own switch, on the
+Hosts page (db.py's `monitored`). Every one may be left empty, which means its default here; a value that doesn't
+read as one (a word where a number goes) is taken as empty too, so a typo never stops the checks."""
 
 import os
 import re
@@ -10,8 +11,6 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Settings:
-    # The hosts, by their name in ~/.ssh/config.
-    hosts: tuple[str, ...] = ("sigsegv",)
     interval_minutes: float = 5
     # The sites to check; none means the ones each host's Apache serves by name (sites.discover).
     sites: tuple[str, ...] = ()
@@ -35,7 +34,6 @@ def from_env(env: Mapping[str, str] | None = None) -> Settings:
     env = os.environ if env is None else env
     d = Settings()
     return Settings(
-        hosts=_words(env.get("HEALTH_HOSTS")) or d.hosts,
         interval_minutes=max(1.0, _number(env.get("HEALTH_INTERVAL"), d.interval_minutes)),
         sites=tuple(_url(s) for s in _words(env.get("HEALTH_SITES"))),
         disk_warn=_number(env.get("HEALTH_DISK_WARN"), d.disk_warn),

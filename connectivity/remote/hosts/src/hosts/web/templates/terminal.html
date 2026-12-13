@@ -14,6 +14,7 @@
     </div>
     <div class="actions">
       <span class="text-meta hide-sm" title="Herdr keeps it running on {{ h.name }} when the connection drops">Herdr session “lo9i” · ctrl+b q leaves it running</span>
+      <button id="health-toggle" class="btn btn--sm btn--neutral" aria-controls="health" aria-expanded="false">Health</button>
       <button id="tunnels-toggle" class="btn btn--sm btn--neutral" aria-controls="tunnels" aria-expanded="false">
         Tunnels <span id="tunnels-count"></span>
       </button>
@@ -30,6 +31,10 @@
         </div>
       </div>
     </section>
+    {# The host's health: its Monitoring switch and what the last check found (_health.html). #}
+    <aside id="health" class="tunnels-panel health-panel surface--glass" hidden>
+      <div hx-get="{{ path }}/health" hx-trigger="load" hx-swap="outerHTML"></div>
+    </aside>
     {# The host's tunnels: they run on this Mac, so they go on when the terminal disconnects. #}
     <aside id="tunnels" class="tunnels-panel surface--glass" hidden>
       <div hx-get="{{ path }}/tunnels" hx-trigger="load" hx-swap="outerHTML"></div>
@@ -41,17 +46,17 @@
 <script src="{{ asset('addon-fit.js') }}"></script>
 <script src="{{ asset('terminal.js') }}"></script>
 <script>
-  // The tunnels panel opens and closes from the top bar, and stays as it was left next time.
-  (() => {
-    const panel = document.getElementById("tunnels");
-    const toggle = document.getElementById("tunnels-toggle");
+  // The health and tunnels panels open and close from the top bar, and stay as they were left next time.
+  for (const [id, key] of [["health", "hosts.health"], ["tunnels", "hosts.tunnels"]]) {
+    const panel = document.getElementById(id);
+    const toggle = document.getElementById(`${id}-toggle`);
     const show = (open) => {
       panel.hidden = !open;
       toggle.setAttribute("aria-expanded", String(open));
-      localStorage.setItem("hosts.tunnels", open ? "open" : "closed");
+      localStorage.setItem(key, open ? "open" : "closed");
     };
     toggle.addEventListener("click", () => show(panel.hidden));
-    show(localStorage.getItem("hosts.tunnels") === "open");
-  })();
+    show(localStorage.getItem(key) === "open");
+  }
 </script>
 {% endblock %}

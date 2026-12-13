@@ -1,8 +1,10 @@
 """What a host says, read into checks with the thresholds in the settings."""
 
-from server_health import probe, sites
-from server_health.checks import host_checks, site_checks, slow_queries
-from server_health.settings import Settings, from_env
+from conftest import answers
+
+from hosts.health import probe, sites
+from hosts.health.checks import host_checks, site_checks, slow_queries
+from hosts.health.settings import Settings, from_env
 
 OUT = """\
 cores=2
@@ -92,10 +94,31 @@ def test_sites_are_judged_by_status_and_time():
 def test_settings_default_when_empty_or_unreadable():
     assert from_env({}) == Settings()
     s = from_env({
-        "HEALTH_HOSTS": "sigsegv, web2", "HEALTH_INTERVAL": "abc", "HEALTH_SITES": "example.com http://b.com/x",
+        "HEALTH_INTERVAL": "abc", "HEALTH_SITES": "example.com http://b.com/x",
         "HEALTH_DISK_WARN": "70%", "HEALTH_LOAD": "1,5",
     })  # fmt: skip
-    assert s.hosts == ("sigsegv", "web2")
     assert s.interval_minutes == 5
     assert s.sites == ("https://example.com/", "http://b.com/x")
     assert (s.disk_warn, s.load_per_core) == (70, 1.5)
+
+
+async def test_a_host_is_asked_over_the_plugins_own_ssh(ssh, monkeypatch):
+    ssh.answers[probe.SCRIPT] = answers(0, OUT)
+    facts = await probe.gather("sigsegv", ssh, "sigsegv.example")
+    assert facts.reached and facts.values["cores"] == "2"
+    assert ssh.calls == [("sigsegv", probe.SCRIPT, ())]
+
+
+async def test_when_ssh_fails_it_says_why_and_whether_it_pings(ssh, monkeypatch):
+    pinged = []
+
+    async def ping(address):
+        pinged.append(address)
+        return True
+
+    monkeypatch.setattr(probe, "ping", ping)
+    ssh.answers[probe.SCRIPT] = answers(255, "", "ssh: connect to host x port 22: Connection refused")
+    facts = await probe.gather("sigsegv", ssh, "sigsegv.example")
+    assert (facts.reached, facts.pings, pinged) == (False, True, ["sigsegv.example"])
+    [check] = host_checks(facts, Settings())
+    assert "refused the connection" in check.note and "answers ping" in check.note

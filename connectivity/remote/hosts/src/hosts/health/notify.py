@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 
+from .folder import folder
+
 TIMEOUT = 60.0
 
 
@@ -16,7 +18,9 @@ class NotSentError(Exception):
 
 
 def socket_path() -> Path:
-    return Path(os.environ.get("WHATSAPP_SOCKET", "~/.lo9i/data/whatsapp/tools.sock")).expanduser()
+    """server.yaml's WHATSAPP_SOCKET: the whatsapp plugin's data folder is next to this plugin's."""
+    given = os.environ.get("WHATSAPP_SOCKET")
+    return Path(given).expanduser() if given else folder().parent.parent / "whatsapp" / "tools.sock"
 
 
 async def whatsapp(text: str, to: str = "", path: Path | None = None) -> str:

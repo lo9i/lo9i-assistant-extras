@@ -58,8 +58,8 @@ class Others:
         return f"+{number}"
 
     async def tell(self, text: str) -> str:
-        """A message to the user, in their chat with themselves, from another of their plugins (server-health's
-        alerts), marked as the assistant's like every message it writes there. Returns its id."""
+        """A message to the user, in their chat with themselves, from another of their plugins (the hosts
+        plugin's health alerts), marked as the assistant's like every message it writes there. Returns its id."""
         _, me = self._account()
         if not text.strip():
             raise ToolError("The message is empty.")

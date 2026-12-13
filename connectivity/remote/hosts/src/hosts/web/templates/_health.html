@@ -1,0 +1,50 @@
+{# A host's health (app.py's health routes): its Monitoring switch, and what the last round found on it: the server,
+   its sites, and when their certificates and domains expire. Red only for what's critical; a warning is amber.
+   It reads itself again every minute, and after Check now or the switch. #}
+{% set path = 'hosts/' ~ (h.name | urlencode) %}
+{% set dots = {"ok": "online", "warn": "warning", "crit": "offline", "unknown": ""} %}
+<div id="health-{{ h.name }}" class="health" hx-get="{{ path }}/health" hx-swap="outerHTML"
+     hx-trigger="every 60s [document.visibilityState === 'visible']">
+  <header class="panel-head">
+    <div>
+      <h2 class="text-heading">Health</h2>
+      <p class="text-meta">
+        {% if not h.monitored %}Not watched. Turn it on to check {{ h.name }} every {{ every }} min and hear on WhatsApp when something goes wrong.
+        {% elif checked %}Checked {{ checked }} · every {{ every }} min{% else %}The first check runs shortly.{% endif %}
+      </p>
+    </div>
+    <div class="health-actions">
+      {% if h.monitored %}
+      <button class="btn btn--sm btn--ghost" hx-post="{{ path }}/health/check" hx-target="#health-{{ h.name }}" hx-swap="outerHTML"
+              hx-disabled-elt="this" title="Checks every watched host now">Check now</button>
+      {% endif %}
+      <button class="switch" role="switch" aria-checked="{{ 'true' if h.monitored else 'false' }}"
+              aria-label="{{ 'Stop watching' if h.monitored else 'Watch' }} {{ h.name }}" title="{{ 'Stop watching' if h.monitored else 'Watch' }}"
+              hx-post="{{ path }}/health/monitoring?on={{ 0 if h.monitored else 1 }}" hx-target="#health-{{ h.name }}" hx-swap="outerHTML"></button>
+    </div>
+  </header>
+  {% if h.monitored and groups %}
+  {% if problems %}
+  <p class="health-summary">
+    {% for c in problems %}<span class="pill {{ 'pill--danger' if c.level == 'crit' else 'pill--warning' }}" title="{{ c.note }}">{{ c.label }}: {{ c.value }}</span>{% endfor %}
+  </p>
+  {% else %}
+  <p class="health-summary"><span class="pill pill--accent">All good</span></p>
+  {% endif %}
+  {% for title, rows in groups %}{% if rows %}
+  <h3 class="micro-label">{{ title }}</h3>
+  <ul class="health-list">
+    {% for c in rows %}
+    <li class="health-row {{ c.level }}" title="{{ c.note }}">
+      <span class="status-dot {{ dots[c.level] }}"></span><span class="health-label">{{ c.label }}</span>
+      <span class="health-value">{{ c.value }}</span>
+      {% if c.note and (c.level != 'ok' or ':cert:' in c.key or ':domain:' in c.key) %}<span class="health-note">{{ c.note }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}{% endfor %}
+  {% if alert %}
+  <p class="text-meta health-alert">Last alert {{ alert.when }}{% if alert.error %}, <span class="warn-text">not sent: {{ alert.error }}</span>{% else %}, sent to {{ alert.to }}{% endif %}.</p>
+  {% endif %}
+  {% endif %}
+</div>

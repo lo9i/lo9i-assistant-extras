@@ -7,8 +7,8 @@ way:
     {"op": "find", "query": "ana"}                          →   {"ok": true, "result": [{"name", "phone"}, ...]}
     {"op": "tell", "text": "..."}                           →   {"ok": true, "result": "<message id>"}
 
-`tell` writes to the user's own chat, for the user's other plugins (server-health's alerts), which find this socket
-in this plugin's data folder.
+`tell` writes to the user's own chat, for the user's other plugins (the hosts plugin's health alerts), which find this
+socket in this plugin's data folder.
 
 A request that fails answers {"ok": false, "error": "why"}."""
 

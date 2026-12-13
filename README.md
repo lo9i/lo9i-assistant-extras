@@ -68,7 +68,7 @@ newer version later.
   Web, over WhatsApp Web's protocol ([whatsmeow](https://github.com/tulir/whatsmeow), through
   [neonize](https://github.com/krypton-byte/neonize), whose wheels bring it built for each system). Link it by
   scanning the QR code its setup in Plugins shows (web and terminal apps), or, with your number entered, with a
-  code to type in WhatsApp. Other plugins of yours write to you in that chat through it too (server-health's alerts). Its messages start with 🤖; approvals and questions are numbered options you answer
+  code to type in WhatsApp. Other plugins of yours write to you in that chat through it too (the hosts plugin's health alerts). Its messages start with 🤖; approvals and questions are numbered options you answer
   with the number. Text, photos, documents and voice notes in, text out, written slowly. It's not an official
   API: use it at your own risk.
 - **gmail**, **microsoft**, **icloud**, **yahoo**, **aol**, **fastmail** (`communications/email/<name>`):
@@ -111,24 +111,23 @@ newer version later.
   it on its own; when the host has no Herdr, the page offers to install it in `~/.local/bin`. The assistant's
   tools list the hosts, read that terminal's screen and run commands in a tab of their own there (`assistant`),
   where you see them; a command asks you first. They also list your SSH tunnels, switch them on and off, and add
-  or delete one when you ask, asking you first. Keys held only by your ssh agent work too. Needs lo9i with plugin
-  data keys (plugin format 4).
-- **server-health** (`connectivity/remote/server-health`): watches your Linux servers and tells you on WhatsApp when
-  something is wrong. Every few minutes (5 by default) it checks each host over ssh, as your terminal reaches it
-  (`~/.ssh/config`, your keys and ssh agent), only reading: that it's up (and whether it answers ping when ssh fails), CPU
-  load per core, memory, disk use per mount, Apache (running and answering) and MySQL (running, `mysqladmin ping`,
-  connections against its maximum, slow queries for information). And each site, from your computer, as a visitor: its
-  HTTP status, how long it took and its certificate; the sites in its settings, or else the ones each host's Apache
-  serves by name. And when each HTTPS site's certificate expires and when each site's domain registration does (once
-  per registrable domain, from RDAP, NIC Argentina's for .ar, or whois), warning 30 days before and critical 7 days
-  before by default. A saved date counts down without being looked up again until it's inside the warning window (or
-  past), then it's looked up once a day so a renewal shows as recovered; new ones are looked up at once, and a date it
-  can't read shows as unknown, is retried once a day, and is never alerted on. Thresholds, hosts, sites, interval and the alerts' number are its settings in Plugins, each with a
-  default. It writes only when something changes, once when a problem appears and once when it's back to normal, in
-  your WhatsApp chat with yourself (or to the number you give) through the whatsapp plugin, which has to be installed
-  and linked. It checks from the process of its **Server health** page, which lo9i keeps running while the plugin is
-  on; the page shows the last check and the last alert, with Check now, and its sidebar item counts the problems. The
-  assistant's tools check now (`check_health`) or read the last check, and a skill.
+  or delete one when you ask, asking you first. Keys held only by your ssh agent work too.
+  It also watches the health of the hosts whose **Monitoring** switch you turn on (off for each host until you do):
+  every few minutes (5 by default), over its own SSH connections, only reading, that the host is up (and whether it
+  answers ping when ssh fails), CPU load per core, memory, disk use per mount, Apache (running and answering) and
+  MySQL (running, `mysqladmin ping`, connections against its maximum, slow queries for information); and, from your
+  computer, as a visitor, each site's HTTP status, response time and certificate chain, for the sites in its settings
+  or else the ones each watched host's Apache serves by name. And when each HTTPS site's certificate and each site's
+  domain registration expire (once per registrable domain, from RDAP, NIC Argentina's for .ar, or whois): a saved
+  date counts down without being looked up again until it's inside the warning window (30 days by default; 7 is
+  critical) or past, then it's looked up once a day so a renewal shows as recovered; new ones are looked up at once,
+  and one it can't read shows as unknown, is retried once a day and never alerted on. It writes on WhatsApp only
+  when something changes, once when a problem appears and once when it's back to normal, in your chat with yourself
+  (or to the number in its settings) through the whatsapp plugin, which has to be installed and linked. Each host's
+  health is a card under its details and a Health panel beside its terminal (red only for what's critical), and the
+  assistant checks it now (`check_health`) or reads the last check (`health_status`). The interval, thresholds,
+  sites and alerts' number are its settings in Plugins, each with a default. Needs lo9i with plugin data keys
+  (plugin format 4).
 - **hackernews** (`media/news/hackernews`): read Hacker News: the front page, Show HN, Ask HN and newest
   stories, search, and mentions of a word (your project's name) in stories and comments. Read-only; no account
   needed. Good for a Home section.

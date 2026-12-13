@@ -7,6 +7,8 @@ server.yaml) with HOSTS_DB, HOSTS_WEB_SOCKET and the plugin's key (vault.py) set
 """
 
 import asyncio
+import logging
+import time
 from functools import cache
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
@@ -18,6 +20,8 @@ from pydantic import Field
 
 from . import db, page, service
 from .errors import ConnectError, LockedError
+from .health import settings
+from .health.monitor import Report, State, run_checks, state_path
 from .herdr import Herdr, HerdrError, Probe
 from .page import PageError
 from .service import Host, UnknownHostError
@@ -38,6 +42,12 @@ The user's SSH tunnels (ports forwarded through a host by this Mac) are on the s
 list_tunnels says which there are and how each is doing; start_tunnel and stop_tunnel switch one on
 or off. When the user asks for a tunnel, create_tunnel adds it (stopped unless start), and delete_tunnel
 deletes one they ask to delete; the user changes them on the Hosts page.
+
+Health: the plugin watches the hosts whose Monitoring switch is on (online, CPU load, memory, disk, Apache,
+MySQL), their sites (HTTP status, response time, certificate chain) and when the sites' certificates and domains
+expire, every few minutes, and tells the user on WhatsApp when something goes wrong and when it's back to normal.
+check_health checks now and gives the report; health_status gives the last automatic check and the last alert,
+without checking.
 """
 
 mcp = MCPServer("hosts", instructions=INSTRUCTIONS)
@@ -258,7 +268,52 @@ async def _page(method: str, path: str, body: Any = None) -> Any:
         raise ToolError(str(e)) from None
 
 
+@mcp.tool(annotations=READ_ONLY)
+async def check_health(
+    host: Annotated[
+        str, Field(description="Only this host (a name from list_hosts); empty for every host whose monitoring is on")
+    ] = "",
+) -> dict[str, Any]:
+    """Checks the hosts now (over SSH: online, CPU load, memory, disk per mount, Apache, MySQL), their sites (from
+    this computer: HTTP status, response time, certificate chain), each HTTPS site's certificate expiry and each
+    site's domain registration expiry (days left, with the date), and gives the report: problems first, then every
+    check with its value. Takes up to a minute. Read-only; it sends no alert. A host named here is checked even if
+    its monitoring is off."""
+    try:
+        hosts = [await service.host(host.strip())] if host.strip() else await service.monitored_hosts()
+    except _PROBLEMS as e:
+        raise ToolError(str(e)) from None
+    s = settings.from_env()
+    if not hosts and not s.sites:
+        return {"report": "No host's monitoring is on: the user turns it on for a host on the Hosts page."}
+    state = State(state_path())
+    targets = [(h.name, h.address.hostname if h.address else h.name) for h in hosts]
+    report = await run_checks(s, targets, OpenSsh(), state.report.discovered if state.report else None, fresh=True)
+    return _health(report)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def health_status() -> dict[str, Any]:
+    """The last automatic health check (every few minutes, of the hosts whose monitoring is on), without checking
+    again: its report, the problems being followed, and the last WhatsApp alert, or why it couldn't be sent."""
+    state = State(state_path())
+    if state.report is None:
+        return {"report": "No automatic check has run yet: the first runs half a minute after the Hosts page starts."}
+    return {
+        **_health(state.report),
+        "minutes_ago": round((time.time() - state.report.checked_at) / 60),
+        "every_minutes": settings.from_env().interval_minutes,
+        "last_alert": state.alert or None,
+    }
+
+
+def _health(report: Report) -> dict[str, Any]:
+    return {"report": report.text(), "problems": [c.line() for c in report.problems]}
+
+
 def main() -> None:
     # Fail now on a bad database path, not on the first tool call.
     db.connect().close()
+    # httpx logs every request at INFO.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     mcp.run()

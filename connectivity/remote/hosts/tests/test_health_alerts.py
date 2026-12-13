@@ -3,10 +3,10 @@ never again while it stays as it was."""
 
 import pytest
 
-from server_health import alerts, monitor, notify
-from server_health.checks import Check
-from server_health.monitor import Report, State, check_round
-from server_health.settings import Settings
+from hosts.health import alerts, monitor, notify
+from hosts.health.checks import Check
+from hosts.health.monitor import Report, State, check_round
+from hosts.health.settings import Settings
 
 
 def disk(level: str, used: str = "92%", host: str = "sigsegv") -> Check:
@@ -84,9 +84,11 @@ class Rounds:
         self.sent: list[str] = []
         self.fail = False
         self.checks: list[Check] = []
+        # The watched hosts, with their hostnames.
+        self.hosts = [("sigsegv", "sigsegv.example")]
         monkeypatch.setattr(monitor, "run_checks", self._run_checks)
 
-    async def _run_checks(self, s, discovered=None):
+    async def _run_checks(self, s, hosts, ssh, discovered=None, fresh=False):
         return Report(1.0, list(self.checks), {c.scope for c in self.checks if c.key.endswith(":online")})
 
     async def send(self, text: str) -> str:
@@ -97,7 +99,7 @@ class Rounds:
 
     async def round(self, *checks: Check) -> None:
         self.checks = list(checks)
-        await check_round(self.state, Settings(), self.send)
+        await check_round(self.state, Settings(), self.send, self.hosts, None)
 
 
 @pytest.fixture
@@ -138,10 +140,31 @@ async def test_an_alert_that_couldnt_be_sent_is_tried_again(rounds):
 async def test_nothing_is_told_while_this_computer_is_offline(rounds, monkeypatch):
     await rounds.round(online(), disk("crit"))
 
-    async def offline(s, discovered=None):
+    async def offline(s, hosts, ssh, discovered=None, fresh=False):
         return Report(2.0, offline=True)
 
     monkeypatch.setattr(monitor, "run_checks", offline)
-    await check_round(rounds.state, Settings(), rounds.send)
+    await check_round(rounds.state, Settings(), rounds.send, rounds.hosts, None)
     assert len(rounds.sent) == 1
     assert rounds.state.levels == {"sigsegv:disk:/": "crit"}
+
+
+async def test_a_host_switched_off_is_forgotten_without_telling(rounds):
+    await rounds.round(online(), disk("crit"))
+    rounds.hosts = []
+    await rounds.round()
+    assert rounds.state.levels == {}
+    assert len(rounds.sent) == 1
+    # Switched on again with the disk still full: told again, as a new problem.
+    rounds.hosts = [("sigsegv", "sigsegv.example")]
+    await rounds.round(online(), disk("crit"))
+    assert len(rounds.sent) == 2
+
+
+async def test_its_sites_disappear_with_it_but_listed_sites_stay(rounds):
+    listed = Check("sites:site:https://b.com/", "sites", "https://b.com/", "crit", "HTTP 502")
+    await rounds.round(online(), site("crit"), listed)
+    rounds.hosts = []
+    rounds.checks = [listed]
+    await check_round(rounds.state, Settings(), rounds.send, [], None)
+    assert rounds.state.levels == {"sites:site:https://b.com/": "crit"}

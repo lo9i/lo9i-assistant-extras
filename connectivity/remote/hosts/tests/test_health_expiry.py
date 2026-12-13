@@ -5,10 +5,10 @@ from datetime import date, datetime
 
 import pytest
 
-from server_health import alerts, expiry
-from server_health.checks import Check
-from server_health.monitor import Report
-from server_health.settings import Settings, from_env
+from hosts.health import alerts, expiry
+from hosts.health.checks import Check
+from hosts.health.monitor import Report
+from hosts.health.settings import Settings, from_env
 
 TODAY = date(2026, 12, 13)
 SITES = [

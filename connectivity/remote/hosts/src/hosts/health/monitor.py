@@ -1,6 +1,7 @@
-"""A round of checks: every host over ssh and every site, side by side, into one report; and the monitor, which runs
-one every interval in the page's process (web/app.py, which lo9i keeps running while the plugin is on), tells the
-user on WhatsApp what changed (alerts.py), and keeps what it found in {data}/state.json for the page and the tools.
+"""A round of checks: every monitored host over ssh (its switch on the Hosts page) and every site, side by side,
+into one report; and the monitor, which runs one every interval in the page's process (web/app.py, which lo9i keeps
+running while the plugin is on), tells the user on WhatsApp what changed (alerts.py), and keeps what it found in
+{data}/health/state.json for the page and the tools.
 
 When this computer itself is offline every check would fail: the round is skipped instead, and nothing is told."""
 
@@ -16,8 +17,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from ..ssh import Ssh
 from . import alerts, expiry, notify, probe, sites
 from .checks import MARK, Check, host_checks, site_checks, slow_queries
+from .folder import folder
 from .settings import Settings
 
 log = logging.getLogger(__name__)
@@ -27,6 +30,9 @@ FIRST_DELAY_SECONDS = 30.0
 _INTERNET = (("1.1.1.1", 443), ("8.8.8.8", 53), ("9.9.9.9", 443))
 
 Send = Callable[[str], Awaitable[str]]
+# The hosts to check, each with its hostname (for a ping when ssh fails): read again every round, so a host's switch
+# applies at its next one.
+Targets = Callable[[], Awaitable[list[tuple[str, str]]]]
 # A group's title in the report.
 TITLES = {"sites": "Sites:", "domains": "Domains:"}
 
@@ -88,14 +94,21 @@ class Report:
         return "\n".join(lines)
 
 
-async def run_checks(s: Settings, discovered: dict[str, list[str]] | None = None, fresh: bool = False) -> Report:
-    """Every host and site now. `discovered`: each host's sites from before, checked when it isn't reached.
+async def run_checks(
+    s: Settings,
+    hosts: list[tuple[str, str]],
+    ssh: Ssh,
+    discovered: dict[str, list[str]] | None = None,
+    fresh: bool = False,
+) -> Report:
+    """Every host (name, hostname) and site now. `discovered`: each host's sites from before, checked when it isn't
+    reached.
     Certificates and domains are looked up when due (expiry.py: new, unknown, or near expiry), or now if `fresh`."""
     report = Report(time.time())
     if not await online():
         report.offline = True
         return report
-    facts = await asyncio.gather(*(probe.gather(h) for h in s.hosts))
+    facts = await asyncio.gather(*(probe.gather(name, ssh, address) for name, address in hosts))
     known = discovered or {}
     jobs: list[tuple[str, list[str]]] = []
     for f in facts:
@@ -156,17 +169,20 @@ class State:
 
 
 def state_path() -> Path:
-    return Path(os.environ.get("HEALTH_DATA", "~/.lo9i/data/server-health")).expanduser() / "state.json"
+    return folder() / "state.json"
 
 
-async def check_round(state: State, s: Settings, send: Send) -> Report:
+async def check_round(state: State, s: Settings, send: Send, hosts: list[tuple[str, str]], ssh: Ssh) -> Report:
     """One round: check, tell what changed, keep it. When the alert can't be sent, the levels stay as they were, so
-    the next round tries to tell it again."""
-    report = await run_checks(s, state.report.discovered if state.report else None)
+    the next round tries to tell it again. A host whose switch was turned off has its problems forgotten without
+    telling: turned on again, it starts afresh."""
+    report = await run_checks(s, hosts, ssh, state.report.discovered if state.report else None)
     if report.offline:
         return report
     state.report = report
-    levels, changes = alerts.compare(state.levels, report.checks, report.covered)
+    checked = {name for name, _ in hosts} | {"sites", "domains"}
+    dropped = {alerts.scope_of(k) for k in state.levels} - checked
+    levels, changes = alerts.compare(state.levels, report.checks, report.covered | dropped)
     if changes:
         text = alerts.message(changes)
         try:
@@ -185,13 +201,13 @@ async def check_round(state: State, s: Settings, send: Send) -> Report:
 class Monitor:
     """Runs a round every interval until cancelled; `now()` runs one at once (the page's Check now)."""
 
-    def __init__(self, state: State, settings: Settings, send: Send) -> None:
-        self.state, self.settings, self.send = state, settings, send
+    def __init__(self, state: State, settings: Settings, send: Send, targets: Targets, ssh: Ssh) -> None:
+        self.state, self.settings, self.send, self.targets, self.ssh = state, settings, send, targets, ssh
         self._lock = asyncio.Lock()
 
     async def now(self) -> Report:
         async with self._lock:
-            return await check_round(self.state, self.settings, self.send)
+            return await check_round(self.state, self.settings, self.send, await self.targets(), self.ssh)
 
     async def run(self, first_delay: float = FIRST_DELAY_SECONDS) -> None:
         await asyncio.sleep(first_delay)

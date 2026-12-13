@@ -31,6 +31,8 @@ class Host:
     # How it signs in, for the page: its key file's path ("" for ssh's own), and whether it has a password.
     key: str = ""
     password: bool = False
+    # The health checks watch it (health/).
+    monitored: bool = False
 
 
 async def all_hosts() -> list[Host]:
@@ -91,6 +93,16 @@ async def set_hidden(name: str, hide: bool) -> None:
     await asyncio.to_thread(_db, db.set_hidden, name, hide)
 
 
+async def monitored_hosts() -> list[Host]:
+    """The hosts the health checks watch, hidden ones too: hiding a host only keeps it off the page."""
+    return [h for h in await all_hosts() if h.monitored]
+
+
+async def set_monitored(name: str, on: bool) -> None:
+    await host(name)
+    await asyncio.to_thread(_db, db.set_monitored, name, on)
+
+
 async def connected(name: str) -> None:
     await asyncio.to_thread(_db, db.connected, name)
 
@@ -121,9 +133,12 @@ async def delete_tunnel(tunnel_id: int) -> None:
 def _all(conn: sqlite3.Connection) -> list[Host]:
     _first_import(conn)
     hosts = []
+    watched = db.monitored(conn)
     for name, token, hidden, connected in db.hosts(conn):
         found = Details.from_json(vault.decrypt(token))
-        hosts.append(Host(name, found.address, hidden, connected, found.identity_file, bool(found.password)))
+        hosts.append(
+            Host(name, found.address, hidden, connected, found.identity_file, bool(found.password), name in watched)
+        )
     return hosts
 
 

@@ -1,6 +1,6 @@
 ---
 name: hosts
-description: Working on the user's Linux hosts (servers, a Raspberry Pi, machines they keep on the Hosts page) with the hosts MCP server, in the same terminal the user sees on the Hosts page. Use it when the user asks about one of their hosts (is it up, disk space, a service, logs, updates) or to run a command on one.
+description: Working on the user's Linux hosts (servers, a Raspberry Pi, machines they keep on the Hosts page) with the hosts MCP server, in the same terminal the user sees on the Hosts page. Use it when the user asks about one of their hosts (is it up, how is my server, disk space, a service, logs, updates, a site that's down, when a certificate or domain expires, a health alert they got) or to run a command on one.
 ---
 
 The tools are in the `hosts` MCP server, named `mcp__hosts__<tool>`. If they aren't there, the server is turned off: the user turns it on in Plugins.
@@ -28,3 +28,20 @@ The user sets up SSH tunnels on the Hosts page (New tunnel, or the host picked i
 - `create_tunnel` adds one when the user asks for it: `host`, `name` (one the host's other tunnels don't have), `type` (`local`, `remote` or `socks`), `listen_port` (from 1024 up for local and socks; no other tunnel may listen on it in the same place), and for local and remote `target_host` (`localhost` if left out) and `target_port`. It stays stopped unless `start` is true. It comes back as `list_tunnels` shows it, or with what to change (a name the host has already, a port in use, a missing target port). Say which port it opens, on which side, before you add it; lo9i asks the user too.
 - `delete_tunnel` deletes one, by host and tunnel name, stopping it first; only when the user asks for exactly that.
 - Changing a tunnel is the user's, on the pages. "The Hosts page isn't running": the tunnels run in it, so ask the user to turn the hosts plugin off and on in Plugins.
+
+## Health
+
+The plugin watches the hosts whose **Monitoring** switch is on (in each host's Health card on the Hosts page, and the Health panel beside its terminal; off until the user turns it on), every few minutes (5 by default), and writes to the user on WhatsApp (their chat with themselves, or the number in its settings) only when something changes: once when a problem appears, once when it's back to normal. A problem that stays is never repeated.
+
+- **On each host**, over the plugin's own SSH, only reading: online (and whether it answers ping when ssh fails), CPU load (the 5-minute average per core), memory, disk use per mount, Apache (its service, and that it answers on port 80) and MySQL (its service, `mysqladmin ping`, connections against `max_connections`, and its slow queries for information; it signs in as the SSH user, so that user needs MySQL access without a password, as root has on Debian and Ubuntu).
+- **Sites**: the URLs in its settings, or else the ones each watched host's Apache serves by name, asked for from this computer as a visitor would: an HTTP status from 200 to 399 is fine, 400 and up is a problem, and a slow answer or a certificate that doesn't verify (an incomplete chain) is a warning.
+- **Expiry**: each HTTPS site's certificate (days left until its notAfter) and each site's domain registration, once per registrable domain (admin.propadmin.com.ar counts as propadmin.com.ar), from RDAP (NIC Argentina's for .ar) or whois. A saved date isn't looked up again while its days left are above the warning threshold (the rounds count down from it); inside the warning window, or past expiry, it's looked up again once a day, so a renewal shows as recovered. New ones are looked up at once, failed ones retried once a day. A date no registry gives is ❔ unknown: shown, never alerted on.
+- Each check is ✅ ok, ⚠️ warn or 🔴 crit, against the thresholds in its settings (disk 80/90%, memory 90%, load 2.0 per core, sites 3000 ms, MySQL connections 80%, certificates and domains 30/7 days left).
+
+How to work with it:
+
+1. "How is my server?", "is the site up?": `check_health` (a host's name to check only it, even one not watched; empty for every watched host). It looks everything up fresh and takes up to a minute. Answer with the problems first, with their values (for an expiry, the days left and the date), then a line on the rest ("everything else is fine: disk 45%, memory 45%..."). Don't paste the whole report unless asked.
+2. About an alert they got, or what it has been seeing: `health_status`, the last automatic check, the problems it follows and the last alert (or why it couldn't be sent), without checking again.
+3. To look into a problem (logs, which process eats memory, why a site answers 500), use `run_command` on the same host with read-only commands (`journalctl`, `tail` of Apache's error log, `df -h`, `top -bn1`). Fixing it changes the host: say what you'd run and get the user's OK first.
+4. Which hosts are watched is the user's switch on the Hosts page; the interval, thresholds, sites and who gets the alerts are the plugin's settings in Plugins. There are no tools to change them.
+5. "WhatsApp isn't running" in the last alert: the whatsapp plugin is off, not installed or not linked; alerts wait until it is.
