@@ -31,6 +31,8 @@ def fake_cli(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "ensure", ensure)
     monkeypatch.setenv(runner.CLI_DIR_ENV, str(tmp_path / "cli"))
     monkeypatch.setenv(runner.TOKEN_ENV, "github_pat_x")
+    # lo9i sets it in the processes it starts, this test's too when it runs from lo9i.
+    monkeypatch.delenv(runner.UPLOADS_ENV, raising=False)
     return binary
 
 
