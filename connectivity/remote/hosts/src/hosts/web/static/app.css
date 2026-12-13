@@ -374,3 +374,6 @@ body.full { height: 100vh; min-height: 0; display: flex; flex-direction: column;
   .files-panes { grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr); }
   .pane + .pane { border-left: 0; border-top: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent); }
 }
+.files-card { padding: 14px 16px; }
+.files-card h3 { margin: 0; font-size: var(--font-size-sm); }
+.files-card p { margin-top: 2px; }

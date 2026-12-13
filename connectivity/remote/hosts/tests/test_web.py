@@ -64,6 +64,8 @@ def test_a_checked_row_says_whether_it_answers_and_runs_the_session(client, ssh:
     details = client.get("/hosts/pi/details").text  # The host on the right shows what the check found.
     assert '<span class="pill pill--accent">Online</span>' in details
     assert '<a class="btn btn--sm btn--neutral" href="hosts/pi"' in details
+    # Files, beside Terminal and in its own card, opens the terminal page with the Files panel open.
+    assert details.count('href="hosts/pi?panel=files"') == 2 and "files-card" in details
     ssh.answers[herdr._PROBE] = answers(127)
     assert "No Herdr" in client.get("/hosts/pi/row").text
     ssh.answers[herdr._PROBE] = answers(255, err="ssh: Could not resolve hostname lo9i-pi.local")
@@ -73,6 +75,7 @@ def test_a_checked_row_says_whether_it_answers_and_runs_the_session(client, ssh:
     # Its terminal can't connect: Terminal is off, saying why.
     details = client.get("/hosts/pi/details").text
     assert 'href="hosts/pi"' not in details and "address couldn&#39;t be found" in details
+    assert "panel=files" not in details
     assert '<button class="btn btn--sm btn--neutral" disabled title="pi is offline:' in details
 
 

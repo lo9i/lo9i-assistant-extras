@@ -54,7 +54,7 @@
 <script src="{{ asset('ask.js') }}"></script>
 <script src="{{ asset('files.js') }}"></script>
 <script>
-  // The files, health and tunnels panels open and close from the top bar, and stay as they were left next time.
+  // The files, health and tunnels panels open and close from the top bar, and stay as they were left next time;
   for (const [id, key] of [["files", "hosts.files"], ["health", "hosts.health"], ["tunnels", "hosts.tunnels"]]) {
     const panel = document.getElementById(id);
     const toggle = document.getElementById(`${id}-toggle`);
@@ -64,7 +64,8 @@
       localStorage.setItem(key, open ? "open" : "closed");
     };
     toggle.addEventListener("click", () => show(panel.hidden));
-    show(localStorage.getItem(key) === "open");
+    // ?panel=files (Files on the Hosts page) opens that one whatever it was left as.
+    show(new URLSearchParams(location.search).get("panel") === id || localStorage.getItem(key) === "open");
   }
 </script>
 {% endblock %}

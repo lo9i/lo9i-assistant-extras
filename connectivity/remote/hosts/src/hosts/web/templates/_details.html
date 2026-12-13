@@ -1,6 +1,7 @@
 {# The host picked in the table (app.py's details): what checking it found, how it signs in, its terminal, changing,
    hiding and deleting it, its health (_health.html), and its tunnels, with their switches, Add, Edit and Delete (_tunnels.html, loaded into
-   its card, which keeps itself current). An offline host's terminal can't connect, so Terminal is off then. #}
+   its card, which keeps itself current), and its files (Files, here and in a card of its own, opens its terminal
+   page with the Files panel open). An offline host's terminal can't connect, so Terminal is off then. #}
 {% set path = 'hosts/' ~ (h.name | urlencode) %}
 {% set offline = probe is not none and not probe.reachable %}
 <section class="details surface--glass" data-details="{{ h.name }}">
@@ -39,8 +40,10 @@
   <div class="details-actions">
     {% if offline %}
     <button class="btn btn--sm btn--neutral" disabled title="{{ h.name }} is offline: {{ probe.problem }}">Terminal</button>
+    <button class="btn btn--sm btn--neutral" disabled title="{{ h.name }} is offline: {{ probe.problem }}">Files</button>
     {% else %}
     <a class="btn btn--sm btn--neutral" href="{{ path }}" target="_blank">Terminal</a>
+    <a class="btn btn--sm btn--neutral" href="{{ path }}?panel=files" target="_blank" title="Copy files between this Mac and {{ h.name }}">Files</a>
     {% endif %}
     <button class="btn btn--sm btn--neutral" hx-get="{{ path }}/edit" hx-target="#host-form" hx-swap="innerHTML">Edit</button>
     {% if h.hidden %}
@@ -57,4 +60,18 @@
 </section>
 <section class="details tunnels-card surface--glass">
   <div hx-get="{{ path }}/tunnels" hx-trigger="load" hx-swap="outerHTML"></div>
+</section>
+{# Its files: the Files panel beside its terminal (files.js), opened. #}
+<section class="details files-card surface--glass">
+  <header>
+    <div>
+      <h3 class="text-heading">Files</h3>
+      <p class="text-meta">Copy files and folders between this Mac and {{ h.name }}.</p>
+    </div>
+    {% if offline %}
+    <button class="btn btn--sm btn--neutral" disabled title="{{ h.name }} is offline: {{ probe.problem }}">Open</button>
+    {% else %}
+    <a class="btn btn--sm btn--neutral" href="{{ path }}?panel=files" target="_blank">Open</a>
+    {% endif %}
+  </header>
 </section>
