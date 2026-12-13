@@ -4,7 +4,7 @@ messages with their file and the message they reply to."""
 import pytest
 
 from lo9i_whatsapp.choices import Choices
-from lo9i_whatsapp.daemon import Attachment, RefusedError
+from lo9i_whatsapp.daemon import Attachment, DaemonUnavailableError, RefusedError
 from lo9i_whatsapp.handlers import DownloadError, Handlers
 from lo9i_whatsapp.incoming import Incoming, Media
 
@@ -109,3 +109,15 @@ async def test_what_cant_be_taken_is_said_in_the_chat(parts):
         "Couldn't download the file from WhatsApp: media expired",
         "⚠️ The assistant is busy",
     ]
+
+
+async def test_lo9i_away_is_raised_for_the_message_to_go_again_later(parts):
+    _, chat, choices = parts
+
+    class Away(FakeDaemon):
+        async def message(self, *args, **kwargs):
+            raise DaemonUnavailableError("The assistant isn't reachable")
+
+    with pytest.raises(DaemonUnavailableError):
+        await Handlers(Away(), chat, choices).message(CHAT, Incoming("M7", "hi"), _no_file)
+    assert chat.said == []

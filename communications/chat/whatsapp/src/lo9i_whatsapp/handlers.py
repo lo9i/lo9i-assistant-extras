@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol
 
 from lo9i_whatsapp.choices import Choices
-from lo9i_whatsapp.daemon import Attachment, DaemonError
+from lo9i_whatsapp.daemon import Attachment, RefusedError
 from lo9i_whatsapp.incoming import Incoming, Media
 
 logger = logging.getLogger(__name__)
@@ -52,11 +52,12 @@ class Handlers:
         self._choices = choices
 
     async def message(self, chat: str, incoming: Incoming, download: Download) -> None:
-        """`chat` is the user's own chat's id, and `download` fetches the message's file. What lo9i refuses or
-        can't take is said in the chat."""
+        """`chat` is the user's own chat's id, and `download` fetches the message's file. What lo9i refuses is
+        said in the chat; while lo9i is away this raises DaemonUnavailableError, and the message is handed on again
+        later (whatsapp.py)."""
         try:
             await self._handle(chat, incoming, download)
-        except DaemonError as e:
+        except RefusedError as e:
             await self._chat.say(f"⚠️ {e}")
 
     async def _handle(self, chat: str, incoming: Incoming, download: Download) -> None:

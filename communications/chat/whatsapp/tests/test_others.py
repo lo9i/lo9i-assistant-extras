@@ -112,4 +112,3 @@ async def test_the_tools_reach_the_channel_over_its_socket(tmp_path, monkeypatch
         await ask(tmp_path, {"op": "delete-everything"})
     assert whatsapp.written == [("5491187654321", "Llego en 10")]
     serving.cancel()
-
