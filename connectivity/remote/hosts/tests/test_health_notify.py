@@ -45,6 +45,7 @@ async def test_each_channel_says_how_it_went(lo9i):
     [request] = got
     assert str(request.url) == "http://127.0.0.1:8765/plugins/hosts/notices"
     assert request.headers["authorization"] == "Bearer hosts.abc"
+    assert request.headers["x-lo9i-client"] == "hosts"
     body = json.loads(request.content)
     assert body == {"text": TEXT, "channels": ["telegram", "email"],
                     "subject": "Server health: https://admin.a.com/: HTTP 500", "email_to": "me@a.com"}  # fmt: skip

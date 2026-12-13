@@ -38,7 +38,10 @@ async def send(
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             answer = await client.post(
-                f"{url}/plugins/{plugin}/notices", json=body, headers={"Authorization": f"Bearer {token}"}
+                f"{url}/plugins/{plugin}/notices",
+                json=body,
+                # lo9i answers only requests that say which client they come from.
+                headers={"Authorization": f"Bearer {token}", "X-Lo9i-Client": plugin},
             )
     except httpx.HTTPError as e:
         return _failed(channels, f"lo9i didn't answer: {e or type(e).__name__}")
