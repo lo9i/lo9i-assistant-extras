@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from lo9i_whatsapp.incoming import LID_SERVER, PHONE_SERVER, Me
+from lo9i_whatsapp.port import PREFIX
 from lo9i_whatsapp.tools import ToolError
 
 OTHERS_PER_HOUR = 20
@@ -55,6 +56,14 @@ class Others:
         self._take_turn()
         await self._whatsapp.write(jid, text)
         return f"+{number}"
+
+    async def tell(self, text: str) -> str:
+        """A message to the user, in their chat with themselves, from another of their plugins (server-health's
+        alerts), marked as the assistant's like every message it writes there. Returns its id."""
+        _, me = self._account()
+        if not text.strip():
+            raise ToolError("The message is empty.")
+        return await self._whatsapp.write(me.jid, PREFIX + text.strip())
 
     async def find(self, query: str) -> list[Found]:
         """The account's contacts whose name has every word of `query`."""

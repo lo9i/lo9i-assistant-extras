@@ -5,6 +5,10 @@ way:
 
     {"op": "send", "to": "+5491112345678", "text": "..."}   →   {"ok": true, "result": "+5491112345678"}
     {"op": "find", "query": "ana"}                          →   {"ok": true, "result": [{"name", "phone"}, ...]}
+    {"op": "tell", "text": "..."}                           →   {"ok": true, "result": "<message id>"}
+
+`tell` writes to the user's own chat, for the user's other plugins (server-health's alerts), which find this socket
+in this plugin's data folder.
 
 A request that fails answers {"ok": false, "error": "why"}."""
 
@@ -85,6 +89,8 @@ async def _answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, ot
 async def _carry_out(others: "Others", request: dict[str, Any]) -> Any:
     if request["op"] == "send":
         return await others.send(str(request["to"]), str(request["text"]))
+    if request["op"] == "tell":
+        return await others.tell(str(request["text"]))
     if request["op"] == "find":
         return [asdict(found) for found in await others.find(str(request["query"]))]
     raise ValueError(f"unknown op {request['op']!r}")

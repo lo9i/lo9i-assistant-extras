@@ -112,3 +112,16 @@ async def test_the_tools_reach_the_channel_over_its_socket(tmp_path, monkeypatch
         await ask(tmp_path, {"op": "delete-everything"})
     assert whatsapp.written == [("5491187654321", "Llego en 10")]
     serving.cancel()
+
+
+async def test_another_plugin_tells_the_user_in_their_own_chat(tmp_path):
+    """server-health's alerts: to the user's own number, marked as the assistant's, and outside the hourly limit."""
+    whatsapp = FakeWhatsApp()
+    serving = asyncio.create_task(serve(tmp_path, Others(whatsapp)))
+    while not (tmp_path / SOCKET).exists():
+        await asyncio.sleep(0.01)
+    assert await ask(tmp_path, {"op": "tell", "text": "Server health: disk / 92%\n"}) == "W1"
+    with pytest.raises(ToolError, match="empty"):
+        await ask(tmp_path, {"op": "tell", "text": " "})
+    assert whatsapp.written == [(ME.phone, "🤖 Server health: disk / 92%")]
+    serving.cancel()
