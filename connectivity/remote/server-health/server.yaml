@@ -3,10 +3,10 @@
 # of its own environment (built from its uv.lock), {socket} where the web page listens.
 name: server-health
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.2.0
+version: 0.3.0
 # The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}.
 format: 2
-description: Watches your Linux servers (online, Apache, MySQL, disk, memory, CPU load) and their sites every few minutes, and their certificates' and domains' expiry once a day, and tells you on WhatsApp when something goes wrong and when it's back to normal, once each; a Server health page, and tools for the assistant to check them when you ask
+description: Watches your Linux servers (online, Apache, MySQL, disk, memory, CPU load) and their sites every few minutes, and when their certificates and domains expire (looked up again only near expiry), and tells you on WhatsApp when something goes wrong and when it's back to normal, once each; a Server health page, and tools for the assistant to check them when you ask
 # Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
 icon: activity
 # Every field may be left empty, for the default its label says (src/server_health/settings.py).
@@ -20,9 +20,9 @@ fields:
   - {key: HEALTH_LOAD, label: "CPU load per core that warns, 5-minute average (2.0 if empty)", optional: true}
   - {key: HEALTH_SITE_MS, label: "A site's response time that warns, in ms (3000 if empty)", optional: true}
   - {key: HEALTH_MYSQL_CONNECTIONS, label: "MySQL connections that warn, in % of its maximum (80 if empty)", optional: true}
-  - {key: HEALTH_CERT_WARN, label: "Days before a site's certificate expires that warn (30 if empty)", optional: true}
+  - {key: HEALTH_CERT_WARN, label: "Days before a site's certificate expires that warn, and from which its date is looked up again daily (30 if empty)", optional: true}
   - {key: HEALTH_CERT_CRIT, label: "Days before a site's certificate expires that are critical (7 if empty)", optional: true}
-  - {key: HEALTH_DOMAIN_WARN, label: "Days before a site's domain registration expires that warn (30 if empty)", optional: true}
+  - {key: HEALTH_DOMAIN_WARN, label: "Days before a site's domain registration expires that warn, and from which its date is looked up again daily (30 if empty)", optional: true}
   - {key: HEALTH_DOMAIN_CRIT, label: "Days before a site's domain registration expires that are critical (7 if empty)", optional: true}
   - {key: HEALTH_WHATSAPP_TO, label: "WhatsApp number for the alerts, with its country code (your chat with yourself if empty)", optional: true}
 # Shown above the fields when installing.
@@ -55,7 +55,7 @@ page:
 # Its description, steps and fields in Spanish, for the apps shown in Spanish.
 translations:
   es:
-    description: "Vigila tus servidores Linux (en línea, Apache, MySQL, disco, memoria, carga de CPU) y sus sitios cada pocos minutos, y el vencimiento de sus certificados y dominios una vez al día, y te avisa por WhatsApp cuando algo falla y cuando vuelve a la normalidad, una vez cada cosa; una página Salud de servidores, y herramientas para que el asistente los revise cuando se lo pidas"
+    description: "Vigila tus servidores Linux (en línea, Apache, MySQL, disco, memoria, carga de CPU) y sus sitios cada pocos minutos, y cuándo vencen sus certificados y dominios (consultados de nuevo solo cerca del vencimiento), y te avisa por WhatsApp cuando algo falla y cuando vuelve a la normalidad, una vez cada cosa; una página Salud de servidores, y herramientas para que el asistente los revise cuando se lo pidas"
     steps:
       - "Llega a cada host con ssh como tu terminal (su nombre en ~/.ssh/config, tus claves y tu agente ssh), y solo lee: no cambia nada en el host. MySQL se revisa con mysqladmin y mysql como el usuario de SSH, así que ese usuario tiene que entrar a MySQL sin contraseña (root en Debian y Ubuntu lo hace)."
       - "Los avisos van por el plugin de WhatsApp, que tiene que estar instalado y vinculado."
@@ -69,8 +69,8 @@ translations:
       HEALTH_LOAD: {label: "Carga de CPU por núcleo que avisa, promedio de 5 minutos (2.0 si está vacío)"}
       HEALTH_SITE_MS: {label: "Tiempo de respuesta de un sitio que avisa, en ms (3000 si está vacío)"}
       HEALTH_MYSQL_CONNECTIONS: {label: "Conexiones de MySQL que avisan, en % de su máximo (80 si está vacío)"}
-      HEALTH_CERT_WARN: {label: "Días antes del vencimiento del certificado de un sitio que avisan (30 si está vacío)"}
+      HEALTH_CERT_WARN: {label: "Días antes del vencimiento del certificado de un sitio que avisan, y desde los que su fecha se consulta de nuevo cada día (30 si está vacío)"}
       HEALTH_CERT_CRIT: {label: "Días antes del vencimiento del certificado de un sitio que son críticos (7 si está vacío)"}
-      HEALTH_DOMAIN_WARN: {label: "Días antes del vencimiento del registro del dominio de un sitio que avisan (30 si está vacío)"}
+      HEALTH_DOMAIN_WARN: {label: "Días antes del vencimiento del registro del dominio de un sitio que avisan, y desde los que su fecha se consulta de nuevo cada día (30 si está vacío)"}
       HEALTH_DOMAIN_CRIT: {label: "Días antes del vencimiento del registro del dominio de un sitio que son críticos (7 si está vacío)"}
       HEALTH_WHATSAPP_TO: {label: "Número de WhatsApp para los avisos, con su código de país (tu chat contigo mismo si está vacío)"}

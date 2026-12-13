@@ -19,9 +19,9 @@ from .monitor import Report, State, run_checks, state_path
 INSTRUCTIONS = """\
 The health of the user's Linux servers (online, Apache, MySQL, disk, memory, CPU load) and of their sites (HTTP
 status and response time), and when the sites' certificates and domains expire. The plugin checks them on its own
-every few minutes (expiry dates once a day) and tells the user on WhatsApp when something goes wrong and when it's
-back to normal. check_health checks now and gives the report; health_status
-gives the last automatic check and the last alert sent, without checking.
+every few minutes (expiry dates only when new or near expiry) and tells the user on WhatsApp when something goes
+wrong and when it's back to normal. check_health checks now and gives the report; health_status gives the last
+automatic check and the last alert sent, without checking.
 """
 
 mcp = MCPServer("server-health", instructions=INSTRUCTIONS)

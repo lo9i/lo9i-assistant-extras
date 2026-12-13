@@ -1,7 +1,7 @@
 """Certificates' and domains' expiry: thresholds, the daily cache, one domain per registrable name, RDAP and whois
 parsing, and dates that can't be read, which show as unknown and are never alerted on."""
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -150,62 +150,145 @@ def test_crossing_a_threshold_is_told_once_with_the_date():
     assert alerts.message(changes).startswith("Back to normal:\n✅ domain x.com: 365 days left")
 
 
-class Lookups:
-    """expiry.refresh with the network replaced, counting each lookup."""
+DAY = 86400.0
+# Noon on TODAY, this computer's time.
+NOON = datetime(2026, 12, 13, 12).timestamp()
 
-    def __init__(self, monkeypatch):
-        self.certs: list[str] = []
-        self.domains: list[str] = []
+
+class Lookups:
+    """expiry.refresh with the network replaced: each name's date (None: the lookup fails), and each lookup kept."""
+
+    def __init__(self, monkeypatch, dates: dict[str, str | None]):
+        self.dates = dates
+        self.asked: list[str] = []
         monkeypatch.setattr(expiry, "certificate", self.certificate)
         monkeypatch.setattr(expiry, "domain", self.domain)
         monkeypatch.setattr(expiry, "BOOTSTRAP", "http://127.0.0.1:9/")  # unreachable: NIC.ar's is known anyway
 
+    def _found(self, name: str) -> expiry.Found:
+        when = self.dates.get(name)
+        return expiry.Found(when, source="test") if when else expiry.Found(error="lookup failed")
+
     async def certificate(self, host, port=443):
-        self.certs.append(host)
-        return expiry.Found("2027-04-02T23:59:59+00:00", source="tls")
+        self.asked.append(f"cert {host}")
+        return self._found(f"cert {host}")
 
     async def domain(self, name, client, bootstrap):
-        self.domains.append(name)
-        return expiry.Found("2027-05-05T09:00:00+00:00", source="rdap")
+        self.asked.append(f"domain {name}")
+        return self._found(f"domain {name}")
+
+    def count(self, name: str) -> int:
+        return self.asked.count(name)
 
 
-async def test_looked_up_at_most_once_a_day(tmp_path, monkeypatch):
-    lookups = Lookups(monkeypatch)
-    sites = ["https://propadmin.com.ar/", "http://admin.propadmin.com.ar/"]
+SITES_PA = ["https://propadmin.com.ar/", "http://admin.propadmin.com.ar/"]
+
+
+async def refresh(c, sites, now, s=None, fresh=False):
+    await expiry.refresh(c, sites, s or Settings(), fresh=fresh, now=now)
+
+
+async def test_a_new_one_is_looked_up_at_once_then_counted_down_without_lookups(tmp_path, monkeypatch):
+    lookups = Lookups(monkeypatch, {"cert propadmin.com.ar": "2027-04-02T23:59:59+00:00",
+                                    "domain propadmin.com.ar": "2027-05-05T09:00:00+00:00"})  # fmt: skip
     c = expiry.Cache(tmp_path / "expiry.json")
-    await expiry.refresh(c, sites, now=1000.0)
-    assert (lookups.certs, lookups.domains) == (["propadmin.com.ar"], ["propadmin.com.ar"])
-    # Every interval that day: nothing looked up, the dates read from the file.
-    for hours in (1, 6, 23):
+    await refresh(c, SITES_PA, NOON)
+    assert lookups.asked == ["cert propadmin.com.ar", "domain propadmin.com.ar"]
+    # 110 and 143 days left, far above 30: weeks of rounds, no lookups, the days counting down from the saved dates.
+    for day in (1, 2, 30, 60):
         c = expiry.Cache(tmp_path / "expiry.json")
-        await expiry.refresh(c, sites, now=1000.0 + hours * 3600)
-    assert len(lookups.certs) == 1 and len(lookups.domains) == 1
-    assert c.domains["propadmin.com.ar"]["expires"] == "2027-05-05T09:00:00+00:00"
-    # A new site is looked up at once; the others wait for their day.
-    await expiry.refresh(c, [*sites, "https://lo9i.com.ar/"], now=1000.0 + 7200)
-    assert lookups.certs == ["propadmin.com.ar", "lo9i.com.ar"]
-    # A day later, again.
-    await expiry.refresh(c, sites, now=1000.0 + 86400)
-    assert lookups.certs.count("propadmin.com.ar") == 2
-    # check_health's: fresh, whatever the cache says.
-    await expiry.refresh(c, sites, fresh=True, now=1000.0 + 86401)
-    assert lookups.certs.count("propadmin.com.ar") == 3 and lookups.domains.count("propadmin.com.ar") == 3
+        await refresh(c, SITES_PA, NOON + day * DAY)
+    assert len(lookups.asked) == 2
+    later = date(2027, 2, 11)
+    [cert, domain] = expiry.expiry_checks(c, [("sigsegv", SITES_PA)], Settings(), later)
+    assert (cert.value, domain.value) == ("50 days left", "83 days left")
+    # A new site: its certificate and domain at once, the others still left alone.
+    await refresh(c, [*SITES_PA, "https://lo9i.com.ar/"], NOON + 61 * DAY)
+    assert lookups.asked[2:] == ["cert lo9i.com.ar", "domain lo9i.com.ar"]
 
 
-async def test_a_failed_lookup_is_unknown_and_kept_for_the_day(tmp_path, monkeypatch):
-    lookups = Lookups(monkeypatch)
-
-    async def nothing(name, client, bootstrap):
-        lookups.domains.append(name)
-        return expiry.Found(error="no RDAP server for it, and whois gives no date")
-
-    monkeypatch.setattr(expiry, "domain", nothing)
+async def test_inside_the_warning_window_once_a_day_until_renewed(tmp_path, monkeypatch):
+    # 20 days left: inside the 30-day window.
+    lookups = Lookups(monkeypatch, {"cert lo9i.com.ar": "2027-01-02T00:00:00+00:00",
+                                    "domain lo9i.com.ar": "2027-06-01T00:00:00+00:00"})  # fmt: skip
+    sites = ["https://lo9i.com.ar/"]
     c = expiry.Cache(tmp_path / "expiry.json")
-    await expiry.refresh(c, ["http://example.zz/"], now=0.0)
-    await expiry.refresh(c, ["http://example.zz/"], now=3600.0)
-    assert lookups.domains == ["example.zz"]
+    await refresh(c, sites, NOON)
+    for hours in (1, 5, 23):
+        await refresh(c, sites, NOON + hours * 3600)
+    assert lookups.count("cert lo9i.com.ar") == 1
+    await refresh(c, sites, NOON + DAY)
+    assert lookups.count("cert lo9i.com.ar") == 2
+    # Renewed: noticed on the next day's lookup, and then left alone again.
+    lookups.dates["cert lo9i.com.ar"] = "2027-03-31T00:00:00+00:00"
+    await refresh(c, sites, NOON + 2 * DAY)
+    [cert, _] = expiry.expiry_checks(c, [("sigsegv", sites)], Settings(), date(2026, 12, 15))
+    assert (cert.level, cert.note) == ("ok", "expires 2027-03-31")
+    for day in (3, 4, 10):
+        await refresh(c, sites, NOON + day * DAY)
+    assert lookups.count("cert lo9i.com.ar") == 3
+    # The domain, at 170 days, was never looked up again.
+    assert lookups.count("domain lo9i.com.ar") == 1
+
+
+async def test_past_expiry_is_looked_up_once_a_day(tmp_path, monkeypatch):
+    lookups = Lookups(monkeypatch, {"cert old.com": "2026-12-01T00:00:00+00:00", "domain old.com": None})
+    c = expiry.Cache(tmp_path / "expiry.json")
+    for day in (0, 0.5, 1, 2):
+        await refresh(c, ["https://old.com/"], NOON + day * DAY)
+    assert lookups.count("cert old.com") == 3
+
+
+async def test_a_failed_lookup_is_unknown_and_retried_once_a_day(tmp_path, monkeypatch):
+    lookups = Lookups(monkeypatch, {"domain example.zz": None})
+    c = expiry.Cache(tmp_path / "expiry.json")
+    await refresh(c, ["http://example.zz/"], NOON)
+    await refresh(c, ["http://example.zz/"], NOON + 3600)
+    assert lookups.count("domain example.zz") == 1
     [check] = expiry.expiry_checks(c, [("sites", ["http://example.zz/"])], Settings(), TODAY)
     assert check.level == "unknown"
+    await refresh(c, ["http://example.zz/"], NOON + DAY)
+    assert lookups.count("domain example.zz") == 2
+
+
+async def test_a_failed_lookup_keeps_the_saved_date(tmp_path, monkeypatch):
+    lookups = Lookups(monkeypatch, {"cert lo9i.com.ar": "2027-01-02T00:00:00+00:00", "domain lo9i.com.ar": None})
+    c = expiry.Cache(tmp_path / "expiry.json")
+    await refresh(c, ["https://lo9i.com.ar/"], NOON)
+    lookups.dates["cert lo9i.com.ar"] = None
+    await refresh(c, ["https://lo9i.com.ar/"], NOON + DAY)
+    assert c.certs["lo9i.com.ar:443"]["expires"] == "2027-01-02T00:00:00+00:00"
+    assert c.certs["lo9i.com.ar:443"]["error"] == "lookup failed"
+
+
+async def test_a_changed_warning_threshold_applies_on_the_next_round(tmp_path, monkeypatch):
+    # 40 days left: outside the default 30-day window.
+    lookups = Lookups(monkeypatch, {"cert lo9i.com.ar": "2027-01-22T00:00:00+00:00",
+                                    "domain lo9i.com.ar": "2027-01-22T00:00:00+00:00"})  # fmt: skip
+    sites = ["https://lo9i.com.ar/"]
+    c = expiry.Cache(tmp_path / "expiry.json")
+    await refresh(c, sites, NOON)
+    await refresh(c, sites, NOON + DAY)
+    assert lookups.count("cert lo9i.com.ar") == 1
+    # The user raises the certificate's warning to 60 days: the next round looks it up (its last lookup is a day
+    # old), and judges it against 60; the domain's threshold is still 30.
+    s = from_env({"HEALTH_CERT_WARN": "60"})
+    await refresh(c, sites, NOON + DAY + 60, s)
+    assert (lookups.count("cert lo9i.com.ar"), lookups.count("domain lo9i.com.ar")) == (2, 1)
+    [cert, domain] = expiry.expiry_checks(c, [("sigsegv", sites)], s, date(2026, 12, 14))
+    assert (cert.level, domain.level) == ("warn", "ok")
+    # Lowered back to 30: no more lookups.
+    await refresh(c, sites, NOON + 3 * DAY, Settings())
+    assert lookups.count("cert lo9i.com.ar") == 2
+
+
+async def test_check_health_looks_everything_up_fresh(tmp_path, monkeypatch):
+    lookups = Lookups(monkeypatch, {"cert propadmin.com.ar": "2027-04-02T23:59:59+00:00",
+                                    "domain propadmin.com.ar": "2027-05-05T09:00:00+00:00"})  # fmt: skip
+    c = expiry.Cache(tmp_path / "expiry.json")
+    await refresh(c, SITES_PA, NOON)
+    await refresh(c, SITES_PA, NOON + 60, fresh=True)
+    assert lookups.count("cert propadmin.com.ar") == 2 and lookups.count("domain propadmin.com.ar") == 2
 
 
 async def test_rdap_first_then_whois(monkeypatch):

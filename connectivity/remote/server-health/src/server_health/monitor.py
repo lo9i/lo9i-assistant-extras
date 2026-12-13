@@ -90,7 +90,7 @@ class Report:
 
 async def run_checks(s: Settings, discovered: dict[str, list[str]] | None = None, fresh: bool = False) -> Report:
     """Every host and site now. `discovered`: each host's sites from before, checked when it isn't reached.
-    Certificates and domains are looked up when their last lookup is a day old (expiry.py), or now if `fresh`."""
+    Certificates and domains are looked up when due (expiry.py: new, unknown, or near expiry), or now if `fresh`."""
     report = Report(time.time())
     if not await online():
         report.offline = True
@@ -115,7 +115,7 @@ async def run_checks(s: Settings, discovered: dict[str, list[str]] | None = None
     for (scope, _), found in zip(jobs, answers, strict=True):
         report.checks += site_checks(found, s, scope)
     cache = expiry.Cache(expiry.cache_path())
-    await expiry.refresh(cache, (u for _, urls in jobs for u in urls), fresh)
+    await expiry.refresh(cache, (u for _, urls in jobs for u in urls), s, fresh)
     report.checks += expiry.expiry_checks(cache, jobs, s, date.today())
     report.covered.add("domains")
     return report
