@@ -14,6 +14,7 @@
     </div>
     <div class="actions">
       <span class="text-meta hide-sm" title="Herdr keeps it running on {{ h.name }} when the connection drops">Herdr session “lo9i” · ctrl+b q leaves it running</span>
+      <button id="files-toggle" class="btn btn--sm btn--neutral" aria-controls="files" aria-expanded="false">Files</button>
       <button id="health-toggle" class="btn btn--sm btn--neutral" aria-controls="health" aria-expanded="false">Health</button>
       <button id="tunnels-toggle" class="btn btn--sm btn--neutral" aria-controls="tunnels" aria-expanded="false">
         Tunnels <span id="tunnels-count"></span>
@@ -31,6 +32,8 @@
         </div>
       </div>
     </section>
+    {# This Mac's files and the host's, to copy between them (files.js). #}
+    <aside id="files" class="tunnels-panel files-panel surface--glass" data-host="{{ h.name }}" hidden></aside>
     {# The host's health: its Monitoring switch and what the last check found (_health.html). #}
     <aside id="health" class="tunnels-panel health-panel surface--glass" hidden>
       <div hx-get="{{ path }}/health" hx-trigger="load" hx-swap="outerHTML"></div>
@@ -49,9 +52,10 @@
 <script src="{{ asset('terminal.js') }}"></script>
 <script src="/_lo9i/ask-card.js"></script>
 <script src="{{ asset('ask.js') }}"></script>
+<script src="{{ asset('files.js') }}"></script>
 <script>
-  // The health and tunnels panels open and close from the top bar, and stay as they were left next time.
-  for (const [id, key] of [["health", "hosts.health"], ["tunnels", "hosts.tunnels"]]) {
+  // The files, health and tunnels panels open and close from the top bar, and stay as they were left next time.
+  for (const [id, key] of [["files", "hosts.files"], ["health", "hosts.health"], ["tunnels", "hosts.tunnels"]]) {
     const panel = document.getElementById(id);
     const toggle = document.getElementById(`${id}-toggle`);
     const show = (open) => {

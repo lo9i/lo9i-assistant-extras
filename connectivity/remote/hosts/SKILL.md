@@ -1,6 +1,6 @@
 ---
 name: hosts
-description: Working on the user's Linux hosts (servers, a Raspberry Pi, machines they keep on the Hosts page) with the hosts MCP server, in the same terminal the user sees on the Hosts page. Use it when the user asks about one of their hosts (is it up, how is my server, disk space, a service, logs, updates, a site that's down, when a certificate or domain expires, a health alert they got) or to run a command on one.
+description: Working on the user's Linux hosts (servers, a Raspberry Pi, machines they keep on the Hosts page) with the hosts MCP server, in the same terminal the user sees on the Hosts page. Use it when the user asks about one of their hosts (is it up, how is my server, disk space, a service, logs, updates, a site that's down, when a certificate or domain expires, a health alert they got), to run a command on one, or to copy files between this Mac and one.
 ---
 
 The tools are in the `hosts` MCP server, named `mcp__hosts__<tool>`. If they aren't there, the server is turned off: the user turns it on in Plugins.
@@ -28,6 +28,14 @@ The user sets up SSH tunnels on the Hosts page (New tunnel, or the host picked i
 - `create_tunnel` adds one when the user asks for it: `host`, `name` (one the host's other tunnels don't have), `type` (`local`, `remote` or `socks`), `listen_port` (from 1024 up for local and socks; no other tunnel may listen on it in the same place), and for local and remote `target_host` (`localhost` if left out) and `target_port`. It stays stopped unless `start` is true. It comes back as `list_tunnels` shows it, or with what to change (a name the host has already, a port in use, a missing target port). Say which port it opens, on which side, before you add it; lo9i asks the user too.
 - `delete_tunnel` deletes one, by host and tunnel name, stopping it first; only when the user asks for exactly that.
 - Changing a tunnel is the user's, on the pages. "The Hosts page isn't running": the tunnels run in it, so ask the user to turn the hosts plugin off and on in Plugins.
+
+## Files
+
+The user copies files and folders between this Mac and a host in the **Files** panel beside its terminal (Files in its top bar). The tools do the same over SFTP, with the host's own connection settings:
+
+- `list_files` lists a folder: `side` `local` (this Mac) or `host`, and a `path` (absolute, `~/...`, or relative to that side's home; empty for home). Read-only.
+- `copy_files` copies `sources` (files and folders, with everything in them) into the `destination` folder on the other side, keeping their names: `direction` `upload` (Mac → host) or `download` (host → Mac). The destination must exist. When something with the same name is there, it stops and names it; `overwrite` replaces those files (folders are merged), and needs the user's OK first. lo9i asks the user before each copy.
+- There's no tool to delete or rename files: use the panel, or `run_command` with the user's OK.
 
 ## Health
 

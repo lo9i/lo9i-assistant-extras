@@ -112,6 +112,9 @@ newer version later.
   tools list the hosts, read that terminal's screen and run commands in a tab of their own there (`assistant`),
   where you see them; a command asks you first. They also list your SSH tunnels, switch them on and off, and add
   or delete one when you ask, asking you first. Keys held only by your ssh agent work too.
+  A **Files** panel beside each host's terminal shows this Mac (from your home folder) and the host (from its user's
+  home) side by side, to copy files and folders either way over SFTP, with the host's own connection settings, and to
+  make, rename and delete them; the assistant's `list_files` and `copy_files` do the same, asking you before a copy.
   It also watches the health of the hosts whose **Monitoring** switch you turn on (off for each host until you do):
   every few minutes (5 by default), over its own SSH connections, only reading, that the host is up (and whether it
   answers ping when ssh fails), CPU load per core, memory, disk use per mount, Apache (running and answering) and

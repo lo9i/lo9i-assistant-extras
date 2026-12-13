@@ -3,10 +3,10 @@
 # of its own environment (built from its uv.lock), {socket} where the web page listens.
 name: hosts
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.9.1
+version: 0.10.0
 # The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}, 4 for data_key, 8 for ssh_hosts.
 format: 8
-description: Your Linux hosts, kept encrypted by the plugin (imported once from ~/.ssh/config, which it never changes), with a terminal in the web app that keeps running when the connection drops (Herdr), SSH tunnels you add and switch on and off from the hosts table, health checks of the hosts you switch on (online, CPU load, memory, disk, Apache, MySQL, their sites and when their certificates and domains expire) with alerts by Telegram and email when something goes wrong and when it's back to normal, and tools for the assistant to run commands there, check their health and add, switch and delete tunnels when you ask
+description: Your Linux hosts, kept encrypted by the plugin (imported once from ~/.ssh/config, which it never changes), with a terminal in the web app that keeps running when the connection drops (Herdr), SSH tunnels you add and switch on and off from the hosts table, health checks of the hosts you switch on (online, CPU load, memory, disk, Apache, MySQL, their sites and when their certificates and domains expire) with alerts by Telegram and email when something goes wrong and when it's back to normal, a Files panel beside the terminal to copy files and folders between this Mac and the host over SFTP, and tools for the assistant to run commands there, list and copy files, check their health and add, switch and delete tunnels when you ask
 # Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
 icon: server
 command: "{bin}/hosts-mcp"
@@ -41,11 +41,12 @@ ssh_agent: true
 # LO9I_DATA_KEY (lo9i's core/mcp/data_key.py): each host's details and password are encrypted with it in
 # {data}/hosts.db. It stays when the plugin is removed, so installing it again opens the same hosts.
 data_key: true
-# Trusted: its results are the user's own hosts, not text from outside. run_command can change a host, and adding,
-# starting or deleting a tunnel opens or closes a port, so lo9i asks the user before each one (approvable for the
-# session). Listing hosts and tunnels and reading the terminal are read-only and run without asking.
+# Trusted: its results are the user's own hosts, not text from outside. run_command and copy_files can change a host
+# (or this Mac), and adding, starting or deleting a tunnel opens or closes a port, so lo9i asks the user before each
+# one (approvable for the session). Listing hosts, tunnels and files and reading the terminal are read-only and run
+# without asking.
 trusted: true
-approve: [run_command, create_tunnel, start_tunnel, stop_tunnel, delete_tunnel]
+approve: [run_command, copy_files, create_tunnel, start_tunnel, stop_tunnel, delete_tunnel]
 # The hosts and how to sign in to one (their passwords too), for lo9i to move itself to one of them (lo9i's
 # core/mcp/ssh_hosts.py). Only lo9i calls it: the assistant never gets it, and a lo9i too old to know this section
 # doesn't install the plugin (format 8).
@@ -61,7 +62,7 @@ page:
 # Its description, steps and fields in Spanish, for the apps shown in Spanish.
 translations:
   es:
-    description: "Tus hosts Linux, guardados cifrados por el plugin (importados una vez desde ~/.ssh/config, que nunca modifica), con una terminal en la app web que sigue corriendo cuando se corta la conexión (Herdr), túneles SSH que agregas y activas o desactivas desde la tabla de hosts, revisión de la salud de los hosts que actives (en línea, carga de CPU, memoria, disco, Apache, MySQL, sus sitios y cuándo vencen sus certificados y dominios) con avisos por Telegram y correo cuando algo falla y cuando vuelve a la normalidad, y herramientas para que el asistente ejecute comandos allí, revise su salud y agregue, active y borre túneles cuando se lo pidas"
+    description: "Tus hosts Linux, guardados cifrados por el plugin (importados una vez desde ~/.ssh/config, que nunca modifica), con una terminal en la app web que sigue corriendo cuando se corta la conexión (Herdr), túneles SSH que agregas y activas o desactivas desde la tabla de hosts, revisión de la salud de los hosts que actives (en línea, carga de CPU, memoria, disco, Apache, MySQL, sus sitios y cuándo vencen sus certificados y dominios) con avisos por Telegram y correo cuando algo falla y cuando vuelve a la normalidad, un panel de Archivos junto a la terminal para copiar archivos y carpetas entre esta Mac y el host por SFTP, y herramientas para que el asistente ejecute comandos allí, liste y copie archivos, revise su salud y agregue, active y borre túneles cuando se lo pidas"
     fields:
       HEALTH_INTERVAL: {label: "Salud: revisar cada cuántos minutos (5 si está vacío)"}
       HEALTH_SITES: {label: "Salud: sitios a revisar, URLs separadas por comas (si está vacío, los que sirve por nombre el Apache de cada host vigilado)"}

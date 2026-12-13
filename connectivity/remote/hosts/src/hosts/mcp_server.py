@@ -18,7 +18,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import db, page, service
+from . import db, files, page, service
 from .errors import ConnectError, LockedError
 from .health import settings
 from .health.monitor import Report, State, run_checks, state_path
@@ -49,6 +49,10 @@ expire, every few minutes, and tells the user by Telegram and email (the channel
 its settings) when something goes wrong and when it's back to normal.
 check_health checks now and gives the report; health_status gives the last automatic check and the last alert,
 without checking.
+
+Files: list_files lists a folder on this Mac (side local) or on a host (side host), and copy_files copies files and
+folders, with everything in them, from this Mac to a host (upload) or back (download), over SFTP. Neither deletes
+anything; copy_files replaces files with the same names only with overwrite, which needs the user's OK first.
 """
 
 mcp = MCPServer("hosts", instructions=INSTRUCTIONS)
@@ -311,6 +315,79 @@ def health_status() -> dict[str, Any]:
 
 def _health(report: Report) -> dict[str, Any]:
     return {"report": report.text(), "problems": [c.line() for c in report.problems]}
+
+
+# Entries list_files gives at most.
+_MAX_ENTRIES = 500
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def list_files(
+    host: Annotated[str, Field(description="The host's name from list_hosts")],
+    side: Annotated[
+        Literal["local", "host"], Field(description="local: this Mac (the user's own computer); host: the host")
+    ] = "host",
+    path: Annotated[
+        str, Field(description="The folder: absolute, ~/..., or relative to the home folder; empty for home")
+    ] = "",
+) -> dict[str, Any]:
+    """What's in a folder on this Mac or on the host (over SFTP): each entry's name, path, whether it's a folder,
+    its size in bytes and when it was modified (seconds since 1970), folders first."""
+    await _shown(host)
+    try:
+        if side == "local":
+            folder, entries = await asyncio.to_thread(files.Local().list_folder, path)
+        else:
+            async with files.remote(host) as r:
+                folder, entries = await asyncio.to_thread(r.list_folder, path)
+    except (files.FilesError, *_PROBLEMS) as e:
+        raise ToolError(str(e)) from None
+    out: dict[str, Any] = {"side": side, "path": folder, "entries": [e.to_dict() for e in entries[:_MAX_ENTRIES]]}
+    if len(entries) > _MAX_ENTRIES:
+        out["note"] = f"Only the first {_MAX_ENTRIES} of {len(entries)} entries."
+    return out
+
+
+@mcp.tool()
+async def copy_files(
+    host: Annotated[str, Field(description="The host's name from list_hosts")],
+    direction: Annotated[
+        Literal["upload", "download"],
+        Field(description="upload: from this Mac to the host; download: from the host to this Mac"),
+    ],
+    sources: Annotated[
+        list[str],
+        Field(
+            min_length=1,
+            description="Files and folders to copy, on the side they come from (absolute, ~/... or "
+            "relative to its home folder); folders go with everything in them",
+        ),
+    ],
+    destination: Annotated[
+        str, Field(description="The folder they go into, on the other side, which must exist; empty for its home")
+    ] = "",
+    overwrite: Annotated[
+        bool,
+        Field(
+            description="Replace files with the same names there (folders are merged); otherwise it stops "
+            "and names what's there already"
+        ),
+    ] = False,
+) -> dict[str, Any]:
+    """Copies files and folders between this Mac and the host over SFTP (the host's own connection settings),
+    keeping their names, into the destination folder. Gives what was copied. Links to folders inside a folder are
+    skipped, and listed."""
+    await _shown(host)
+    try:
+        async with files.remote(host) as r:
+            source, target = files.sides(direction, files.Local(), r)
+            done = await asyncio.to_thread(files.copy, source, target, sources, destination, overwrite=overwrite)
+            where = target.resolve(destination)
+    except (files.FilesError, *_PROBLEMS) as e:
+        raise ToolError(str(e)) from None
+    return {"destination": where, "files": done.files, "folders": done.folders, "bytes": done.bytes} | (
+        {"skipped": done.skipped} if done.skipped else {}
+    )
 
 
 def main() -> None:

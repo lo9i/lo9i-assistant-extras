@@ -21,6 +21,7 @@ import hashlib
 import json
 import logging
 import os
+import posixpath
 import re
 import socket
 from collections.abc import AsyncIterator, Callable
@@ -30,12 +31,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import connect, db, details, service, tunnels
+from .. import connect, db, details, files, service, tunnels
 from ..db import DuplicateHostError, DuplicateTunnelError
 from ..details import InvalidHostError
 from ..errors import ConnectError, LockedError
@@ -458,6 +459,95 @@ def _health_routes(app: FastAPI) -> None:
         return _health(request, await service.host(name))
 
 
+def _files_routes(app: FastAPI) -> None:
+    """The Files panel beside a host's terminal (files.js): this Mac's files and the host's, as JSON. `side` is
+    local or host; a path may be empty for the home folder. A problem answers 400 in plain words, what a copy
+    would replace 409 with its names."""
+
+    def side(request: Request, name: str, which: str) -> Callable[[Callable[[files.Files], Any]], Any]:
+        """Runs a call with that side's files, in a thread: the host's on the panel's connection to it."""
+        if which == files.LOCAL:
+            local = request.app.state.local_files()
+            return lambda call: asyncio.to_thread(call, local)
+        if which == files.HOST:
+            return lambda call: request.app.state.file_sessions.run(name, call)
+        raise files.FilesError("The side is local or host.")
+
+    @app.get("/hosts/{name}/files")
+    async def listing(request: Request, name: str, side_: str = Query("local", alias="side"), path: str = "") -> Any:
+        await service.host(name)
+        folder, entries = await side(request, name, side_)(lambda f: f.list_folder(path))
+        parent = posixpath.dirname(folder) if folder != "/" else None
+        return {"side": side_, "path": folder, "parent": parent, "entries": [e.to_dict() for e in entries]}
+
+    @app.post("/hosts/{name}/files/folder")
+    async def new_folder(request: Request, name: str) -> Any:
+        """{side, path}: makes the folder."""
+        await service.host(name)
+        asked = await request.json()
+        return {"path": await side(request, name, asked.get("side", ""))(lambda f: f.make_folder(asked["path"]))}
+
+    @app.post("/hosts/{name}/files/rename")
+    async def rename(request: Request, name: str) -> Any:
+        """{side, path, name}: a new name in the same folder."""
+        await service.host(name)
+        asked = await request.json()
+        run = side(request, name, asked.get("side", ""))
+        return {"path": await run(lambda f: f.rename(asked["path"], str(asked.get("name", "")).strip()))}
+
+    @app.post("/hosts/{name}/files/delete")
+    async def delete(request: Request, name: str) -> Any:
+        """{side, paths}: each with everything in it."""
+        await service.host(name)
+        asked = await request.json()
+        paths = [str(p) for p in asked.get("paths", [])]
+
+        def gone(f: files.Files) -> int:
+            for p in paths:
+                f.delete(p)
+            return len(paths)
+
+        return {"deleted": await side(request, name, asked.get("side", ""))(gone)}
+
+    @app.post("/hosts/{name}/files/copy")
+    async def copy(request: Request, name: str) -> Any:
+        """{direction: upload or download, paths, destination, overwrite}: starts the copy and answers with it, to
+        follow at /files/copies/{id}. Without overwrite, what's there already answers 409 first."""
+        await service.host(name)
+        asked = await request.json()
+        direction, paths = asked.get("direction", ""), [str(p) for p in asked.get("paths", [])]
+        destination, overwrite = str(asked.get("destination", "")), bool(asked.get("overwrite"))
+        if not paths:
+            raise files.FilesError("Pick what to copy first.")
+        if not overwrite:
+            local = request.app.state.local_files()
+
+            def check(r: files.Files) -> list[str]:
+                source, target = files.sides(direction, local, r)
+                return files.conflicts(source, target, paths, destination)
+
+            found = await request.app.state.file_sessions.run(name, check)
+            if found:
+                raise files.ConflictError(found)
+        job = request.app.state.file_jobs.start(name, direction, paths, destination, overwrite)
+        return job.to_dict()
+
+    @app.get("/hosts/{name}/files/copies/{job_id}")
+    async def copying(request: Request, name: str, job_id: str) -> Any:
+        job = request.app.state.file_jobs.get(job_id)
+        if job is None or job.host != name:
+            return Response("That copy isn't known here any more.", status_code=404, media_type="text/plain")
+        return job.to_dict()
+
+    @app.post("/hosts/{name}/files/copies/{job_id}/cancel")
+    async def cancel(request: Request, name: str, job_id: str) -> Any:
+        job = request.app.state.file_jobs.get(job_id)
+        if job is None or job.host != name:
+            return Response("That copy isn't known here any more.", status_code=404, media_type="text/plain")
+        request.app.state.file_jobs.cancel(job_id)
+        return job.to_dict()
+
+
 def _ask_routes(app: FastAPI) -> None:
     @app.get("/hosts/{name}/ask-context", response_class=PlainTextResponse)
     async def ask_context(request: Request, name: str) -> str:
@@ -645,9 +735,11 @@ def create_app(
     running: Tunnels | None = None,
     monitor: Monitor | None = None,
     watch: bool = True,
+    local_files: Callable[[], files.Files] = files.Local,
 ) -> FastAPI:
-    """Tests pass a Herdr over a fake ssh, a local command for the terminal, tunnels over a fake ssh, and a health
-    monitor of their own, which doesn't run on its own (`watch`)."""
+    """Tests pass a Herdr over a fake ssh, a local command for the terminal, tunnels over a fake ssh, a health
+    monitor of their own, which doesn't run on its own (`watch`), and a home folder of their own for this Mac's
+    files."""
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -666,6 +758,8 @@ def create_app(
                 with contextlib.suppress(asyncio.CancelledError):
                     await watching
             await app.state.tunnels.stop_all()
+            await app.state.file_jobs.stop_all()
+            await app.state.file_sessions.close_all()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.herdr = herdr or Herdr(OpenSsh())
@@ -675,11 +769,23 @@ def create_app(
     app.state.monitor = monitor or _new_monitor(OpenSsh())
     # Rounds started by a host's switch, kept until they end.
     app.state.background = set()
+    # The Files panel's: its connection to each host, its copies, and this Mac's side.
+    app.state.file_sessions = files.Sessions()
+    app.state.file_jobs = files.Jobs(local=local_files)
+    app.state.local_files = local_files
 
     @app.exception_handler(UnknownHostError)
     @app.exception_handler(UnknownTunnelError)
     async def unknown(request: Request, exc: Exception) -> Response:
         return Response(str(exc), status_code=404, media_type="text/plain")
+
+    @app.exception_handler(files.ConflictError)
+    async def conflict(request: Request, exc: files.ConflictError) -> Response:
+        return JSONResponse({"error": str(exc), "names": exc.names}, status_code=409)
+
+    @app.exception_handler(files.FilesError)
+    async def files_problem(request: Request, exc: Exception) -> Response:
+        return Response(str(exc), status_code=400, media_type="text/plain")
 
     @app.exception_handler(LockedError)
     async def locked(request: Request, exc: Exception) -> Response:
@@ -698,6 +804,7 @@ def create_app(
     _api_routes(app)
     _health_routes(app)
     _ask_routes(app)
+    _files_routes(app)
     _terminal_routes(app, command)
     return app
 
