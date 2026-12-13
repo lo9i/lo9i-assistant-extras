@@ -68,7 +68,7 @@ newer version later.
   Web, over WhatsApp Web's protocol ([whatsmeow](https://github.com/tulir/whatsmeow), through
   [neonize](https://github.com/krypton-byte/neonize), whose wheels bring it built for each system). Link it by
   scanning the QR code its setup in Plugins shows (web and terminal apps), or, with your number entered, with a
-  code to type in WhatsApp. Other plugins of yours write to you in that chat through it too (the hosts plugin's health alerts). Its messages start with 🤖; approvals and questions are numbered options you answer
+  code to type in WhatsApp. Its messages start with 🤖; approvals and questions are numbered options you answer
   with the number. Text, photos, documents and voice notes in, text out, written slowly. It's not an official
   API: use it at your own risk.
 - **gmail**, **microsoft**, **icloud**, **yahoo**, **aol**, **fastmail** (`communications/email/<name>`):
@@ -121,13 +121,14 @@ newer version later.
   domain registration expire (once per registrable domain, from RDAP, NIC Argentina's for .ar, or whois): a saved
   date counts down without being looked up again until it's inside the warning window (30 days by default; 7 is
   critical) or past, then it's looked up once a day so a renewal shows as recovered; new ones are looked up at once,
-  and one it can't read shows as unknown, is retried once a day and never alerted on. It writes on WhatsApp only
-  when something changes, once when a problem appears and once when it's back to normal, in your chat with yourself
-  (or to the number in its settings) through the whatsapp plugin, which has to be installed and linked. Each host's
+  and one it can't read shows as unknown, is retried once a day and never alerted on. It tells you only when
+  something changes, once when a problem appears and once when it's back to normal, through lo9i (its plugin
+  notices): by Telegram, in your chat with the bot, and by email from your default account to your own address,
+  each on its own, so one failing doesn't stop the other, and each channel's delivery shows with the last alert. Each host's
   health is a card under its details and a Health panel beside its terminal (red only for what's critical), and the
   assistant checks it now (`check_health`) or reads the last check (`health_status`). An Ask card (lo9i's) under the
   picked host, and in the Health panel, sends a question to the assistant with that host and its last check. The interval, thresholds,
-  sites and alerts' number are its settings in Plugins, each with a default. Needs lo9i with plugin data keys
+  sites, the alerts' channels and email address are its settings in Plugins, each with a default. Needs lo9i with plugin data keys
   (plugin format 4).
 - **hackernews** (`media/news/hackernews`): read Hacker News: the front page, Show HN, Ask HN and newest
   stories, search, and mentions of a word (your project's name) in stories and comments. Read-only; no account

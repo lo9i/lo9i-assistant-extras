@@ -26,8 +26,10 @@ class Settings:
     cert_crit: float = 7
     domain_warn: float = 30
     domain_crit: float = 7
-    # Who gets the alerts on WhatsApp: a phone number with its country code, or "" for the user's own chat.
-    whatsapp_to: str = ""
+    # Where the alerts go (lo9i's channels: telegram, slack, whatsapp... and email), each on its own (notify.py).
+    alert_channels: tuple[str, ...] = ("telegram", "email")
+    # Which of the user's own addresses gets the alert emails; "" for their default email account's.
+    email_to: str = ""
 
 
 def from_env(env: Mapping[str, str] | None = None) -> Settings:
@@ -46,7 +48,9 @@ def from_env(env: Mapping[str, str] | None = None) -> Settings:
         cert_crit=_number(env.get("HEALTH_CERT_CRIT"), d.cert_crit),
         domain_warn=_number(env.get("HEALTH_DOMAIN_WARN"), d.domain_warn),
         domain_crit=_number(env.get("HEALTH_DOMAIN_CRIT"), d.domain_crit),
-        whatsapp_to=(env.get("HEALTH_WHATSAPP_TO") or "").strip(),
+        alert_channels=tuple(dict.fromkeys(w.lower() for w in _words(env.get("HEALTH_ALERT_CHANNELS"))))
+        or d.alert_channels,
+        email_to=(env.get("HEALTH_EMAIL_TO") or "").strip(),
     )
 
 

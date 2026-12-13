@@ -50,7 +50,7 @@ def scope_of(key: str) -> str:
 
 
 def message(changes: list[Change]) -> str:
-    """Short, for WhatsApp: what went wrong with its values, then what's back to normal."""
+    """Short, for a chat: what went wrong with its values, then what's back to normal."""
     problems = [c for c in changes if not c.recovered]
     recovered = [c for c in changes if c.recovered]
     lines = []

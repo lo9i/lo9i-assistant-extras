@@ -9,7 +9,7 @@
     <div>
       <h2 class="text-heading">Health</h2>
       <p class="text-meta">
-        {% if not h.monitored %}Not watched. Turn it on to check {{ h.name }} every {{ every }} min and hear on WhatsApp when something goes wrong.
+        {% if not h.monitored %}Not watched. Turn it on to check {{ h.name }} every {{ every }} min and hear by Telegram and email when something goes wrong.
         {% elif checked %}Checked {{ checked }} · every {{ every }} min{% else %}The first check runs shortly.{% endif %}
       </p>
     </div>
@@ -44,7 +44,7 @@
   </ul>
   {% endif %}{% endfor %}
   {% if alert %}
-  <p class="text-meta health-alert">Last alert {{ alert.when }}{% if alert.error %}, <span class="warn-text">not sent: {{ alert.error }}</span>{% else %}, sent to {{ alert.to }}{% endif %}.</p>
+  <p class="text-meta health-alert">Last alert {{ alert.when }}{% if alert.sent %}, sent on {{ alert.sent | join(', ') }}{% endif %}{% for channel, why in alert.failed %}{% if loop.first %}, {% else %}; {% endif %}<span class="warn-text">not sent on {{ channel }}: {{ why }}</span>{% endfor %}{% if not alert.sent and not alert.failed %}, sent nowhere{% endif %}.</p>
   {% endif %}
   {% endif %}
 </div>

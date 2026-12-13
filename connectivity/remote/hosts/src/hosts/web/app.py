@@ -2,8 +2,8 @@
 deleted and imported from the SSH config there, with its tunnels, which are switched on and off and added
 there too, and its health) and a terminal page per host (xterm.js over a WebSocket, terminal.py) with the host's
 tunnels and health beside it. This process runs the tunnels (tunnels.py), so they stop with it, and the health
-monitor (health/monitor.py), which checks the watched hosts every few minutes and alerts on WhatsApp. lo9i starts
-it (see server.yaml) and shows it in its web app:
+monitor (health/monitor.py), which checks the watched hosts every few minutes and alerts by Telegram and email.
+lo9i starts it (see server.yaml) and shows it in its web app:
 
     HOSTS_DB=/path/hosts.db LO9I_DATA_KEY=… hosts-web --socket /path/web.sock
 
@@ -42,7 +42,7 @@ from ..errors import ConnectError, LockedError
 from ..health import expiry, migrate, notify
 from ..health import settings as health_settings
 from ..health.checks import Check
-from ..health.monitor import Monitor, Report, State, state_path
+from ..health.monitor import Monitor, Report, State, delivered, state_path
 from ..herdr import ATTACH, Herdr, HerdrError, Probe
 from ..service import Host, UnknownHostError, UnknownTunnelError
 from ..ssh import OpenSsh, Ssh, terminal_command
@@ -490,9 +490,12 @@ def ask_context_text(h: Host, probe: Probe | None, monitor: Monitor) -> str:
             if rows:
                 lines.append(f"{title}: " + "; ".join(_short(c) for c in rows))
         if alert := monitor.state.alert:
-            sent = f"not sent ({alert['error']})" if alert.get("error") else f"sent to {alert.get('to', '')}"
+            sent, failed = delivered(alert)
+            how = "; ".join(
+                ([f"sent on {', '.join(sent)}"] if sent else []) + [f"not sent on {c} ({why})" for c, why in failed]
+            )
             text = " / ".join(alert.get("text", "").splitlines()[1:])
-            lines.append(f"Last WhatsApp alert, {sent}: {text}")
+            lines.append(f"Last alert, {how or 'sent nowhere'}: {text}")
     text = "\n".join(lines)
     return text if len(text) <= _CONTEXT_CHARS else text[: _CONTEXT_CHARS - 1] + "…"
 
@@ -514,7 +517,8 @@ def _health(request: Request, h: Host) -> HTMLResponse:
     shown_alert = None
     if alert:
         when = ago(datetime.fromtimestamp(alert.get("at", 0), UTC).isoformat()).lower()
-        shown_alert = {"when": when, "error": alert.get("error", ""), "to": alert.get("to", "")}
+        sent, failed = delivered(alert)
+        shown_alert = {"when": when, "sent": sent, "failed": failed}
     return _render(
         request, "_health.html", h=h, groups=groups, problems=problems, checked=checked,
         every=f"{monitor.settings.interval_minutes:g}", alert=shown_alert,
@@ -700,7 +704,7 @@ def create_app(
 
 def _new_monitor(ssh: Ssh) -> Monitor:
     s = health_settings.from_env()
-    return Monitor(State(state_path()), s, lambda text: notify.whatsapp(text, s.whatsapp_to), _targets, ssh)
+    return Monitor(State(state_path()), s, lambda text: notify.send(text, s.alert_channels, s.email_to), _targets, ssh)
 
 
 async def _targets() -> list[tuple[str, str]]:

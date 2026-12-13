@@ -3,10 +3,10 @@
 # of its own environment (built from its uv.lock), {socket} where the web page listens.
 name: hosts
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.8.2
+version: 0.9.0
 # The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}, 4 for data_key, 8 for ssh_hosts.
 format: 8
-description: Your Linux hosts, kept encrypted by the plugin (imported once from ~/.ssh/config, which it never changes), with a terminal in the web app that keeps running when the connection drops (Herdr), SSH tunnels you add and switch on and off from the hosts table, health checks of the hosts you switch on (online, CPU load, memory, disk, Apache, MySQL, their sites and when their certificates and domains expire) with WhatsApp alerts when something goes wrong and when it's back to normal, and tools for the assistant to run commands there, check their health and add, switch and delete tunnels when you ask
+description: Your Linux hosts, kept encrypted by the plugin (imported once from ~/.ssh/config, which it never changes), with a terminal in the web app that keeps running when the connection drops (Herdr), SSH tunnels you add and switch on and off from the hosts table, health checks of the hosts you switch on (online, CPU load, memory, disk, Apache, MySQL, their sites and when their certificates and domains expire) with alerts by Telegram and email when something goes wrong and when it's back to normal, and tools for the assistant to run commands there, check their health and add, switch and delete tunnels when you ask
 # Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
 icon: server
 command: "{bin}/hosts-mcp"
@@ -14,8 +14,6 @@ env:
   HOSTS_DB: "{data}/hosts.db"
   # The page runs the tunnels; the tools start and stop them through it.
   HOSTS_WEB_SOCKET: "{socket}"
-  # The whatsapp plugin's socket, in its data folder next to this one, for the health alerts (src/hosts/health/notify.py).
-  WHATSAPP_SOCKET: "{data}/../whatsapp/tools.sock"
 # The health checks' settings (src/hosts/health/settings.py); every one may be left empty, for the default its label
 # says. Which hosts are watched is each host's Monitoring switch on the Hosts page.
 fields:
@@ -31,7 +29,11 @@ fields:
   - {key: HEALTH_CERT_CRIT, label: "Health: days before a site's certificate expires that are critical (7 if empty)", optional: true}
   - {key: HEALTH_DOMAIN_WARN, label: "Health: days before a site's domain registration expires that warn, and from which its date is looked up again daily (30 if empty)", optional: true}
   - {key: HEALTH_DOMAIN_CRIT, label: "Health: days before a site's domain registration expires that are critical (7 if empty)", optional: true}
-  - {key: HEALTH_WHATSAPP_TO, label: "Health: WhatsApp number for the alerts, with its country code (your chat with yourself if empty)", optional: true}
+  - {key: HEALTH_ALERT_CHANNELS, label: "Health: where the alerts go, separated by commas: telegram, email, slack, whatsapp (telegram, email if empty)", optional: true}
+  - {key: HEALTH_EMAIL_TO, label: "Health: which of your own email addresses gets the alerts (your default email account's if empty)", optional: true}
+# Its alerts go through lo9i, which gives its processes a token that sends the user a notice on the channels named,
+# each on its own, and says how each went (lo9i's core/mcp/notices.py, src/hosts/health/notify.py).
+notify: true
 # Its ssh (the tools' and the page's) gets the user's ssh agent, for keys held only there (lo9i's
 # core/mcp/ssh_agent.py); a lo9i from before it ignores this and passes none.
 ssh_agent: true
@@ -59,7 +61,7 @@ page:
 # Its description, steps and fields in Spanish, for the apps shown in Spanish.
 translations:
   es:
-    description: "Tus hosts Linux, guardados cifrados por el plugin (importados una vez desde ~/.ssh/config, que nunca modifica), con una terminal en la app web que sigue corriendo cuando se corta la conexión (Herdr), túneles SSH que agregas y activas o desactivas desde la tabla de hosts, revisión de la salud de los hosts que actives (en línea, carga de CPU, memoria, disco, Apache, MySQL, sus sitios y cuándo vencen sus certificados y dominios) con avisos por WhatsApp cuando algo falla y cuando vuelve a la normalidad, y herramientas para que el asistente ejecute comandos allí, revise su salud y agregue, active y borre túneles cuando se lo pidas"
+    description: "Tus hosts Linux, guardados cifrados por el plugin (importados una vez desde ~/.ssh/config, que nunca modifica), con una terminal en la app web que sigue corriendo cuando se corta la conexión (Herdr), túneles SSH que agregas y activas o desactivas desde la tabla de hosts, revisión de la salud de los hosts que actives (en línea, carga de CPU, memoria, disco, Apache, MySQL, sus sitios y cuándo vencen sus certificados y dominios) con avisos por Telegram y correo cuando algo falla y cuando vuelve a la normalidad, y herramientas para que el asistente ejecute comandos allí, revise su salud y agregue, active y borre túneles cuando se lo pidas"
     fields:
       HEALTH_INTERVAL: {label: "Salud: revisar cada cuántos minutos (5 si está vacío)"}
       HEALTH_SITES: {label: "Salud: sitios a revisar, URLs separadas por comas (si está vacío, los que sirve por nombre el Apache de cada host vigilado)"}
@@ -73,4 +75,5 @@ translations:
       HEALTH_CERT_CRIT: {label: "Salud: días antes del vencimiento del certificado de un sitio que son críticos (7 si está vacío)"}
       HEALTH_DOMAIN_WARN: {label: "Salud: días antes del vencimiento del registro del dominio de un sitio que avisan, y desde los que su fecha se consulta de nuevo cada día (30 si está vacío)"}
       HEALTH_DOMAIN_CRIT: {label: "Salud: días antes del vencimiento del registro del dominio de un sitio que son críticos (7 si está vacío)"}
-      HEALTH_WHATSAPP_TO: {label: "Salud: número de WhatsApp para los avisos, con su código de país (tu chat contigo mismo si está vacío)"}
+      HEALTH_ALERT_CHANNELS: {label: "Salud: por dónde llegan los avisos, separados por comas: telegram, email, slack, whatsapp (telegram, email si está vacío)"}
+      HEALTH_EMAIL_TO: {label: "Salud: cuál de tus direcciones de correo recibe los avisos (la de tu cuenta de correo predeterminada si está vacío)"}

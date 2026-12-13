@@ -1,55 +1,64 @@
-"""Alerts on WhatsApp, through the whatsapp plugin, which holds the user's linked account: its process listens on a
-Unix socket in its data folder that only this user can open (its src/lo9i_whatsapp/tools.py), a line of JSON
-each way. `tell` writes to the user's chat with themselves, where the assistant talks to them; `send` to another
-number. Without the whatsapp plugin on and linked, nothing is sent, and the page says why."""
+"""Alerts through lo9i's plugin notices (lo9i's docs/plugin-notices.md): this plugin declares `notify: true`, so its
+processes get the daemon's address and a token of its own (LO9I_URL, LO9I_PLUGIN, LO9I_PLUGIN_TOKEN), and lo9i sends
+each alert on the channels named: Telegram to the user's own chat with the bot, email from their default account to
+one of their own addresses. Each channel goes on its own and lo9i answers how each went, so an alert counts as sent
+on a channel only when that channel took it."""
 
-import asyncio
-import json
 import os
-from pathlib import Path
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
 
-from .folder import folder
+import httpx
 
-TIMEOUT = 60.0
-
-
-class NotSentError(Exception):
-    """Why the alert didn't go out, in plain words."""
+TIMEOUT = 90.0
+SUBJECT = "Server health"
 
 
-def socket_path() -> Path:
-    """server.yaml's WHATSAPP_SOCKET: the whatsapp plugin's data folder is next to this plugin's."""
-    given = os.environ.get("WHATSAPP_SOCKET")
-    return Path(given).expanduser() if given else folder().parent.parent / "whatsapp" / "tools.sock"
+@dataclass(frozen=True)
+class Delivery:
+    channel: str
+    ok: bool
+    # Where it went, or why it didn't.
+    detail: str
+
+    def as_dict(self) -> dict:
+        return asdict(self)
 
 
-async def whatsapp(text: str, to: str = "", path: Path | None = None) -> str:
-    """Sends `text` to `to` (a phone number), or to the user's own chat when it's empty or their own number. Returns
-    where it went. Raises NotSentError."""
-    path = path or socket_path()
-    if to:
-        try:
-            return str(await _ask(path, {"op": "send", "to": to, "text": text}))
-        except NotSentError as e:
-            if "own number" not in str(e):
-                raise
-    await _ask(path, {"op": "tell", "text": text})
-    return "your WhatsApp chat with yourself"
-
-
-async def _ask(path: Path, request: dict) -> object:
+async def send(
+    text: str, channels: tuple[str, ...], email_to: str = "", env: Mapping[str, str] | None = None
+) -> list[Delivery]:
+    """Each channel's delivery; never raises: lo9i unreachable fails every channel, with why."""
+    env = os.environ if env is None else env
+    url, plugin, token = env.get("LO9I_URL", ""), env.get("LO9I_PLUGIN", ""), env.get("LO9I_PLUGIN_TOKEN", "")
+    if not (url and plugin and token):
+        return _failed(channels, "lo9i gave this plugin no way to send notices (it needs a newer lo9i)")
+    subject = f"{SUBJECT}: {_first_problem(text)}"
+    body = {"text": text, "channels": list(channels), "subject": subject[:200], "email_to": email_to}
     try:
-        reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(str(path)), TIMEOUT)
-    except (OSError, TimeoutError) as e:
-        raise NotSentError("WhatsApp isn't running: the whatsapp plugin is off, not installed, or starting") from e
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            answer = await client.post(
+                f"{url}/plugins/{plugin}/notices", json=body, headers={"Authorization": f"Bearer {token}"}
+            )
+    except httpx.HTTPError as e:
+        return _failed(channels, f"lo9i didn't answer: {e or type(e).__name__}")
+    if answer.status_code != 200:
+        return _failed(channels, f"lo9i refused it ({answer.status_code}): {_detail(answer)}")
+    return [Delivery(str(d["channel"]), bool(d["ok"]), str(d["detail"])) for d in answer.json()["deliveries"]]
+
+
+def _failed(channels: tuple[str, ...], why: str) -> list[Delivery]:
+    return [Delivery(c, False, why) for c in channels]
+
+
+def _detail(answer: httpx.Response) -> str:
     try:
-        writer.write(json.dumps(request).encode() + b"\n")
-        await writer.drain()
-        answer = json.loads(await asyncio.wait_for(reader.readline(), TIMEOUT) or b"{}")
-    except (OSError, TimeoutError, ValueError) as e:
-        raise NotSentError(f"WhatsApp didn't answer: {e or type(e).__name__}") from e
-    finally:
-        writer.close()
-    if not answer.get("ok"):
-        raise NotSentError(str(answer.get("error") or "WhatsApp didn't take it"))
-    return answer.get("result")
+        return str(answer.json().get("detail", ""))
+    except ValueError:
+        return answer.text[:200]
+
+
+def _first_problem(text: str) -> str:
+    """The email's subject: the alert's first check, without its mark ("web1 disk / at 93%")."""
+    lines = [line.strip() for line in text.splitlines()[1:] if line.strip()]
+    return lines[0].split(" ", 1)[-1] if lines else text.splitlines()[0]

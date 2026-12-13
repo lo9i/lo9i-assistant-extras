@@ -1,6 +1,7 @@
 """A round of checks: every monitored host over ssh (its switch on the Hosts page) and every site, side by side,
 into one report; and the monitor, which runs one every interval in the page's process (web/app.py, which lo9i keeps
-running while the plugin is on), tells the user on WhatsApp what changed (alerts.py), and keeps what it found in
+running while the plugin is on), tells the user what changed (alerts.py) on the
+channels set (notify.py), and keeps what it found in
 {data}/health/state.json for the page and the tools.
 
 When this computer itself is offline every check would fail: the round is skipped instead, and nothing is told."""
@@ -25,11 +26,12 @@ from .settings import Settings
 
 log = logging.getLogger(__name__)
 
-# The first round waits this long after the process starts, so WhatsApp has connected.
+# The first round waits this long after the process starts, so lo9i's channels have connected.
 FIRST_DELAY_SECONDS = 30.0
 _INTERNET = (("1.1.1.1", 443), ("8.8.8.8", 53), ("9.9.9.9", 443))
 
-Send = Callable[[str], Awaitable[str]]
+# Each channel's delivery of an alert (notify.send).
+Send = Callable[[str], Awaitable[list[notify.Delivery]]]
 # The hosts to check, each with its hostname (for a ping when ssh fails): read again every round, so a host's switch
 # applies at its next one.
 Targets = Callable[[], Awaitable[list[tuple[str, str]]]]
@@ -172,14 +174,22 @@ class State:
         os.replace(temporary, self.path)
 
 
+def delivered(alert: dict[str, Any]) -> tuple[list[str], list[tuple[str, str]]]:
+    """The channels an alert went on, and those it didn't with why."""
+    deliveries = alert.get("deliveries", [])
+    sent = [d["channel"] for d in deliveries if d.get("ok")]
+    return sent, [(d["channel"], d.get("detail", "")) for d in deliveries if not d.get("ok")]
+
+
 def state_path() -> Path:
     return folder() / "state.json"
 
 
 async def check_round(state: State, s: Settings, send: Send, hosts: list[tuple[str, str]], ssh: Ssh) -> Report:
-    """One round: check, tell what changed, keep it. When the alert can't be sent, the levels stay as they were, so
-    the next round tries to tell it again. A host whose switch was turned off has its problems forgotten without
-    telling: turned on again, it starts afresh."""
+    """One round: check, tell what changed, keep it. The alert goes on each channel on its own, and counts as sent only
+    where the channel took it; when none did, the levels stay as they were, so the next round tries to tell it again.
+    A host whose switch was turned off has its problems forgotten without telling: turned on again, it starts
+    afresh."""
     report = await run_checks(s, hosts, ssh, state.report.discovered if state.report else None)
     if report.offline:
         return report
@@ -189,14 +199,14 @@ async def check_round(state: State, s: Settings, send: Send, hosts: list[tuple[s
     levels, changes = alerts.compare(state.levels, report.checks, report.covered | dropped)
     if changes:
         text = alerts.message(changes)
-        try:
-            where = await send(text)
-        except notify.NotSentError as e:
-            log.warning("Alert not sent: %s", e)
-            state.alert = {"at": report.checked_at, "text": text, "error": str(e)}
+        deliveries = await send(text)
+        state.alert = {"at": report.checked_at, "text": text, "deliveries": [d.as_dict() for d in deliveries]}
+        for d in deliveries:
+            if not d.ok:
+                log.warning("Alert not sent on %s: %s", d.channel, d.detail)
+        if not any(d.ok for d in deliveries):
             state.save()
             return report
-        state.alert = {"at": report.checked_at, "text": text, "to": where}
     state.levels = levels
     state.save()
     return report

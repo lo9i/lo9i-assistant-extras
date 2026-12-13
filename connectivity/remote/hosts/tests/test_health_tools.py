@@ -8,7 +8,7 @@ from conftest import answers
 from fastapi.testclient import TestClient
 
 from hosts import db, mcp_server, service
-from hosts.health import expiry, migrate, monitor, probe, sites
+from hosts.health import expiry, migrate, monitor, notify, probe, sites
 from hosts.health.checks import Check
 from hosts.health.folder import folder
 from hosts.health.monitor import Monitor, Report, State
@@ -35,7 +35,9 @@ def data(tmp_path, monkeypatch):
 def saved() -> State:
     state = State(monitor.state_path())
     state.report = Report(1_700_000_000, CHECKS, discovered={"pi": ["https://a.com/"]}, slow_queries={"pi": 7})
-    state.alert = {"at": 1_700_000_000, "text": "Server health: a problem", "to": "you"}
+    state.alert = {"at": 1_700_000_000, "text": "Server health: a problem", "deliveries": [
+        {"channel": "telegram", "ok": True, "detail": "sent to your chat (1 message(s))"},
+        {"channel": "email", "ok": False, "detail": "No email account is set up."}]}  # fmt: skip
     state.save()
     return state
 
@@ -46,7 +48,8 @@ def test_health_status():
     assert status["problems"] == ["pi disk /: 95% (limit 90%)", "pi memory: 92% (limit 90%)"]
     assert "MySQL slow queries since it started: 7" in status["report"]
     assert "❔ domain a.com: unknown" in status["report"]
-    assert status["last_alert"]["to"] == "you"
+    assert status["last_alert"]["deliveries"][1] == {
+        "channel": "email", "ok": False, "detail": "No email account is set up."}  # fmt: skip
 
 
 def test_no_check_yet():
@@ -96,7 +99,7 @@ def page(fake_herdr):
 
     async def send(text):
         sent.append(text)
-        return "you"
+        return [notify.Delivery("telegram", True, "sent")]
 
     async def targets():
         return [(h.name, h.address.hostname) for h in await service.monitored_hosts()]
@@ -117,7 +120,8 @@ async def test_the_card_shows_a_watched_hosts_health(page):
     assert "certificate a.com" in card and "expires 2027-03-23" in card
     assert "domain a.com" in card and "status-dot offline" in card
     assert "nas" not in card.split("Health")[1].split("Last alert")[0].replace("Watch nas", "")
-    assert "sent to you" in card
+    assert "sent on telegram" in card
+    assert '<span class="warn-text">not sent on email: No email account is set up.</span>' in card
 
 
 async def test_an_unwatched_host_shows_only_its_switch(page):
@@ -210,7 +214,7 @@ async def test_the_ask_card_gets_the_picked_hosts_health(page):
     assert "Problems: pi disk /: 95% (limit 90%); pi memory: 92% (limit 90%)" in context
     assert "certificate a.com 100 days left (expires 2027-03-23)" in context
     assert "disk / 95% [crit]" in context and "domain a.com unknown [unknown]" in context
-    assert "Last WhatsApp alert, sent to you" in context
+    assert "Last alert, sent on telegram; not sent on email (No email account is set up.)" in context
     assert "nas" not in context
     unwatched = client.get("/hosts/nas/ask-context").text
     assert "nas" in unwatched and "monitoring is off" in unwatched and "disk" not in unwatched

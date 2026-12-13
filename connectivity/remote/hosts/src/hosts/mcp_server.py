@@ -45,7 +45,8 @@ deletes one they ask to delete; the user changes them on the Hosts page.
 
 Health: the plugin watches the hosts whose Monitoring switch is on (online, CPU load, memory, disk, Apache,
 MySQL), their sites (HTTP status, response time, certificate chain) and when the sites' certificates and domains
-expire, every few minutes, and tells the user on WhatsApp when something goes wrong and when it's back to normal.
+expire, every few minutes, and tells the user by Telegram and email (the channels set in
+its settings) when something goes wrong and when it's back to normal.
 check_health checks now and gives the report; health_status gives the last automatic check and the last alert,
 without checking.
 """
@@ -295,7 +296,8 @@ async def check_health(
 @mcp.tool(annotations=READ_ONLY)
 def health_status() -> dict[str, Any]:
     """The last automatic health check (every few minutes, of the hosts whose monitoring is on), without checking
-    again: its report, the problems being followed, and the last WhatsApp alert, or why it couldn't be sent."""
+    again: its report, the problems being followed, and the last alert with each channel's delivery (ok, or why it
+    couldn't be sent there)."""
     state = State(state_path())
     if state.report is None:
         return {"report": "No automatic check has run yet: the first runs half a minute after the Hosts page starts."}

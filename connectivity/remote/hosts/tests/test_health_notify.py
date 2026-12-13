@@ -1,47 +1,75 @@
-"""Alerts reach WhatsApp over the whatsapp plugin's socket: `tell` for the user's own chat, `send` for a number."""
+"""Alerts go through lo9i's plugin notices: one request naming the channels, and each channel's delivery as lo9i says
+it went, so a channel counts as sent only when it took the alert."""
 
-import asyncio
 import json
 
+import httpx
 import pytest
 
 from hosts.health import notify
 
+ENV = {"LO9I_URL": "http://127.0.0.1:8765", "LO9I_PLUGIN": "hosts", "LO9I_PLUGIN_TOKEN": "hosts.abc"}
+TEXT = "Server health: a problem\n🔴 https://admin.a.com/: HTTP 500"
 
-async def serving(path, answers):
-    got = []
 
-    async def answer(reader, writer):
-        request = json.loads(await reader.readline())
+@pytest.fixture
+def lo9i(monkeypatch):
+    """lo9i's notices route, answering with `answer` and keeping each request."""
+    got: list[httpx.Request] = []
+    state = {"answer": httpx.Response(200, json={"deliveries": []})}
+
+    def handle(request: httpx.Request) -> httpx.Response:
         got.append(request)
-        writer.write(json.dumps(answers(request)).encode() + b"\n")
-        await writer.drain()
-        writer.close()
+        answer = state["answer"]
+        return answer(request) if callable(answer) else answer
 
-    server = await asyncio.start_unix_server(answer, str(path))
-    return server, got
+    real = httpx.AsyncClient
 
+    def client(**kwargs):
+        return real(transport=httpx.MockTransport(handle), **kwargs)
 
-async def test_to_the_users_own_chat(tmp_path):
-    server, got = await serving(tmp_path / "s", lambda r: {"ok": True, "result": "id"})
-    async with server:
-        assert await notify.whatsapp("hi", path=tmp_path / "s") == "your WhatsApp chat with yourself"
-    assert got == [{"op": "tell", "text": "hi"}]
+    monkeypatch.setattr(notify.httpx, "AsyncClient", client)
+    return got, state
 
 
-async def test_to_a_number_or_their_own(tmp_path):
-    def answers(r):
-        if r["op"] == "send" and r["to"] == "+111":
-            return {"ok": False, "error": "That's the user's own number: write to them in this chat instead."}
-        return {"ok": True, "result": r.get("to", "id")}
+async def test_each_channel_says_how_it_went(lo9i):
+    got, state = lo9i
+    state["answer"] = httpx.Response(200, json={"deliveries": [
+        {"channel": "telegram", "ok": True, "detail": "sent to your chat (1 message(s))"},
+        {"channel": "email", "ok": False, "detail": "The server said no."}]})  # fmt: skip
+    done = await notify.send(TEXT, ("telegram", "email"), "me@a.com", env=ENV)
+    assert done == [
+        notify.Delivery("telegram", True, "sent to your chat (1 message(s))"),
+        notify.Delivery("email", False, "The server said no."),
+    ]
+    [request] = got
+    assert str(request.url) == "http://127.0.0.1:8765/plugins/hosts/notices"
+    assert request.headers["authorization"] == "Bearer hosts.abc"
+    body = json.loads(request.content)
+    assert body == {"text": TEXT, "channels": ["telegram", "email"],
+                    "subject": "Server health: https://admin.a.com/: HTTP 500", "email_to": "me@a.com"}  # fmt: skip
 
-    server, got = await serving(tmp_path / "s", answers)
-    async with server:
-        assert await notify.whatsapp("hi", "+222", tmp_path / "s") == "+222"
-        assert await notify.whatsapp("hi", "+111", tmp_path / "s") == "your WhatsApp chat with yourself"
-    assert [r["op"] for r in got] == ["send", "send", "tell"]
+
+async def test_lo9i_refusing_fails_every_channel(lo9i):
+    _, state = lo9i
+    state["answer"] = httpx.Response(404, json={"detail": "hosts isn't on, or doesn't send notices."})
+    done = await notify.send(TEXT, ("telegram", "email"), env=ENV)
+    assert [d.ok for d in done] == [False, False]
+    assert "404" in done[0].detail and "doesn't send notices" in done[0].detail
 
 
-async def test_without_whatsapp_it_says_why(tmp_path):
-    with pytest.raises(notify.NotSentError, match="isn't running"):
-        await notify.whatsapp("hi", path=tmp_path / "nothing")
+async def test_lo9i_not_answering_fails_every_channel(lo9i):
+    _, state = lo9i
+
+    def down(request):
+        raise httpx.ConnectError("Connection refused")
+
+    state["answer"] = down
+    done = await notify.send(TEXT, ("telegram",), env=ENV)
+    assert done == [notify.Delivery("telegram", False, "lo9i didn't answer: Connection refused")]
+
+
+async def test_without_lo9is_token_nothing_is_sent(lo9i):
+    got, _ = lo9i
+    done = await notify.send(TEXT, ("telegram", "email"), env={})
+    assert [d.ok for d in done] == [False, False] and got == []

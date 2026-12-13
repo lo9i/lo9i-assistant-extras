@@ -82,7 +82,8 @@ class Rounds:
     def __init__(self, tmp_path, monkeypatch):
         self.state = State(tmp_path / "state.json")
         self.sent: list[str] = []
-        self.fail = False
+        # The channels that don't take alerts now, with why.
+        self.failing: dict[str, str] = {}
         self.checks: list[Check] = []
         # The watched hosts, with their hostnames.
         self.hosts = [("sigsegv", "sigsegv.example")]
@@ -91,11 +92,11 @@ class Rounds:
     async def _run_checks(self, s, hosts, ssh, discovered=None, fresh=False):
         return Report(1.0, list(self.checks), {c.scope for c in self.checks if c.key.endswith(":online")})
 
-    async def send(self, text: str) -> str:
-        if self.fail:
-            raise notify.NotSentError("WhatsApp isn't running")
-        self.sent.append(text)
-        return "you"
+    async def send(self, text: str) -> list[notify.Delivery]:
+        done = [notify.Delivery(c, c not in self.failing, self.failing.get(c, "sent")) for c in ("telegram", "email")]
+        if any(d.ok for d in done):
+            self.sent.append(text)
+        return done
 
     async def round(self, *checks: Check) -> None:
         self.checks = list(checks)
@@ -126,15 +127,29 @@ async def test_what_was_told_survives_a_restart(rounds, tmp_path):
     assert len(rounds.sent) == 1
 
 
-async def test_an_alert_that_couldnt_be_sent_is_tried_again(rounds):
-    rounds.fail = True
+async def test_an_alert_no_channel_took_is_tried_again(rounds):
+    rounds.failing = {"telegram": "Telegram is offline.", "email": "No email account is set up."}
     await rounds.round(online(), disk("crit"))
-    assert rounds.state.alert["error"] == "WhatsApp isn't running"
-    rounds.fail = False
+    assert monitor.delivered(rounds.state.alert) == (
+        [],
+        [("telegram", "Telegram is offline."), ("email", "No email account is set up.")],
+    )
+    assert rounds.state.levels == {}
+    rounds.failing = {}
     await rounds.round(online(), disk("crit"))
     await rounds.round(online(), disk("crit"))
     assert len(rounds.sent) == 1
-    assert rounds.state.alert["to"] == "you"
+    assert monitor.delivered(rounds.state.alert) == (["telegram", "email"], [])
+
+
+async def test_one_channel_failing_doesnt_stop_the_other(rounds):
+    """Sent on Telegram, the email failing: told, so not sent again, and the failure kept for the page and tools."""
+    rounds.failing = {"email": "The server said no."}
+    await rounds.round(online(), disk("crit"))
+    await rounds.round(online(), disk("crit"))
+    assert len(rounds.sent) == 1
+    assert rounds.state.levels == {"sigsegv:disk:/": "crit"}
+    assert monitor.delivered(State(rounds.state.path).alert) == (["telegram"], [("email", "The server said no.")])
 
 
 async def test_nothing_is_told_while_this_computer_is_offline(rounds, monkeypatch):
