@@ -73,7 +73,12 @@ def test_the_window_needs_the_users_screen(monkeypatch):
 
 
 def test_server_yaml_has_the_page_that_shows_the_browser_live():
-    assert SERVER_YAML["page"] == {"command": "{bin}/browser-web", "args": ["--socket", "{socket}"]}
+    # Only where there's no screen to show the browser's window on (lo9i's core/mcp/page_shown.py).
+    assert SERVER_YAML["page"] == {
+        "command": "{bin}/browser-web",
+        "args": ["--socket", "{socket}"],
+        "shown": "without_screen",
+    }
 
 
 async def test_the_page_is_read_from_the_browser(browser, site):
