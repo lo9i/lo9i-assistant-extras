@@ -6,9 +6,9 @@
     hx-push-url="?p={{ p.name | urlencode }}" onclick="pick(this)" ondblclick="workOn(this)">
   <td>
     <button class="row-button">{{ p.name }}</button>
-    {% if p.description %}<div class="muted small">{{ p.description }}</div>{% endif %}
+    {% if p.description %}<div class="text-meta">{{ p.description }}</div>{% endif %}
   </td>
-  <td class="folder hide-narrow"><span class="mono muted small">{{ p.path | home }}</span></td>
+  <td class="folder text-label hide-narrow"><span class="mono">{{ p.path | home }}</span></td>
   {% if g %}
   <td class="nowrap">
     <span class="mono small">{{ g.branch or t('detached') }}</span>
@@ -21,7 +21,7 @@
   <td class="commit hide-narrow">
     {% if g.last_commit %}
     <div class="message">{{ g.last_commit.message }}</div>
-    <div class="muted small">{{ t.ago(g.last_commit.date) }}</div>
+    <div class="text-meta">{{ t.ago(g.last_commit.date) }}</div>
     {% else %}<span class="muted small">{{ t('no_commits') }}</span>{% endif %}
   </td>
   {% else %}

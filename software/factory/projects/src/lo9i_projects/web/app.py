@@ -4,7 +4,8 @@
 
 It listens only on a Unix socket that only lo9i's daemon reaches, so it has no login: the daemon lets only the
 user's paired devices through. The daemon serves it under a path (/projects/) and says which in
-X-Forwarded-Prefix; pages link relative to it (<base> in base.html). Its look and its parts are billing's.
+X-Forwarded-Prefix; pages link relative to it (<base> in base.html). Its look and its parts are lo9i's Devices
+page's, as billing's are.
 
 One page, laid out as billing's and lo9i's lists are: a table of the projects with what git says of each, read when
 the page is, and the picked project's details to its right, where it's worked on, edited and removed (asked there
@@ -34,6 +35,7 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 
 from .. import folders, git, store
 from .texts import Words, language
@@ -59,9 +61,17 @@ def home_relative(path: str) -> str:
     return path
 
 
+def breakable(text: str) -> Markup:
+    """A path or a remote that breaks onto the next line only after a / (or a remote's :), never inside a name:
+    each piece up to one is a block of its own on the line (.seg in app.css), moved to the next line whole."""
+    parts = [part for part in re.split(r"(?<=[/:])", text) if part]
+    return Markup("").join(Markup('<span class="seg">{}</span>').format(part) for part in parts)
+
+
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals |= {"asset": asset_url}
 templates.env.filters["home"] = home_relative
+templates.env.filters["breakable"] = breakable
 
 
 def get_conn() -> Iterator[sqlite3.Connection]:

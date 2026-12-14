@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lo9i_projects import store
-from lo9i_projects.web.app import LANG_COOKIE, create_app, home_relative
+from lo9i_projects.web.app import LANG_COOKIE, breakable, create_app, home_relative
 from lo9i_projects.web.texts import Words
 
 
@@ -230,14 +230,14 @@ def test_a_click_shows_the_picked_projects_details(client, db, repo, tmp_path):
     assert 'hx-target="#detail"' in page and 'hx-push-url="?p=App"' in page
     detail = client.get("/project", params={"name": "app"}).text
     assert detail.startswith('\n<section class="details card" id="detail">') or 'id="detail"' in detail
-    assert "<h2>App</h2>" in detail and "the app" in detail and f">{repo}<" in detail and "origin.git" in detail
+    assert '<h2 class="text-heading">App</h2>' in detail and "the app" in detail and "origin.git" in detail
     assert ">main</span>" in detail and "1 uncommitted change" in detail and "first" in detail
     assert "Work on it" in detail and 'hx-get="edit"' in detail and "Remove" in detail and "web1" not in detail
     # Read again with ?p=, that one is picked; a name that's gone picks the first.
     zed = client.get("/?p=zed").text
-    assert re.search(r'<tr class="selected"[^>]*"name": "Zed"', zed) and "<h2>Zed</h2>" in zed
+    assert re.search(r'<tr class="selected"[^>]*"name": "Zed"', zed) and '<h2 class="text-heading">Zed</h2>' in zed
     assert "not a git repository" in zed
-    assert "<h2>App</h2>" in client.get("/?p=gone").text
+    assert '<h2 class="text-heading">App</h2>' in client.get("/?p=gone").text
     es = client.get("/project", params={"name": "App", "lang": "es"}).text
     assert "1 cambio sin commit" in es and "Trabajar en él" in es and "Último commit" in es
     assert client.get("/project", params={"name": "nope"}).status_code == 404
@@ -246,3 +246,30 @@ def test_a_click_shows_the_picked_projects_details(client, db, repo, tmp_path):
 def test_with_no_projects_the_details_say_how_to_add_one(client):
     page = client.get("/?lang=es").text
     assert "Todavía no hay proyectos" in page and 'id="detail"' in page and "<tr class=" not in page
+
+
+def test_laid_out_as_lo9is_devices_page(client, db, repo):
+    client.post("/new", data={"name": "App", "path": str(repo), "description": "the app"})
+    page = client.get("/?lang=es").text
+    # The page's title with its action on the right, above the cards; not in the table's card.
+    head = re.search(r'<header class="page-head">(.*?)</header>', page, re.S).group(1)
+    assert "<h1>Proyectos</h1>" in head and 'hx-get="new"' in head and "+ Agregar" in head
+    card = re.search(r'<section class="table-card card">(.*?)</section>', page, re.S).group(1)
+    assert 'hx-get="new"' not in card
+    assert '<h2 class="text-heading">Tus proyectos</h2>' in card and "Doble clic en uno para trabajar en él." in card
+    assert re.search(r'<span class="pill"[^>]*>1</span>', card)
+    assert "Your projects" in client.get("/?lang=en").text
+
+
+def test_long_values_go_under_their_label_and_break_only_after_a_slash(client, db, repo):
+    client.post("/new", data={"name": "App", "path": str(repo)})
+    detail = client.get("/project", params={"name": "App"}).text
+    folder = re.search(r'<dd class="long mono">(.*?)</dd>', detail).group(1)
+    pieces = re.findall(r'<span class="seg">(.*?)</span>', folder)
+    assert "".join(pieces) == str(repo) and all(p.endswith("/") for p in pieces[:-1])
+    assert '<dt class="micro-label long">Folder</dt>' in detail and '<dt class="micro-label">Branch</dt>' in detail
+    seg = '<span class="seg">{}</span>'
+    assert breakable("git@github.com:me/my-app.git") == "".join(
+        seg.format(p) for p in ("git@github.com:", "me/", "my-app.git")
+    )
+    assert breakable("<b>/x") == seg.format("&lt;b&gt;/") + seg.format("x")

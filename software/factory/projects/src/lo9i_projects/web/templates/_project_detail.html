@@ -1,20 +1,21 @@
-{# The picked project, to the right of the table: what it is, what git says of it, and what can be done with it.
-   Removing asks here first, and only forgets it. #}
+{# The picked project, to the right of the table, as lo9i's Devices card: what it is, what git says of it, and what
+   can be done with it. Short values sit to the right of their label; long ones (the folder, the remote) under it,
+   across the card, broken only after a / (the `breakable` filter). Removing asks here first, and only forgets it. #}
 {% if project %}{% set p = project %}{% set g = p.git %}
 <section class="details card" id="detail">
-  <header><h2>{{ p.name }}</h2></header>
-  {% if p.description %}<p class="muted">{{ p.description }}</p>{% endif %}
+  <header><h2 class="text-heading">{{ p.name }}</h2></header>
+  {% if p.description %}<p class="text-label">{{ p.description }}</p>{% endif %}
   <dl>
-    <dt>{{ t('folder') }}</dt><dd class="mono small">{{ p.path }}</dd>
-    <dt>{{ t('remote') }}</dt><dd class="mono small">{{ p.remote or '—' }}</dd>
+    <dt class="micro-label long">{{ t('folder') }}</dt><dd class="long mono">{{ p.path | breakable }}</dd>
+    <dt class="micro-label long">{{ t('remote') }}</dt><dd class="long mono">{{ (p.remote | breakable) if p.remote else '—' }}</dd>
     {% if g %}
-    <dt>{{ t('branch') }}</dt>
+    <dt class="micro-label">{{ t('branch') }}</dt>
     <dd><span class="mono">{{ g.branch or t('detached') }}</span>
       {% if g.ahead %}<span class="ahead-behind muted" title="{{ t('ahead', n=g.ahead, upstream=g.upstream) }}">↑{{ g.ahead }}</span>{% endif %}
       {% if g.behind %}<span class="ahead-behind warn" title="{{ t('behind', n=g.behind, upstream=g.upstream) }}">↓{{ g.behind }}</span>{% endif %}
-      {% if g.upstream %}<div class="muted small">{{ g.upstream }}</div>{% endif %}
+      {% if g.upstream %}<div class="text-caption">{{ g.upstream }}</div>{% endif %}
     </dd>
-    <dt>{{ t('changes') }}</dt><dd>{{ t.count('uncommitted', g.uncommitted) if g.uncommitted else t('clean') }}</dd>
+    <dt class="micro-label">{{ t('changes') }}</dt><dd>{{ t.count('uncommitted', g.uncommitted) if g.uncommitted else t('clean') }}</dd>
     {% endif %}
   </dl>
   {% if g %}
@@ -22,8 +23,8 @@
     <h3 class="micro-label">{{ t('last_commit') }}</h3>
     {% if g.last_commit %}
     <p class="commit-message">{{ g.last_commit.message }}</p>
-    <p class="muted small"><span class="mono">{{ g.last_commit.hash[:8] }}</span> · {{ t.ago(g.last_commit.date) }} · {{ g.last_commit.date[:16] | replace('T', ' ') }}</p>
-    {% else %}<p class="muted small">{{ t('no_commits') }}</p>{% endif %}
+    <p class="text-caption"><span class="mono">{{ g.last_commit.hash[:8] }}</span> · {{ t.ago(g.last_commit.date) }} · {{ g.last_commit.date[:16] | replace('T', ' ') }}</p>
+    {% else %}<p class="text-caption">{{ t('no_commits') }}</p>{% endif %}
   </div>
   {% else %}
   <p class="pill pill--warn" title="{{ p.git_error }}">{{ t('not_git') }}</p>
@@ -44,5 +45,5 @@
   </div>
 </section>
 {% else %}
-<section class="details card" id="detail"><p class="muted small">{{ t('pick_hint') if projects else t('empty') }}</p></section>
+<section class="details card" id="detail"><p class="text-caption">{{ t('pick_hint') if projects else t('empty') }}</p></section>
 {% endif %}
