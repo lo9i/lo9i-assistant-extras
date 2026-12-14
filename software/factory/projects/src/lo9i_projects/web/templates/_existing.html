@@ -1,0 +1,10 @@
+{# Adding a repository already on this Mac: its folder first. #}
+<tr class="editing">
+  <td colspan="{{ COLUMNS }}">
+    <div class="step-head"><span class="label">{{ t('add_existing') }}</span><span class="text-xs muted">{{ t('add_existing_hint') }}</span></div>
+    {% include "_browser.html" %}
+    <div class="form-foot"><div class="buttons">
+      <button type="button" class="btn xs" onclick="this.closest('tr').remove()">{{ t('cancel') }}</button>
+    </div></div>
+  </td>
+</tr>

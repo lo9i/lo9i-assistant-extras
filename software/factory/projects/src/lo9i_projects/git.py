@@ -47,3 +47,8 @@ def status(path: str) -> dict:
         "uncommitted": sum(1 for line in out.splitlines() if line and not line.startswith("# ")),
         "last_commit": last,
     }
+
+
+def init(path: str) -> None:
+    """A new repository in `path`."""
+    _git(path, "init", "-q")

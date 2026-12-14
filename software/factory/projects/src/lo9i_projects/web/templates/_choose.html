@@ -1,0 +1,15 @@
+{# Adding: which, first. #}
+<tr class="editing">
+  <td colspan="{{ COLUMNS }}">
+    <div class="choose">
+      <span class="label">{{ t('add_which') }}</span>
+      <button type="button" class="choice" hx-get="new/existing" hx-target="closest tr" hx-swap="outerHTML">
+        <span class="medium">{{ t('add_existing') }}</span><span class="text-xs muted">{{ t('add_existing_hint') }}</span>
+      </button>
+      <button type="button" class="choice" hx-get="new/create" hx-target="closest tr" hx-swap="outerHTML">
+        <span class="medium">{{ t('add_new') }}</span><span class="text-xs muted">{{ t('add_new_hint') }}</span>
+      </button>
+      <button type="button" class="btn xs quiet" onclick="this.closest('tr').remove()">{{ t('cancel') }}</button>
+    </div>
+  </td>
+</tr>

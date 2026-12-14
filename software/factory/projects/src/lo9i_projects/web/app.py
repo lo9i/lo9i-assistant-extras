@@ -6,10 +6,12 @@ It listens only on a Unix socket that only lo9i's daemon reaches, so it has no l
 user's paired devices through. The daemon serves it under a path (/projects/) and says which in
 X-Forwarded-Prefix; pages link relative to it (<base> in base.html). Its look and its parts are the watchlist's.
 
-One page: a table of the projects with what git says of each, read when the page is. Adding and editing turn a
-row into a small form in place; removing asks in the row, and only forgets the project. "Work on it" asks lo9i's
-web app, the page's frame, for a new conversation handed to Claude Code in the project's folder
-(a lo9i:hand-to-agent message, base.html).
+One page: a table of the projects with what git says of each, read when the page is. Adding asks first which:
+an existing repository, picked in a browser of this Mac's folders (folders.py: the home folder only, no hidden
+ones), or a new project, a folder made in one picked the same way, with git init and no remote. Adding and
+editing turn a row into a small form in place; removing asks in the row, and only forgets the project.
+"Work on it" asks lo9i's web app, the page's frame, for a new conversation handed to Claude Code in the
+project's folder (a lo9i:hand-to-agent message, base.html).
 """
 
 import argparse
@@ -28,7 +30,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import git, store
+from .. import folders, git, store
 from .texts import Words, language
 
 HERE = Path(__file__).parent
@@ -48,8 +50,10 @@ def asset_url(name: str) -> str:
 
 def home_relative(path: str) -> str:
     """A folder as the user would write it: ~/projects/app."""
-    home = str(Path.home())
-    return "~" + path[len(home) :] if path == home or path.startswith(home + "/") else path
+    for home in dict.fromkeys((str(Path.home()), str(folders.home()))):  # as written, and with links resolved
+        if path == home or path.startswith(home + "/"):
+            return "~" + path[len(home) :]
+    return path
 
 
 templates = Jinja2Templates(directory=HERE / "templates")
@@ -110,7 +114,20 @@ def _problem(conn: sqlite3.Connection, t: Words, values: dict, current: str | No
 
 def _edit_form(request: Request, values: dict, error: str | None, original: str | None = None) -> HTMLResponse:
     """The form again, with its error, in place of the one sent (its row, the form's hx-target)."""
-    return _render(request, "_form.html", p=values, original=original, error=error)
+    return _render(request, "_form.html", p=values, original=original, error=error, picked=original is None)
+
+
+def _folder_error(t: Words, e: folders.FolderError) -> str:
+    return t(e.key, **e.values)
+
+
+def _create_form(request: Request, name: str, parent: str, error: str | None = None) -> HTMLResponse:
+    """A new project's row: its name and the folder to make it in."""
+    try:
+        listing = folders.browse(parent)
+    except folders.FolderError as e:
+        listing, error = folders.browse(""), error or _folder_error(_words(request), e)
+    return _render(request, "_create.html", name=name, listing=listing, mode="create", error=error)
 
 
 def _routes(app: FastAPI) -> None:
@@ -120,7 +137,57 @@ def _routes(app: FastAPI) -> None:
 
     @app.get("/new", response_class=HTMLResponse)
     def new(request: Request) -> HTMLResponse:
-        return _render(request, "_form.html", p={}, original=None, error=None)
+        """Which to add: a repository already here, or a new project."""
+        return _render(request, "_choose.html")
+
+    @app.get("/browse", response_class=HTMLResponse)
+    def browse(request: Request, path: str = "", mode: str = "existing") -> Response:
+        """The folder browser, at `path`: in the existing repository's row, or the new project's."""
+        try:
+            listing = folders.browse(path)
+        except folders.FolderError as e:
+            return Response(_folder_error(_words(request), e), status_code=400, media_type="text/plain")
+        return _render(request, "_browser.html", listing=listing, mode="create" if mode == "create" else "existing")
+
+    @app.get("/new/existing", response_class=HTMLResponse)
+    def existing(request: Request, path: str = "") -> HTMLResponse:
+        try:
+            listing = folders.browse(path)
+        except folders.FolderError:
+            listing = folders.browse("")
+        return _render(request, "_existing.html", listing=listing, mode="existing")
+
+    @app.get("/new/pick", response_class=HTMLResponse)
+    def pick(request: Request, path: str) -> Response:
+        """The folder picked: the project's form, its name the folder's and its remote origin's."""
+        try:
+            folder = folders.inside(path)
+        except folders.FolderError as e:
+            return Response(_folder_error(_words(request), e), status_code=400, media_type="text/plain")
+        values = {"name": folder.name, "path": str(folder), "remote": git.remote(str(folder)) or ""}
+        return _render(request, "_form.html", p=values, original=None, error=None, picked=True)
+
+    @app.get("/new/create", response_class=HTMLResponse)
+    def create_form(request: Request) -> HTMLResponse:
+        return _create_form(request, "", "")
+
+    @app.post("/new/create", response_class=HTMLResponse)
+    def create(request: Request, conn: Conn, name: Text = "", parent: Text = "") -> Response:
+        """Makes <parent>/<name>, runs git init in it and adds it. Local only: no remote."""
+        t, name = _words(request), name.strip()
+        if not name:
+            return _create_form(request, name, parent, t("need_name"))
+        with contextlib.suppress(store.ProjectError):
+            store.get(conn, name)
+            return _create_form(request, name, parent, t("taken", name=name))
+        try:
+            path = folders.create_repo(parent, name)
+        except folders.FolderError as e:
+            return _create_form(request, name, parent, _folder_error(t, e))
+        except git.GitError as e:
+            return _create_form(request, name, parent, str(e))
+        store.add(conn, name, path)
+        return Response(headers={"HX-Refresh": "true"})
 
     @app.post("/new", response_class=HTMLResponse)
     def add(
@@ -156,7 +223,7 @@ def _routes(app: FastAPI) -> None:
     def edit(request: Request, conn: Conn, name: str) -> HTMLResponse:
         project = store.get(conn, name)
         values = {k: project[k] or "" for k in store.FIELDS}
-        return _render(request, "_form.html", p=values, original=project["name"], error=None)
+        return _render(request, "_form.html", p=values, original=project["name"], error=None, picked=False)
 
     @app.post("/edit", response_class=HTMLResponse)
     def update(

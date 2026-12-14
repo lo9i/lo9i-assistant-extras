@@ -42,7 +42,8 @@ def test_the_table_shows_each_project_with_its_git_state(client, repo, tmp_path)
 
 
 def test_adding_checks_the_form_and_refreshes_the_page(client, db, repo, tmp_path):
-    assert 'name="path"' in client.get("/new").text
+    choose = client.get("/new").text
+    assert 'hx-get="new/existing"' in choose and 'hx-get="new/create"' in choose
     missing = client.post("/new", data={"name": "App", "path": str(tmp_path / "nope")})
     assert "no folder at" in missing.text and 'value="App"' in missing.text
     assert client.post("/new", data={"name": " ", "path": str(repo)}).text.count("needs a name") == 1
@@ -104,3 +105,49 @@ def test_how_long_ago_and_home_folders(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     assert home_relative(str(tmp_path / "app")) == "~/app"
     assert home_relative("/srv/app") == "/srv/app"
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "projects").mkdir()
+    return tmp_path.resolve()
+
+
+def test_adding_an_existing_repo_picked_in_the_folder_browser(client, db, home, repo):
+    browser = client.get("/new/existing").text
+    assert "~/projects" in browser and "No folders here" in browser
+    up = client.get("/browse", params={"path": str(home), "mode": "existing"}).text
+    assert ">git<" in up and "app" in up and 'hx-get="new/pick"' in up and ".config" not in up
+    form = client.get("/new/pick", params={"path": str(repo)}).text
+    assert 'value="app"' in form and "origin.git" in form and "readonly" in form and "Change folder" in form
+    added = client.post(
+        "/new", data={"name": "My app", "path": str(repo), "remote": "git@x:me/app.git", "host": "web1"}
+    )
+    assert added.headers["HX-Refresh"] == "true"
+    assert projects(db)["My app"]["remote"] == "git@x:me/app.git"
+
+
+def test_the_browser_refuses_outside_the_home_folder(client, home):
+    (home / ".hidden").mkdir()
+    for path in ("/etc", str(home / ".hidden")):
+        refused = client.get("/browse", params={"path": path})
+        assert refused.status_code == 400 and "Only folders in your home folder" in refused.text
+    assert client.get("/new/pick", params={"path": "/etc"}).status_code == 400
+    assert "~/projects" in client.get("/new/existing", params={"path": "/etc"}).text
+
+
+def test_creating_a_new_project(client, db, home):
+    form = client.get("/new/create").text
+    assert f'name="parent" value="{home / "projects"}"' in form and "No remote" in form
+    created = client.post("/new/create", data={"name": "shop", "parent": str(home / "projects")})
+    assert created.headers["HX-Refresh"] == "true"
+    saved = projects(db)["shop"]
+    assert saved["path"] == str(home / "projects" / "shop") and saved["remote"] is None
+    assert (home / "projects" / "shop" / ".git").is_dir()
+    (home / "projects" / "taken").mkdir()
+    exists = client.post("/new/create", data={"name": "taken", "parent": str(home / "projects")})
+    assert "already exists" in exists.text and 'value="taken"' in exists.text
+    named = client.post("/new/create?lang=es", data={"name": "shop", "parent": str(home)})
+    assert "Ya hay un proyecto llamado shop" in named.text and not (home / "shop").exists()
+    assert "sin / y sin empezar" in client.post("/new/create", data={"name": "a/b", "parent": str(home)}).text

@@ -1,0 +1,31 @@
+{# This Mac's folders (folders.py), in the row adding a project. `existing`: a folder is picked as the project's;
+   `create`: the one shown is where the new project goes (the form's `parent`). #}
+<div class="browser">
+  <div class="browser-head">
+    {% if listing.up %}
+    <button type="button" class="btn xs" hx-get="browse" hx-vals='{{ {"path": listing.up, "mode": mode} | tojson }}' hx-target="closest .browser" hx-swap="outerHTML">↑ {{ t('up') }}</button>
+    {% endif %}
+    <span class="mono text-xs where" title="{{ listing.path }}">{{ listing.path | home }}</span>
+    {% if listing.repo %}<span class="badge">git</span>{% endif %}
+    {% if mode == 'existing' %}
+    {% if listing.repo %}<button type="button" class="btn xs" hx-get="new/pick" hx-vals='{{ {"path": listing.path} | tojson }}' hx-target="closest tr" hx-swap="outerHTML">{{ t('pick_this') }}</button>{% endif %}
+    {% else %}
+    <input type="hidden" name="parent" value="{{ listing.path }}">
+    {% endif %}
+  </div>
+  <ul class="folders">
+    {% for f in listing.folders %}
+    <li>
+      <button type="button" class="folder-name" title="{{ t('open_folder', name=f.name) }}" hx-get="browse" hx-vals='{{ {"path": f.path, "mode": mode} | tojson }}' hx-target="closest .browser" hx-swap="outerHTML">
+        <span class="icon" aria-hidden="true">▸</span>{{ f.name }}
+      </button>
+      {% if f.repo %}<span class="badge">git</span>{% endif %}
+      {% if mode == 'existing' and f.repo %}
+      <button type="button" class="btn xs" hx-get="new/pick" hx-vals='{{ {"path": f.path} | tojson }}' hx-target="closest tr" hx-swap="outerHTML">{{ t('pick') }}</button>
+      {% endif %}
+    </li>
+    {% else %}
+    <li class="text-xs muted">{{ t('no_folders') }}</li>
+    {% endfor %}
+  </ul>
+</div>

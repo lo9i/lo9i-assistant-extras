@@ -1,11 +1,19 @@
-{# Adding (no `original`) or editing a project, in its row. Cancel puts back the row, or nothing. #}
+{# Adding (no `original`) or editing a project, in its row. Cancel puts back the row, or nothing. `picked`: the
+   folder was picked in the browser (adding an existing repository); Change folder goes back to it. #}
 <tr class="editing">
   <td colspan="{{ COLUMNS }}">
     <form hx-post="{{ 'edit' if original else 'new' }}" hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
       {% if original %}<input type="hidden" name="original" value="{{ original }}">{% endif %}
       <div class="fields">
         <input class="input" name="name" value="{{ p.name or '' }}" placeholder="{{ t('name') }}" aria-label="{{ t('name') }}" required autofocus>
+        {% if picked %}
+        <div class="picked wide">
+          <input class="input mono" name="path" value="{{ p.path or '' }}" aria-label="{{ t('folder') }}" readonly>
+          <button type="button" class="btn xs" hx-get="new/existing" hx-vals='{{ {"path": p.path.rsplit("/", 1)[0]} | tojson }}' hx-target="closest tr" hx-swap="outerHTML">{{ t('change_folder') }}</button>
+        </div>
+        {% else %}
         <input class="input mono wide" name="path" value="{{ p.path or '' }}" placeholder="{{ t('folder_hint') }}" aria-label="{{ t('folder') }}" required>
+        {% endif %}
         <input class="input" name="host" value="{{ p.host or '' }}" placeholder="{{ t('host') }}" aria-label="{{ t('host') }}">
         <input class="input mono wide" name="remote" value="{{ p.remote or '' }}" placeholder="{{ t('remote') }} · {{ t('remote_hint') }}" aria-label="{{ t('remote') }}">
         <input class="input wide" name="description" value="{{ p.description or '' }}" placeholder="{{ t('description') }}" aria-label="{{ t('description') }}">

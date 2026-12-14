@@ -1,0 +1,20 @@
+{# A new project: its name and the folder it's made in. #}
+<tr class="editing">
+  <td colspan="{{ COLUMNS }}">
+    <form hx-post="new/create" hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+      <div class="step-head"><span class="label">{{ t('add_new') }}</span><span class="text-xs muted">{{ t('creates') }}</span></div>
+      <div class="fields">
+        <input class="input" name="name" value="{{ name }}" placeholder="{{ t('name') }}" aria-label="{{ t('name') }}" required autofocus>
+      </div>
+      <div class="label sub-label">{{ t('parent') }}</div>
+      {% include "_browser.html" %}
+      <div class="form-foot">
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        <div class="buttons">
+          <button type="button" class="btn xs" onclick="this.closest('tr').remove()">{{ t('cancel') }}</button>
+          <button type="submit" class="btn xs primary">{{ t('create') }}</button>
+        </div>
+      </div>
+    </form>
+  </td>
+</tr>
