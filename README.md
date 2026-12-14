@@ -176,6 +176,11 @@ newer version later.
   there. Its tools, a **Factory** page in the web app (the tasks as a board, each debate as a chat, the
   diff, the costs, and Settings), and a skill. It asks for an Anthropic or an OpenAI API key, or uses
   the assistant's Copilot sign-in. How it's built: [`software/factory/SPEC.md`](software/factory/SPEC.md).
+- **projects** (`software/factory/projects`): your code projects, each with its folder, its git remote (read from
+  `origin` when you don't give one), a description and the host it deploys to. The assistant adds, lists, finds,
+  edits and removes them (removing one only forgets it; its files stay), and reads a project's git state: its branch,
+  how far ahead or behind its upstream, uncommitted changes and the last commit. "Work on <project>" shows that state
+  and hands the coding to Claude Code in the project's folder, in a conversation of its own. Its tools and a skill.
 - **browser** (`web/browser/browser`): a browser of the assistant's own, with a profile apart from yours that keeps
   what you sign in to, so it reads pages only your account sees (your YouTube home, a site's account page), scheduled
   jobs too. It runs without a window; to sign in to a site, ask the assistant to show its window, sign in there and

@@ -1,0 +1,116 @@
+"""MCP server over stdio: the user's code projects. lo9i starts it (see server.yaml) with PROJECTS_DB set."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Annotated
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+from pydantic import Field
+
+from . import git, store
+
+INSTRUCTIONS = """\
+The user's code projects: each has a unique name, a local folder (path), and optionally a git remote, a
+description and the host it deploys to. Removing a project only forgets it; its folder stays.
+project_status reads its git state. Errors say what to correct.
+"""
+
+mcp = MCPServer("projects", instructions=INSTRUCTIONS)
+READ_ONLY = ToolAnnotations(read_only_hint=True)
+Optional = Annotated[str | None, Field(description="Absent leaves it as it is")]
+
+
+@contextmanager
+def _db() -> Iterator:
+    try:
+        conn = store.connect()
+    except store.ProjectError as e:
+        raise ToolError(str(e)) from None
+    try:
+        yield conn
+    except (store.ProjectError, git.GitError) as e:
+        raise ToolError(str(e)) from None
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+def add_project(
+    name: str,
+    path: Annotated[str, Field(description="The project's local folder; must exist")],
+    remote: Annotated[str | None, Field(description="Git URL; absent reads origin's")] = None,
+    description: str | None = None,
+    host: Annotated[str | None, Field(description="The host it deploys to")] = None,
+) -> dict:
+    """Add a project to the user's list."""
+    with _db() as conn:
+        return store.add(conn, name, path, remote, description, host)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def list_projects() -> list[dict]:
+    """Every project, by name."""
+    with _db() as conn:
+        return store.list_all(conn)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_project(name: str) -> dict:
+    """One project, by its name (any case)."""
+    with _db() as conn:
+        return store.get(conn, name)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def find_project(query: str) -> list[dict]:
+    """Projects matching a name, folder or description roughly, best first. For when the user's
+    words don't name one exactly."""
+    with _db() as conn:
+        return store.find(conn, query)
+
+
+@mcp.tool()
+def update_project(
+    name: str,
+    new_name: Optional = None,
+    path: Optional = None,
+    remote: Optional = None,
+    description: Optional = None,
+    host: Optional = None,
+    clear: Annotated[list[str] | None, Field(description="Fields to empty: remote, description, host")] = None,
+) -> dict:
+    """Change a project's fields."""
+    given = {"name": new_name, "path": path, "remote": remote, "description": description, "host": host}
+    changes = {k: v for k, v in given.items() if v is not None}
+    for field in clear or []:
+        if field not in store.CLEARABLE:
+            raise ToolError(f"can't clear {field!r}; clearable: {sorted(store.CLEARABLE)}")
+        changes[field] = None
+    with _db() as conn:
+        return store.update(conn, name, changes)
+
+
+@mcp.tool()
+def remove_project(name: str) -> dict:
+    """Forget a project. Its folder and files are left alone."""
+    with _db() as conn:
+        return store.remove(conn, name)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def project_status(name: str) -> dict:
+    """A project's git state: branch, upstream and how far ahead/behind it is, the count of uncommitted
+    changes, and the last commit."""
+    with _db() as conn:
+        project = store.get(conn, name)
+        return {"name": project["name"], "path": project["path"]} | git.status(project["path"])
+
+
+def main() -> None:
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()

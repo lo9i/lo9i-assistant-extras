@@ -1,0 +1,21 @@
+# Installed by lo9i from this repository (Plugins in the web app, /plugins in the terminal app). The format is
+# in lo9i's core/mcp/install.py. {data} is a folder for its data that updates leave alone, {bin} the scripts of
+# its own environment (built from its uv.lock).
+name: projects
+# Shown in the Plugins page; raise it with every change worth updating to.
+version: 0.1.0
+# The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}.
+format: 2
+description: Your code projects (their folders, remotes and hosts) and their git status, to work on them with a coding agent
+# Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
+icon: folder-git-2
+command: "{bin}/projects-mcp"
+env:
+  PROJECTS_DB: "{data}/projects.db"
+# Trusted: its changes only touch its own list of projects; removing one never deletes files.
+trusted: true
+
+# Its description in Spanish, for the apps shown in Spanish.
+translations:
+  es:
+    description: "Tus proyectos de código (sus carpetas, remotos y hosts) y su estado en git, para trabajar en ellos con un agente de programación"
