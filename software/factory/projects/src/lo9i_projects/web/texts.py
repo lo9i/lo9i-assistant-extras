@@ -1,0 +1,135 @@
+"""The page's words in English and Spanish, the languages of lo9i's apps. lo9i gives the app's language in the
+page's first address (?lang=es); app.py keeps it in a cookie for the next requests, which come without it."""
+
+from datetime import UTC, datetime
+
+LANGUAGES = ("en", "es")
+
+TEXTS = {
+    "en": {
+        "title": "Projects",
+        "count_one": "1 project",
+        "count_other": "{n} projects",
+        "add": "+ Add",
+        "name": "Name",
+        "folder": "Folder",
+        "branch": "Branch",
+        "changes": "Changes",
+        "last_commit": "Last commit",
+        "host": "Host",
+        "remote": "Git remote",
+        "description": "Description",
+        "remote_hint": "Read from origin when empty",
+        "folder_hint": "/Users/you/projects/app or ~/projects/app",
+        "save": "Save",
+        "cancel": "Cancel",
+        "edit": "Edit",
+        "remove": "Remove",
+        "remove_ask": "Forget it? Its files stay.",
+        "work": "Work on it",
+        "work_hint": "A new conversation with Claude Code working in {folder}",
+        "work_outside": "Open this page in lo9i to work on a project.",
+        "clean": "clean",
+        "changed_one": "1 changed",
+        "changed_other": "{n} changed",
+        "ahead": "{n} ahead of {upstream}",
+        "behind": "{n} behind {upstream}",
+        "detached": "detached",
+        "no_commits": "no commits",
+        "not_git": "not a git repository",
+        "empty": "No projects yet. Add one with the button above, or ask the assistant.",
+        "need_name": "A project needs a name.",
+        "no_folder": "There's no folder at {path}.",
+        "taken": "There's already a project named {name}.",
+        "error": "Something went wrong",
+        "now": "just now",
+        "minutes": "{n} min ago",
+        "hours": "{n} h ago",
+        "yesterday": "yesterday",
+        "days": "{n} days ago",
+        "months": "{n} months ago",
+        "years": "{n} years ago",
+    },
+    "es": {
+        "title": "Proyectos",
+        "count_one": "1 proyecto",
+        "count_other": "{n} proyectos",
+        "add": "+ Agregar",
+        "name": "Nombre",
+        "folder": "Carpeta",
+        "branch": "Rama",
+        "changes": "Cambios",
+        "last_commit": "Último commit",
+        "host": "Host",
+        "remote": "Remoto de git",
+        "description": "Descripción",
+        "remote_hint": "Se lee de origin si queda vacío",
+        "folder_hint": "/Users/tu/proyectos/app o ~/proyectos/app",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "edit": "Editar",
+        "remove": "Quitar",
+        "remove_ask": "¿Olvidarlo? Sus archivos quedan.",
+        "work": "Trabajar en él",
+        "work_hint": "Una conversación nueva con Claude Code trabajando en {folder}",
+        "work_outside": "Abre esta página en lo9i para trabajar en un proyecto.",
+        "clean": "limpio",
+        "changed_one": "1 cambio",
+        "changed_other": "{n} cambios",
+        "ahead": "{n} adelante de {upstream}",
+        "behind": "{n} atrás de {upstream}",
+        "detached": "sin rama",
+        "no_commits": "sin commits",
+        "not_git": "no es un repositorio git",
+        "empty": "Todavía no hay proyectos. Agrega uno con el botón de arriba, o pídeselo al asistente.",
+        "need_name": "Un proyecto necesita un nombre.",
+        "no_folder": "No hay ninguna carpeta en {path}.",
+        "taken": "Ya hay un proyecto llamado {name}.",
+        "error": "Algo salió mal",
+        "now": "ahora",
+        "minutes": "hace {n} min",
+        "hours": "hace {n} h",
+        "yesterday": "ayer",
+        "days": "hace {n} días",
+        "months": "hace {n} meses",
+        "years": "hace {n} años",
+    },
+}
+
+
+def language(asked: str | None) -> str:
+    return asked if asked in LANGUAGES else "en"
+
+
+class Words:
+    """The page's words in one language, for the templates: t("key", n=2)."""
+
+    def __init__(self, lang: str) -> None:
+        self.lang = language(lang)
+        self._texts = TEXTS[self.lang]
+
+    def __call__(self, key: str, **values) -> str:
+        return self._texts[key].format(**values)
+
+    def count(self, key: str, n: int) -> str:
+        """`key`_one or `key`_other, by n."""
+        return self(f"{key}_{'one' if n == 1 else 'other'}", n=n)
+
+    def ago(self, when: str, now: datetime | None = None) -> str:
+        """An ISO time as how long ago it was: "3 days ago", "hace 3 días"."""
+        then = datetime.fromisoformat(when)
+        seconds = ((now or datetime.now(UTC)) - then).total_seconds()
+        minutes, hours, days = seconds / 60, seconds / 3600, seconds / 86400
+        if minutes < 1:
+            return self("now")
+        if hours < 1:
+            return self("minutes", n=int(minutes))
+        if days < 1:
+            return self("hours", n=int(hours))
+        if days < 2:
+            return self("yesterday")
+        if days < 60:
+            return self("days", n=int(days))
+        if days < 730:
+            return self("months", n=int(days / 30.4))
+        return self("years", n=int(days / 365.25))

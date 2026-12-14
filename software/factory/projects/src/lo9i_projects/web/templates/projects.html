@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="page container">
+  <div class="head">
+    <div>
+      <h1>{{ t('title') }}</h1>
+      <p class="sub">{{ t.count('count', projects | length) }}</p>
+    </div>
+    <button class="btn sm primary" hx-get="new" hx-target="#adding" hx-swap="innerHTML">{{ t('add') }}</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ t('name') }}</th>
+          <th class="hide-sm">{{ t('folder') }}</th>
+          <th>{{ t('branch') }}</th>
+          <th>{{ t('changes') }}</th>
+          <th class="hide-sm">{{ t('last_commit') }}</th>
+          <th class="hide-sm">{{ t('host') }}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="adding"></tbody>
+      <tbody>
+        {% for p in projects %}{% include "_row.html" %}{% else %}
+        <tr><td colspan="{{ COLUMNS }}" class="muted">{{ t('empty') }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</main>
+{% endblock %}

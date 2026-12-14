@@ -1,9 +1,9 @@
 # Installed by lo9i from this repository (Plugins in the web app, /plugins in the terminal app). The format is
 # in lo9i's core/mcp/install.py. {data} is a folder for its data that updates leave alone, {bin} the scripts of
-# its own environment (built from its uv.lock).
+# its own environment (built from its uv.lock), {socket} where the web page listens.
 name: projects
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.1.0
+version: 0.2.0
 # The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}.
 format: 2
 description: Your code projects (their folders, remotes and hosts) and their git status, to work on them with a coding agent
@@ -14,6 +14,12 @@ env:
   PROJECTS_DB: "{data}/projects.db"
 # Trusted: its changes only touch its own list of projects; removing one never deletes files.
 trusted: true
+
+# The page lo9i shows as Projects in its web app. It gets the env above and listens on {socket};
+# lo9i signs the user in and serves it under /projects/ (X-Forwarded-Prefix).
+page:
+  command: "{bin}/projects-web"
+  args: [--socket, "{socket}"]
 
 # Its description in Spanish, for the apps shown in Spanish.
 translations:

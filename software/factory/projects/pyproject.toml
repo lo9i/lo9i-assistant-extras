@@ -1,15 +1,25 @@
 [project]
 name = "lo9i-projects"
-version = "0.1.0"
+version = "0.2.0"
 description = "The user's code projects, for lo9i"
 requires-python = ">=3.12"
-dependencies = ["mcp>=2.2.0"]
+dependencies = [
+    "fastapi>=0.142.2",
+    "jinja2>=3.1.6",
+    "mcp>=2.2.0",
+    "python-multipart>=0.0.32",
+    "uvicorn>=0.54.0",
+]
 
 [project.scripts]
 projects-mcp = "lo9i_projects.mcp_server:main"
+projects-web = "lo9i_projects.web.app:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=8",
+]
 
 [build-system]
 requires = ["hatchling"]

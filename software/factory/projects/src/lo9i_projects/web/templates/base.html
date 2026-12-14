@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="{{ t.lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# Links are relative to where lo9i serves this (X-Forwarded-Prefix, see app.py). #}
+  <base href="{{ request.scope.root_path }}/">
+  <title>{% block title %}{{ t('title') }}{% endblock %}</title>
+  <script src="{{ asset('theme.js') }}"></script>
+  <link rel="stylesheet" href="{{ asset('app.css') }}">
+  <script src="{{ asset('htmx.min.js') }}"></script>
+</head>
+<body hx-boost="true">
+  {% block content %}{% endblock %}
+
+  <div id="toast" class="toast" hidden></div>
+  <script>
+    function toast(text) {
+      const el = document.getElementById("toast");
+      el.textContent = text;
+      el.hidden = false;
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => (el.hidden = true), 6000);
+    }
+    // Errors outside forms come back as plain text; show them instead of failing silently.
+    document.body.addEventListener("htmx:responseError", (e) => toast(e.detail.xhr.responseText || {{ t('error') | tojson }}));
+    // "Work on it": lo9i's web app, this page's frame, opens a new conversation handed to Claude Code in the
+    // folder (lo9i's clients/web lib/pages.ts, HAND_TO_AGENT). It answers from the user's first message there.
+    function workOn(button) {
+      if (window.parent === window) return toast({{ t('work_outside') | tojson }});
+      window.parent.postMessage({ type: "lo9i:hand-to-agent", command: "claude", folder: button.dataset.folder }, "*");
+    }
+    // Removing asks in the row first.
+    function askRemove(button, asking) {
+      const cell = button.closest("td");
+      cell.querySelector(".row-actions").hidden = asking;
+      cell.querySelector(".confirm").hidden = !asking;
+    }
+  </script>
+</body>
+</html>

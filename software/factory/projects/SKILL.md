@@ -3,7 +3,7 @@ name: projects
 description: The user's code projects, with the projects MCP server - what they are, where each one lives, its git state, and working on one. Use it for anything about "my projects", adding, listing, editing or removing a project, a project's status, and "work on <project>" (or a change, bug or feature in one).
 ---
 
-The list lives in the `projects` MCP server; its tools are named `mcp__projects__<tool>`. If they aren't there, the server is turned off: the user turns it on in Plugins.
+The list lives in the `projects` MCP server; its tools are named `mcp__projects__<tool>`. The user also sees, edits and starts work on it on the Projects page. If they aren't there, the server is turned off: the user turns it on in Plugins.
 
 ## The model
 

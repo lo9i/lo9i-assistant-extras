@@ -155,6 +155,7 @@ THEME_SCRIPTS = [
     "apps/media/watchlist/src/watchlist/web/static/theme.js",
     "software/factory/factory/src/lo9i_factory/web/static/theme.js",
     "other/general/wifi-radar/src/lo9i_wifi_radar/web/static/theme.js",
+    "software/factory/projects/src/lo9i_projects/web/static/theme.js",
 ]
 
 
