@@ -9,8 +9,8 @@ X-Forwarded-Prefix; pages link relative to it (<base> in base.html). Its look an
 One page: a table of the projects with what git says of each, read when the page is. Adding asks first which:
 an existing repository, its folder picked in lo9i's own folder picker (the page asks lo9i's web app, its frame,
 with a lo9i:pick-folder message, base.html), or a new project, a folder made in one picked the same way, with
-git init and no remote. Adding and
-editing turn a row into a small form in place; removing asks in the row, and only forgets the project.
+git init and no remote. Adding and editing happen in a panel above the table, a labelled field per row; saving
+reads the page again. Removing asks in the row, and only forgets the project.
 "Work on it" asks lo9i's web app, the page's frame, for a new conversation handed to Claude Code in the
 project's folder (a lo9i:hand-to-agent message, base.html).
 """
@@ -114,17 +114,18 @@ def _problem(conn: sqlite3.Connection, t: Words, values: dict, current: str | No
 
 
 def _edit_form(request: Request, values: dict, error: str | None, original: str | None = None) -> HTMLResponse:
-    """The form again, with its error, in place of the one sent (its row, the form's hx-target)."""
-    return _render(request, "_form.html", p=values, original=original, error=error, picked=original is None)
+    """The form again, with its error, in the panel."""
+    return _render(request, "_form.html", p=values, original=original, error=error)
 
 
 def _folder_error(t: Words, e: folders.FolderError) -> str:
     return t(e.key, **e.values)
 
 
-def _create_form(request: Request, name: str, parent: str, error: str | None = None) -> HTMLResponse:
-    """A new project's row: its name and the folder to make it in (~/projects until another is picked)."""
-    return _render(request, "_create.html", name=name, parent=parent or folders.start(), error=error)
+def _create_form(request: Request, values: dict, parent: str, error: str | None = None) -> HTMLResponse:
+    """A new project's form: its name, the folder to make it in (~/projects until another is picked), its host and
+    description."""
+    return _render(request, "_create.html", p=values, parent=parent or folders.start(), error=error)
 
 
 def _routes(app: FastAPI) -> None:
@@ -145,28 +146,37 @@ def _routes(app: FastAPI) -> None:
         except folders.FolderError as e:
             return Response(_folder_error(_words(request), e), status_code=400, media_type="text/plain")
         values = {"name": folder.name, "path": str(folder), "remote": git.remote(str(folder)) or ""}
-        return _render(request, "_form.html", p=values, original=None, error=None, picked=True)
+        return _render(request, "_form.html", p=values, original=None, error=None)
 
     @app.get("/new/create", response_class=HTMLResponse)
     def create_form(request: Request) -> HTMLResponse:
-        return _create_form(request, "", "")
+        return _create_form(request, {}, "")
 
     @app.post("/new/create", response_class=HTMLResponse)
-    def create(request: Request, conn: Conn, name: Text = "", parent: Text = "") -> Response:
+    def create(
+        request: Request,
+        conn: Conn,
+        name: Text = "",
+        parent: Text = "",
+        host: Text = "",
+        description: Text = "",
+    ) -> Response:
         """Makes <parent>/<name>, runs git init in it and adds it. Local only: no remote."""
-        t, name = _words(request), name.strip()
+        t = _words(request)
+        values = {"name": name.strip(), "host": host.strip(), "description": description.strip()}
+        name = values["name"]
         if not name:
-            return _create_form(request, name, parent, t("need_name"))
+            return _create_form(request, values, parent, t("need_name"))
         with contextlib.suppress(store.ProjectError):
             store.get(conn, name)
-            return _create_form(request, name, parent, t("taken", name=name))
+            return _create_form(request, values, parent, t("taken", name=name))
         try:
             path = folders.create_repo(parent, name)
         except folders.FolderError as e:
-            return _create_form(request, name, parent, _folder_error(t, e))
+            return _create_form(request, values, parent, _folder_error(t, e))
         except git.GitError as e:
-            return _create_form(request, name, parent, str(e))
-        store.add(conn, name, path)
+            return _create_form(request, values, parent, str(e))
+        store.add(conn, name, path, None, values["description"] or None, values["host"] or None)
         return Response(headers={"HX-Refresh": "true"})
 
     @app.post("/new", response_class=HTMLResponse)
@@ -195,15 +205,11 @@ def _routes(app: FastAPI) -> None:
             return _edit_form(request, values, str(e))
         return Response(headers={"HX-Refresh": "true"})
 
-    @app.get("/row", response_class=HTMLResponse)
-    def row(request: Request, conn: Conn, name: str) -> HTMLResponse:
-        return _render(request, "_row.html", p=_row(store.get(conn, name)))
-
     @app.get("/edit", response_class=HTMLResponse)
     def edit(request: Request, conn: Conn, name: str) -> HTMLResponse:
         project = store.get(conn, name)
         values = {k: project[k] or "" for k in store.FIELDS}
-        return _render(request, "_form.html", p=values, original=project["name"], error=None, picked=False)
+        return _render(request, "_form.html", p=values, original=project["name"], error=None)
 
     @app.post("/edit", response_class=HTMLResponse)
     def update(
@@ -215,7 +221,7 @@ def _routes(app: FastAPI) -> None:
         remote: Text = "",
         description: Text = "",
         host: Text = "",
-    ) -> HTMLResponse:
+    ) -> Response:
         values = _form_values(name, path, remote, description, host)
         if error := _problem(conn, _words(request), values, current=original):
             return _edit_form(request, values, error, original)
@@ -227,7 +233,7 @@ def _routes(app: FastAPI) -> None:
                 project = store.update(conn, project["name"], {"remote": git.remote(project["path"])})
         except store.ProjectError as e:
             return _edit_form(request, values, str(e), original)
-        return _render(request, "_row.html", p=_row(project))
+        return Response(headers={"HX-Refresh": "true"})
 
     @app.post("/remove")
     def remove(conn: Conn, name: Text) -> Response:
@@ -263,7 +269,9 @@ def create_app() -> FastAPI:
     # Errors outside a form (a project removed in another tab): the page shows the message (base.html).
     @app.exception_handler(store.ProjectError)
     async def project_error(request: Request, exc: store.ProjectError) -> Response:
-        return Response(str(exc), status_code=404 if "no project named" in str(exc) else 400, media_type="text/plain")
+        if "no project named" in str(exc):
+            return Response(_words(request)("gone"), status_code=404, media_type="text/plain")
+        return Response(str(exc), status_code=400, media_type="text/plain")
 
     # The app's language comes in the first address only (?lang=es); kept for the requests after it.
     @app.middleware("http")

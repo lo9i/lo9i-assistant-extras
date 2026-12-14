@@ -6,8 +6,11 @@
       <h1>{{ t('title') }}</h1>
       <p class="sub">{{ t.count('count', projects | length) }}</p>
     </div>
-    <button class="btn sm primary" hx-get="new" hx-target="#adding" hx-swap="innerHTML">{{ t('add') }}</button>
+    <button class="btn sm primary" hx-get="new" hx-target="#panel">{{ t('add') }}</button>
   </div>
+
+  {# Adding and editing: a panel of its own, above the table (_choose.html, _form.html, _create.html). #}
+  <div id="panel"></div>
 
   <div class="table-wrap">
     <table>
@@ -22,7 +25,6 @@
           <th></th>
         </tr>
       </thead>
-      <tbody id="adding"></tbody>
       <tbody>
         {% for p in projects %}{% include "_row.html" %}{% else %}
         <tr><td colspan="{{ COLUMNS }}" class="muted">{{ t('empty') }}</td></tr>

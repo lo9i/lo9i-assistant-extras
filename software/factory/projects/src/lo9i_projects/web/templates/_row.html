@@ -29,7 +29,7 @@
     <div class="cell-actions">
       <span class="row-actions cell-actions">
         <button class="btn xs" data-folder="{{ p.path }}" title="{{ t('work_hint', folder=p.path | home) }}" onclick="workOn(this)">{{ t('work') }}</button>
-        <button class="btn xs quiet" hx-get="edit" hx-vals='{{ {"name": p.name} | tojson }}' hx-target="closest tr" hx-swap="outerHTML">{{ t('edit') }}</button>
+        <button class="btn xs quiet" hx-get="edit" hx-vals='{{ {"name": p.name} | tojson }}' hx-target="#panel">{{ t('edit') }}</button>
         <button class="btn xs quiet" onclick="askRemove(this, true)">{{ t('remove') }}</button>
       </span>
       <span class="confirm" hidden>

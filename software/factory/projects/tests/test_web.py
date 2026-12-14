@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -54,18 +55,50 @@ def test_adding_checks_the_form_and_refreshes_the_page(client, db, repo, tmp_pat
     assert "already a project named app" in taken.text and len(projects(db)) == 1
 
 
-def test_editing_a_row_in_place(client, db, repo, tmp_path):
+def test_editing_in_the_panel_above_the_table(client, db, repo, tmp_path):
     client.post("/new", data={"name": "App", "path": str(repo), "host": "web1"})
+    page = client.get("/").text
+    assert '<div id="panel"></div>' in page and 'hx-target="#panel"' in page
     form = client.get("/edit", params={"name": "app"}).text
-    assert 'name="original" value="App"' in form and 'value="web1"' in form
-    row = client.post("/edit", data={"original": "App", "name": "Shop", "path": str(repo), "description": "a shop"})
-    assert "Shop" in row.text and "<form" not in row.text
+    assert 'name="original" value="App"' in form and 'value="web1"' in form and "Edit App" in form
+    # Its folder shown whole, changed in place through lo9i's picker.
+    assert f'name="path" value="{repo}"' in form and 'onclick="changeFolder(this)"' in form and "<tr" not in form
+    saved_edit = client.post(
+        "/edit", data={"original": "App", "name": "Shop", "path": str(repo), "description": "a shop"}
+    )
+    assert saved_edit.headers["HX-Refresh"] == "true"
     saved = projects(db)["Shop"]
     # Emptied, the host is cleared and the remote read from origin again.
     assert (saved["host"], saved["description"]) == (None, "a shop") and saved["remote"].endswith("origin.git")
     bad = client.post("/edit", data={"original": "Shop", "name": "Shop", "path": str(tmp_path / "gone")})
     assert "no folder at" in bad.text and 'name="original" value="Shop"' in bad.text
-    assert "Shop" in client.get("/row", params={"name": "Shop"}).text
+    gone = client.get("/edit", params={"name": "nope", "lang": "es"})
+    assert gone.status_code == 404 and "ya no está en la lista" in gone.text
+
+
+def labels(form: str) -> list[str]:
+    """The form's labels in order, without their hints."""
+    return [
+        re.sub(r"<span.*", "", m).strip() for m in re.findall(r'class="field-label"[^>]*>(.*?)</(?:label|span)>', form)
+    ]
+
+
+def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, home, repo):
+    client.post("/new", data={"name": "App", "path": str(repo)})
+    pick = client.get("/new/pick", params={"path": str(repo), "lang": "es"}).text
+    assert labels(pick) == ["Carpeta", "Nombre", "Remoto git", "Host", "Descripción"]
+    assert "(opcional) servidor donde se publica" in pick and "(opcional)" in pick
+    assert ">Cambiar<" in pick and ">Cancelar<" in pick and ">Guardar<" in pick
+    create = client.get("/new/create").text  # the cookie keeps Spanish
+    assert labels(create) == ["Nombre", "Carpeta padre", "Host", "Descripción"] and ">Elegir<" in create
+    edit = client.get("/edit", params={"name": "App", "lang": "en"}).text
+    assert labels(edit) == ["Folder", "Name", "Git remote", "Host", "Description"]
+    assert "(optional) server where it" in edit and ">Change<" in edit and ">Save<" in edit
+    # No English left on the Spanish page and its forms.
+    for path in ("/?lang=es", "/new", "/new/create", f"/new/pick?path={repo}", "/edit?name=App"):
+        text = client.get(path).text
+        for english in ("Change", "Cancel", "Save", "Description", "Folder", "Name", "Choose", "optional", "Remove"):
+            assert not re.search(rf">\s*\(?{english}\b", text), (path, english)
 
 
 def test_removing_only_forgets_the_project(client, db, repo):
@@ -74,7 +107,7 @@ def test_removing_only_forgets_the_project(client, db, repo):
     assert client.post("/remove", data={"name": "App"}).status_code == 200
     assert projects(db) == {} and (repo / "a.txt").exists()
     gone = client.post("/remove", data={"name": "App"})
-    assert gone.status_code == 404 and "no project named" in gone.text
+    assert gone.status_code == 404 and "isn't in the list any more" in gone.text
 
 
 def test_the_page_speaks_the_apps_language_and_keeps_it(client, repo):
@@ -119,7 +152,8 @@ def test_adding_an_existing_repo_picked_in_lo9is_folder_picker(client, db, home,
     # The page asks lo9i's web app, its frame, for a folder and takes back only its answer.
     assert '"lo9i:pick-folder"' in page and '"lo9i:folder-picked"' in page and "e.source !== window.parent" in page
     form = client.get("/new/pick", params={"path": str(repo)}).text
-    assert 'value="app"' in form and "origin.git" in form and "readonly" in form and "Change folder" in form
+    assert 'value="app"' in form and "origin.git" in form and f'name="path" value="{repo}"' in form
+    assert 'onclick="pickRepo(this)"' in form
     assert f'data-start="{repo.parent}"' in form
     added = client.post(
         "/new", data={"name": "My app", "path": str(repo), "remote": "git@x:me/app.git", "host": "web1"}
@@ -139,15 +173,18 @@ def test_a_picked_folder_must_be_a_git_repo(client, home):
 def test_creating_a_new_project(client, db, home):
     form = client.get("/new/create").text
     assert f'name="parent" value="{home / "projects"}"' in form and "No remote" in form
-    assert 'onclick="pickParent(this)"' in form
-    created = client.post("/new/create", data={"name": "shop", "parent": str(home / "projects")})
+    assert 'onclick="changeFolder(this)"' in form and ">~/projects<" in form
+    created = client.post(
+        "/new/create", data={"name": "shop", "parent": str(home / "projects"), "host": "web1", "description": "a shop"}
+    )
     assert created.headers["HX-Refresh"] == "true"
     saved = projects(db)["shop"]
     assert saved["path"] == str(home / "projects" / "shop") and saved["remote"] is None
+    assert (saved["host"], saved["description"]) == ("web1", "a shop")
     assert (home / "projects" / "shop" / ".git").is_dir()
     (home / "projects" / "taken").mkdir()
     exists = client.post("/new/create", data={"name": "taken", "parent": str(home / "projects")})
-    assert "already exists" in exists.text and 'value="taken"' in exists.text
+    assert "already exists" in exists.text and 'value="taken"' in exists.text and 'class="error"' in exists.text
     named = client.post("/new/create?lang=es", data={"name": "shop", "parent": str(home)})
     assert "Ya hay un proyecto llamado shop" in named.text and not (home / "shop").exists()
     assert "sin / y sin empezar" in client.post("/new/create", data={"name": "a/b", "parent": str(home)}).text

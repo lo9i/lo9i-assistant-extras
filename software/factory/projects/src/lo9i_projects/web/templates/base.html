@@ -51,17 +51,29 @@
       picks.get(data.id)(typeof data.folder === "string" ? data.folder : null);
       picks.delete(data.id);
     });
-    // An existing repository: its folder, then its form (name and remote read from it) in place of the row.
+    // The panel above the table, where projects are added and edited: emptied, and shown when it fills.
+    function closePanel() {
+      document.getElementById("panel").replaceChildren();
+    }
+    document.body.addEventListener("htmx:afterSwap", (e) => {
+      if (e.detail.target.id === "panel" && e.detail.target.firstElementChild)
+        e.detail.target.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    // An existing repository: its folder, then its form (name and remote read from it) in the panel.
     async function pickRepo(button) {
       const folder = await pickFolder(button.dataset.start);
-      const row = button.closest("tr");
-      if (folder && row.isConnected) htmx.ajax("GET", `new/pick?path=${encodeURIComponent(folder)}`, { target: row, swap: "outerHTML" });
+      if (folder && button.isConnected) htmx.ajax("GET", `new/pick?path=${encodeURIComponent(folder)}`, { target: "#panel", swap: "innerHTML" });
     }
-    // A new project's parent folder.
-    async function pickParent(button) {
-      const field = button.closest(".picked").querySelector("input[name=parent]");
+    // Another folder for the form's field beside the button: an edited project's, a new project's parent.
+    async function changeFolder(button) {
+      const box = button.closest(".picked");
+      const field = box.querySelector("input[type=hidden]");
       const folder = await pickFolder(field.value);
-      if (folder) field.value = folder;
+      if (!folder) return;
+      field.value = folder;
+      const shown = box.querySelector(".path");
+      shown.textContent = folder;
+      shown.title = folder;
     }
     // Removing asks in the row first.
     function askRemove(button, asking) {

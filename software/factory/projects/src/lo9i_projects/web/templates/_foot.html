@@ -1,0 +1,7 @@
+<div class="form-foot">
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <div class="buttons">
+    <button type="button" class="btn sm" onclick="closePanel()">{{ t('cancel') }}</button>
+    <button type="submit" class="btn sm primary">{{ submit }}</button>
+  </div>
+</div>

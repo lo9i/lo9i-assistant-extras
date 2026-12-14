@@ -118,9 +118,9 @@ h1 { font-size: var(--font-size-xl); line-height: 1.25; font-weight: 600; letter
 .clamp-3 { -webkit-line-clamp: 3; }
 a.link:hover, .link-hover:hover { text-decoration: underline; }
 
-/* Surfaces: the app's glass, for the table. */
+/* Surfaces: the app's glass, for the table and the panel above it. */
 
-.table-wrap {
+.table-wrap, .panel {
   background: var(--surface-glass-bg);
   border: 1px solid var(--surface-glass-border);
   border-radius: var(--radius-lg);
@@ -218,14 +218,7 @@ td.commit { max-width: 22rem; }
 .badge.warning { background: color-mix(in srgb, var(--color-warn) 16%, transparent); color: var(--color-warn); }
 .confirm { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 
-/* Adding or editing a project: its row's cells become inputs, the table stays as it is. */
-tr.editing { background: var(--color-tint); }
-tr.editing:hover { background: var(--color-tint); }
-tr.editing td { vertical-align: top; }
-tr.editing .input { min-height: 30px; padding: 5px 8px; font-size: var(--font-size-xs); }
-tr.editing .fields { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
-tr.editing .wide { grid-column: span 2; }
-.form-foot { margin-top: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.form-foot { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .form-foot .buttons { display: flex; gap: 8px; margin-left: auto; }
 .error { font-size: var(--font-size-xs); color: var(--color-danger); }
 
@@ -246,7 +239,19 @@ tr.editing .wide { grid-column: span 2; }
 .choice:hover { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); border-color: color-mix(in srgb, var(--color-text-primary) 18%, transparent); }
 .choose .quiet { margin-left: auto; }
 .label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-faint); }
-.step-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
-.sub-label { margin: 10px 0 6px; }
-.picked { display: flex; gap: 6px; align-items: center; }
-.picked .input { flex: 1; color: var(--color-text-muted); }
+
+/* The panel above the table where a project is added or edited (_choose.html, _form.html, _create.html): a label on
+   the left and its field on the right, a row each. */
+#panel:empty { display: none; }
+.panel { padding: 16px 20px; max-width: 48rem; }
+.panel-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 14px; font-size: var(--font-size-md); font-weight: 600; }
+.form-grid { display: grid; grid-template-columns: 10rem minmax(0, 1fr); align-items: center; gap: 10px 16px; }
+.field-label { display: flex; flex-direction: column; font-size: var(--font-size-sm); font-weight: 500; color: var(--color-text-muted); }
+.hint { font-size: var(--font-size-xs); font-weight: 400; color: var(--color-text-faint); }
+.form-grid .input { min-height: 34px; padding: 7px 10px; }
+.picked { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+.picked .path { flex: 1; min-width: 0; font-size: var(--font-size-xs); overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .form-grid { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .form-grid .field-label { margin-top: 8px; }
+}

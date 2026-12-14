@@ -1,34 +1,24 @@
-{# Adding (no `original`) or editing a project, in its row. Cancel puts back the row, or nothing. `picked`: the
-   folder was picked in lo9i's folder picker (adding an existing repository); Change folder opens it again. #}
-<tr class="editing">
-  <td colspan="{{ COLUMNS }}">
-    <form hx-post="{{ 'edit' if original else 'new' }}" hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
-      {% if original %}<input type="hidden" name="original" value="{{ original }}">{% endif %}
-      <div class="fields">
-        <input class="input" name="name" value="{{ p.name or '' }}" placeholder="{{ t('name') }}" aria-label="{{ t('name') }}" required autofocus>
-        {% if picked %}
-        <div class="picked wide">
-          <input class="input mono" name="path" value="{{ p.path or '' }}" aria-label="{{ t('folder') }}" readonly>
-          <button type="button" class="btn xs" data-start="{{ p.path.rsplit('/', 1)[0] or '/' }}" onclick="pickRepo(this)">{{ t('change_folder') }}</button>
-        </div>
-        {% else %}
-        <input class="input mono wide" name="path" value="{{ p.path or '' }}" placeholder="{{ t('folder_hint') }}" aria-label="{{ t('folder') }}" required>
-        {% endif %}
-        <input class="input" name="host" value="{{ p.host or '' }}" placeholder="{{ t('host') }}" aria-label="{{ t('host') }}">
-        <input class="input mono wide" name="remote" value="{{ p.remote or '' }}" placeholder="{{ t('remote') }} · {{ t('remote_hint') }}" aria-label="{{ t('remote') }}">
-        <input class="input wide" name="description" value="{{ p.description or '' }}" placeholder="{{ t('description') }}" aria-label="{{ t('description') }}">
+{# Adding an existing repository (no `original`; its folder picked in lo9i's folder picker) or editing a project, in
+   the panel above the table: a label and a field per row. Change picks the folder again: adding, the form is read
+   again from the new one (its name and remote); editing, only the folder changes. #}
+<div class="panel">
+  <h2 class="panel-title">{{ t('edit_title', name=original) if original else t('add_existing') }}</h2>
+  <form hx-post="{{ 'edit' if original else 'new' }}" hx-target="#panel" hx-disabled-elt="find button[type=submit]">
+    {% if original %}<input type="hidden" name="original" value="{{ original }}">{% endif %}
+    <div class="form-grid">
+      <span class="field-label">{{ t('folder') }}</span>
+      <div class="picked">
+        <input type="hidden" name="path" value="{{ p.path or '' }}">
+        <span class="path mono" title="{{ p.path }}">{{ (p.path or '') | home }}</span>
+        <button type="button" class="btn xs" data-start="{{ (p.path or '').rsplit('/', 1)[0] or '/' }}"
+                onclick="{{ 'changeFolder(this)' if original else 'pickRepo(this)' }}">{{ t('change') }}</button>
       </div>
-      <div class="form-foot">
-        {% if error %}<p class="error">{{ error }}</p>{% endif %}
-        <div class="buttons">
-          {% if original %}
-          <button type="button" class="btn xs" hx-get="row" hx-vals='{{ {"name": original} | tojson }}' hx-target="closest tr" hx-swap="outerHTML">{{ t('cancel') }}</button>
-          {% else %}
-          <button type="button" class="btn xs" onclick="this.closest('tr').remove()">{{ t('cancel') }}</button>
-          {% endif %}
-          <button type="submit" class="btn xs primary">{{ t('save') }}</button>
-        </div>
-      </div>
-    </form>
-  </td>
-</tr>
+      <label class="field-label" for="f-name">{{ t('name') }}</label>
+      <input class="input" id="f-name" name="name" value="{{ p.name or '' }}" required autofocus>
+      <label class="field-label" for="f-remote">{{ t('remote') }}<span class="hint">{{ t('remote_hint') }}</span></label>
+      <input class="input mono" id="f-remote" name="remote" value="{{ p.remote or '' }}">
+      {% include "_fields.html" %}
+    </div>
+    {% with submit = t('save') %}{% include "_foot.html" %}{% endwith %}
+  </form>
+</div>

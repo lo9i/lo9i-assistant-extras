@@ -1,23 +1,19 @@
-{# A new project: its name and the folder it's made in, picked in lo9i's folder picker (base.html). #}
-<tr class="editing">
-  <td colspan="{{ COLUMNS }}">
-    <form hx-post="new/create" hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
-      <div class="step-head"><span class="label">{{ t('add_new') }}</span><span class="text-xs muted">{{ t('creates') }}</span></div>
-      <div class="fields">
-        <input class="input" name="name" value="{{ name }}" placeholder="{{ t('name') }}" aria-label="{{ t('name') }}" required autofocus>
-      </div>
-      <div class="label sub-label">{{ t('parent') }}</div>
+{# A new project, in the panel above the table: its name, the folder it's made in (picked in lo9i's folder picker,
+   base.html), and the optional fields. #}
+<div class="panel">
+  <h2 class="panel-title">{{ t('add_new') }}<span class="hint">{{ t('creates') }}</span></h2>
+  <form hx-post="new/create" hx-target="#panel" hx-disabled-elt="find button[type=submit]">
+    <div class="form-grid">
+      <label class="field-label" for="f-name">{{ t('name') }}</label>
+      <input class="input" id="f-name" name="name" value="{{ p.name or '' }}" required autofocus>
+      <span class="field-label">{{ t('parent') }}</span>
       <div class="picked">
-        <input class="input mono" name="parent" value="{{ parent }}" aria-label="{{ t('parent') }}" readonly>
-        <button type="button" class="btn xs" onclick="pickParent(this)">{{ t('choose_folder') }}</button>
+        <input type="hidden" name="parent" value="{{ parent }}">
+        <span class="path mono" title="{{ parent }}">{{ parent | home }}</span>
+        <button type="button" class="btn xs" onclick="changeFolder(this)">{{ t('choose') }}</button>
       </div>
-      <div class="form-foot">
-        {% if error %}<p class="error">{{ error }}</p>{% endif %}
-        <div class="buttons">
-          <button type="button" class="btn xs" onclick="this.closest('tr').remove()">{{ t('cancel') }}</button>
-          <button type="submit" class="btn xs primary">{{ t('create') }}</button>
-        </div>
-      </div>
-    </form>
-  </td>
-</tr>
+      {% include "_fields.html" %}
+    </div>
+    {% with submit = t('create') %}{% include "_foot.html" %}{% endwith %}
+  </form>
+</div>
