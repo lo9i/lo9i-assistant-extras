@@ -30,6 +30,39 @@
       if (window.parent === window) return toast({{ t('work_outside') | tojson }});
       window.parent.postMessage({ type: "lo9i:hand-to-agent", command: "claude", folder: button.dataset.folder }, "*");
     }
+    // Folders are picked in lo9i's own folder picker: the web app, this page's frame, opens it at `start` and answers
+    // with the folder's full path, or null when cancelled (lo9i's clients/web lib/pages.ts, PICK_FOLDER).
+    const picks = new Map();
+    let pickCount = 0;
+    function pickFolder(start) {
+      if (window.parent === window) {
+        toast({{ t('pick_outside') | tojson }});
+        return Promise.resolve(null);
+      }
+      const id = `pick-${++pickCount}`;
+      return new Promise((resolve) => {
+        picks.set(id, resolve);
+        window.parent.postMessage({ type: "lo9i:pick-folder", id, start }, "*");
+      });
+    }
+    window.addEventListener("message", (e) => {
+      const data = e.data;
+      if (e.source !== window.parent || data?.type !== "lo9i:folder-picked" || !picks.has(data.id)) return;
+      picks.get(data.id)(typeof data.folder === "string" ? data.folder : null);
+      picks.delete(data.id);
+    });
+    // An existing repository: its folder, then its form (name and remote read from it) in place of the row.
+    async function pickRepo(button) {
+      const folder = await pickFolder(button.dataset.start);
+      const row = button.closest("tr");
+      if (folder && row.isConnected) htmx.ajax("GET", `new/pick?path=${encodeURIComponent(folder)}`, { target: row, swap: "outerHTML" });
+    }
+    // A new project's parent folder.
+    async function pickParent(button) {
+      const field = button.closest(".picked").querySelector("input[name=parent]");
+      const folder = await pickFolder(field.value);
+      if (folder) field.value = folder;
+    }
     // Removing asks in the row first.
     function askRemove(button, asking) {
       const cell = button.closest("td");

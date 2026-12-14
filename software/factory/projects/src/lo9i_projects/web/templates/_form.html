@@ -1,5 +1,5 @@
 {# Adding (no `original`) or editing a project, in its row. Cancel puts back the row, or nothing. `picked`: the
-   folder was picked in the browser (adding an existing repository); Change folder goes back to it. #}
+   folder was picked in lo9i's folder picker (adding an existing repository); Change folder opens it again. #}
 <tr class="editing">
   <td colspan="{{ COLUMNS }}">
     <form hx-post="{{ 'edit' if original else 'new' }}" hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
@@ -9,7 +9,7 @@
         {% if picked %}
         <div class="picked wide">
           <input class="input mono" name="path" value="{{ p.path or '' }}" aria-label="{{ t('folder') }}" readonly>
-          <button type="button" class="btn xs" hx-get="new/existing" hx-vals='{{ {"path": p.path.rsplit("/", 1)[0]} | tojson }}' hx-target="closest tr" hx-swap="outerHTML">{{ t('change_folder') }}</button>
+          <button type="button" class="btn xs" data-start="{{ p.path.rsplit('/', 1)[0] or '/' }}" onclick="pickRepo(this)">{{ t('change_folder') }}</button>
         </div>
         {% else %}
         <input class="input mono wide" name="path" value="{{ p.path or '' }}" placeholder="{{ t('folder_hint') }}" aria-label="{{ t('folder') }}" required>

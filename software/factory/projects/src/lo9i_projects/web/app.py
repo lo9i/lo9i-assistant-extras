@@ -7,8 +7,9 @@ user's paired devices through. The daemon serves it under a path (/projects/) an
 X-Forwarded-Prefix; pages link relative to it (<base> in base.html). Its look and its parts are the watchlist's.
 
 One page: a table of the projects with what git says of each, read when the page is. Adding asks first which:
-an existing repository, picked in a browser of this Mac's folders (folders.py: the home folder only, no hidden
-ones), or a new project, a folder made in one picked the same way, with git init and no remote. Adding and
+an existing repository, its folder picked in lo9i's own folder picker (the page asks lo9i's web app, its frame,
+with a lo9i:pick-folder message, base.html), or a new project, a folder made in one picked the same way, with
+git init and no remote. Adding and
 editing turn a row into a small form in place; removing asks in the row, and only forgets the project.
 "Work on it" asks lo9i's web app, the page's frame, for a new conversation handed to Claude Code in the
 project's folder (a lo9i:hand-to-agent message, base.html).
@@ -122,12 +123,8 @@ def _folder_error(t: Words, e: folders.FolderError) -> str:
 
 
 def _create_form(request: Request, name: str, parent: str, error: str | None = None) -> HTMLResponse:
-    """A new project's row: its name and the folder to make it in."""
-    try:
-        listing = folders.browse(parent)
-    except folders.FolderError as e:
-        listing, error = folders.browse(""), error or _folder_error(_words(request), e)
-    return _render(request, "_create.html", name=name, listing=listing, mode="create", error=error)
+    """A new project's row: its name and the folder to make it in (~/projects until another is picked)."""
+    return _render(request, "_create.html", name=name, parent=parent or folders.start(), error=error)
 
 
 def _routes(app: FastAPI) -> None:
@@ -140,28 +137,11 @@ def _routes(app: FastAPI) -> None:
         """Which to add: a repository already here, or a new project."""
         return _render(request, "_choose.html")
 
-    @app.get("/browse", response_class=HTMLResponse)
-    def browse(request: Request, path: str = "", mode: str = "existing") -> Response:
-        """The folder browser, at `path`: in the existing repository's row, or the new project's."""
-        try:
-            listing = folders.browse(path)
-        except folders.FolderError as e:
-            return Response(_folder_error(_words(request), e), status_code=400, media_type="text/plain")
-        return _render(request, "_browser.html", listing=listing, mode="create" if mode == "create" else "existing")
-
-    @app.get("/new/existing", response_class=HTMLResponse)
-    def existing(request: Request, path: str = "") -> HTMLResponse:
-        try:
-            listing = folders.browse(path)
-        except folders.FolderError:
-            listing = folders.browse("")
-        return _render(request, "_existing.html", listing=listing, mode="existing")
-
     @app.get("/new/pick", response_class=HTMLResponse)
     def pick(request: Request, path: str) -> Response:
-        """The folder picked: the project's form, its name the folder's and its remote origin's."""
+        """The folder picked in lo9i's picker: the project's form, its name the folder's and its remote origin's."""
         try:
-            folder = folders.inside(path)
+            folder = folders.repo(path)
         except folders.FolderError as e:
             return Response(_folder_error(_words(request), e), status_code=400, media_type="text/plain")
         values = {"name": folder.name, "path": str(folder), "remote": git.remote(str(folder)) or ""}

@@ -235,7 +235,7 @@ tr.editing .wide { grid-column: span 2; }
   th, td { padding-left: 8px; padding-right: 8px; }
 }
 
-/* Adding: which first, then a browser of this Mac's folders (_choose.html, _browser.html). */
+/* Adding: which first (_choose.html), then its form; folders are picked in lo9i's own picker. */
 .choose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .choose .label { margin-right: 4px; }
 .choice {
@@ -248,16 +248,5 @@ tr.editing .wide { grid-column: span 2; }
 .label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-faint); }
 .step-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
 .sub-label { margin: 10px 0 6px; }
-.browser { border: 1px solid var(--color-border); border-radius: var(--radius-sm); overflow: hidden; }
-.browser-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom-width: 1px; background: var(--color-tint); }
-.browser-head .where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-ul.folders { list-style: none; margin: 0; padding: 4px 0; max-height: 15rem; overflow-y: auto; }
-ul.folders li { display: flex; align-items: center; gap: 8px; padding: 2px 8px; min-height: 30px; }
-ul.folders li:hover { background: var(--color-tint); }
-ul.folders li.muted { padding: 6px 10px; }
-ul.folders li:hover.muted { background: none; }
-.folder-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 3px 2px; text-align: left; font-size: var(--font-size-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folder-name:hover { text-decoration: underline; }
-.folder-name .icon { font-size: var(--font-size-xs); color: var(--color-text-faint); }
 .picked { display: flex; gap: 6px; align-items: center; }
 .picked .input { flex: 1; color: var(--color-text-muted); }
