@@ -10,10 +10,12 @@
   <link rel="stylesheet" href="{{ asset('app.css') }}">
   <script src="{{ asset('htmx.min.js') }}"></script>
 </head>
-<body hx-boost="true">
-  {% block content %}{% endblock %}
-
-  <div id="toast" class="toast" hidden></div>
+{# No brand of its own: lo9i's sidebar names the page. #}
+<body>
+  <main>
+    <div id="toast" class="banner" hidden></div>
+    {% block content %}{% endblock %}
+  </main>
   <script>
     function toast(text) {
       const el = document.getElementById("toast");
@@ -85,11 +87,17 @@
       shown.textContent = folder;
       shown.title = folder;
     }
-    // Removing asks in the row first.
+    // A click on a row picks it: it's marked, and its details show to the right (_project_detail.html). A double
+    // click works on it.
+    function pick(row) {
+      for (const other of row.parentElement.querySelectorAll("tr.selected")) other.classList.remove("selected");
+      row.classList.add("selected");
+    }
+    // Removing asks in the details first.
     function askRemove(button, asking) {
-      const cell = button.closest("td");
-      cell.querySelector(".row-actions").hidden = asking;
-      cell.querySelector(".confirm").hidden = !asking;
+      const card = button.closest(".details");
+      card.querySelector(".actions").hidden = asking;
+      card.querySelector(".confirm").hidden = !asking;
     }
   </script>
 </body>

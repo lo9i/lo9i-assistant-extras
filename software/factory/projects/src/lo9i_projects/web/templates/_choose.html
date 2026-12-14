@@ -1,16 +1,14 @@
 {# Adding: which, first, in the popup. An existing repository's folder is picked in lo9i's folder picker
    (base.html). #}
 <div class="panel">
-  <h2 class="panel-title" id="dialog-title">{{ t('add_title') }}</h2>
+  <header><h2 id="dialog-title">{{ t('add_title') }}</h2></header>
   <div class="choices">
     <button type="button" class="choice" data-start="~/projects" onclick="pickRepo(this)">
-      <span class="medium">{{ t('add_existing') }}</span><span class="text-xs muted">{{ t('add_existing_hint') }}</span>
+      <span><strong>{{ t('add_existing') }}</strong><small>{{ t('add_existing_hint') }}</small></span>
     </button>
     <button type="button" class="choice" hx-get="new/create" hx-target="#panel">
-      <span class="medium">{{ t('add_new') }}</span><span class="text-xs muted">{{ t('add_new_hint') }}</span>
+      <span><strong>{{ t('add_new') }}</strong><small>{{ t('add_new_hint') }}</small></span>
     </button>
   </div>
-  <div class="form-foot"><div class="buttons">
-    <button type="button" class="btn sm" onclick="closePanel()">{{ t('cancel') }}</button>
-  </div></div>
+  <div class="buttons"><button type="button" class="small" onclick="closePanel()">{{ t('cancel') }}</button></div>
 </div>

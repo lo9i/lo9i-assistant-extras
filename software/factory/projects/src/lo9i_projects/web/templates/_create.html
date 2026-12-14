@@ -1,16 +1,16 @@
-{# A new project, in the popup: its name, the folder it's made in (picked in lo9i's folder picker,
-   base.html), and the optional fields. #}
+{# A new project, in the popup: its name, the folder it's made in (picked in lo9i's folder picker, base.html), and
+   its description. #}
 <div class="panel">
-  <h2 class="panel-title" id="dialog-title">{{ t('add_new') }}<span class="hint">{{ t('creates') }}</span></h2>
-  <form hx-post="new/create" hx-target="#panel" hx-disabled-elt="find button[type=submit]">
-    <div class="form-grid">
-      <label class="field-label" for="f-name">{{ t('name') }}</label>
-      <input class="input" id="f-name" name="name" value="{{ p.name or '' }}" required autofocus>
-      <span class="field-label">{{ t('parent') }}</span>
+  <header><h2 id="dialog-title">{{ t('add_new') }}</h2><p class="muted small">{{ t('creates') }}</p></header>
+  <form class="panel" hx-post="new/create" hx-target="#panel" hx-disabled-elt="find button[type=submit]">
+    <div class="field-rows">
+      <label for="f-name"><span>{{ t('name') }}</span></label>
+      <input id="f-name" name="name" value="{{ p.name or '' }}" required autofocus>
+      <label><span>{{ t('parent') }}</span></label>
       <div class="picked">
         <input type="hidden" name="parent" value="{{ parent }}">
         <span class="path mono" title="{{ parent }}">{{ parent | home }}</span>
-        <button type="button" class="btn xs" onclick="changeFolder(this)">{{ t('choose') }}</button>
+        <button type="button" class="small" onclick="changeFolder(this)">{{ t('choose') }}</button>
       </div>
       {% include "_fields.html" %}
     </div>

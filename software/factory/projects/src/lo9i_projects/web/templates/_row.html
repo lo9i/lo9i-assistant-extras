@@ -1,42 +1,30 @@
-{# A project's row: what git says of its folder, read when the page is. #}
+{# A project's row: what git says of its folder, read when the page is. A click shows its details, a double click
+   works on it (base.html). #}
 {% set g = p.git %}
-<tr>
-  <td class="name">
-    <div class="medium">{{ p.name }}</div>
-    {% if p.description %}<div class="text-xs muted clamp-1">{{ p.description }}</div>{% endif %}
+<tr class="{{ 'selected' if project and p.name == project.name }}" data-folder="{{ p.path }}"
+    hx-get="project" hx-vals='{{ {"name": p.name} | tojson }}' hx-target="#detail" hx-swap="outerHTML"
+    hx-push-url="?p={{ p.name | urlencode }}" onclick="pick(this)" ondblclick="workOn(this)">
+  <td>
+    <button class="row-button">{{ p.name }}</button>
+    {% if p.description %}<div class="muted small">{{ p.description }}</div>{% endif %}
   </td>
-  <td class="folder hide-sm"><span class="mono text-xs muted" title="{{ p.path }}">{{ p.path | home }}</span></td>
+  <td class="folder hide-narrow"><span class="mono muted small">{{ p.path | home }}</span></td>
   {% if g %}
   <td class="nowrap">
-    <span class="mono text-xs">{{ g.branch or t('detached') }}</span>
-    {% if g.ahead %}<span class="ahead-behind text-xs muted" title="{{ t('ahead', n=g.ahead, upstream=g.upstream) }}">↑{{ g.ahead }}</span>{% endif %}
-    {% if g.behind %}<span class="ahead-behind text-xs warning" title="{{ t('behind', n=g.behind, upstream=g.upstream) }}">↓{{ g.behind }}</span>{% endif %}
+    <span class="mono small">{{ g.branch or t('detached') }}</span>
+    {% if g.ahead %}<span class="ahead-behind muted" title="{{ t('ahead', n=g.ahead, upstream=g.upstream) }}">↑{{ g.ahead }}</span>{% endif %}
+    {% if g.behind %}<span class="ahead-behind warn" title="{{ t('behind', n=g.behind, upstream=g.upstream) }}">↓{{ g.behind }}</span>{% endif %}
   </td>
   <td class="nowrap">
-    {% if g.uncommitted %}<span class="badge">{{ t.count('changed', g.uncommitted) }}</span>{% else %}<span class="text-xs muted">{{ t('clean') }}</span>{% endif %}
+    {% if g.uncommitted %}<span class="pill">{{ t.count('changed', g.uncommitted) }}</span>{% else %}<span class="muted small">{{ t('clean') }}</span>{% endif %}
   </td>
-  <td class="commit hide-sm">
+  <td class="commit hide-narrow">
     {% if g.last_commit %}
-    <span class="message text-sm" title="{{ g.last_commit.hash }}">{{ g.last_commit.message }}</span>
-    <span class="text-xs muted" title="{{ g.last_commit.date }}">{{ t.ago(g.last_commit.date) }}</span>
-    {% else %}<span class="text-xs muted">{{ t('no_commits') }}</span>{% endif %}
+    <div class="message">{{ g.last_commit.message }}</div>
+    <div class="muted small">{{ t.ago(g.last_commit.date) }}</div>
+    {% else %}<span class="muted small">{{ t('no_commits') }}</span>{% endif %}
   </td>
   {% else %}
-  <td colspan="3" class="text-xs warning" title="{{ p.git_error }}">{{ t('not_git') }}</td>
+  <td colspan="3" class="warn small">{{ t('not_git') }}</td>
   {% endif %}
-  <td class="hide-sm">{% if p.host %}<span class="text-xs">{{ p.host }}</span>{% else %}<span class="text-xs muted">—</span>{% endif %}</td>
-  <td>
-    <div class="cell-actions">
-      <span class="row-actions cell-actions">
-        <button class="btn xs" data-folder="{{ p.path }}" title="{{ t('work_hint', folder=p.path | home) }}" onclick="workOn(this)">{{ t('work') }}</button>
-        <button class="btn xs quiet" hx-get="edit" hx-vals='{{ {"name": p.name} | tojson }}' hx-target="#panel">{{ t('edit') }}</button>
-        <button class="btn xs quiet" onclick="askRemove(this, true)">{{ t('remove') }}</button>
-      </span>
-      <span class="confirm" hidden>
-        <span class="text-xs muted">{{ t('remove_ask') }}</span>
-        <button class="btn xs" hx-post="remove" hx-vals='{{ {"name": p.name} | tojson }}' hx-target="closest tr" hx-swap="delete swap:200ms">{{ t('remove') }}</button>
-        <button class="btn xs quiet" onclick="askRemove(this, false)">{{ t('cancel') }}</button>
-      </span>
-    </div>
-  </td>
 </tr>

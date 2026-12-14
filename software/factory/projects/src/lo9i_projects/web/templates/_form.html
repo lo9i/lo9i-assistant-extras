@@ -1,22 +1,22 @@
 {# Adding an existing repository (no `original`; its folder picked in lo9i's folder picker) or editing a project, in
-   the popup: a label and a field per row. Change picks the folder again: adding, the form is read
-   again from the new one (its name and remote); editing, only the folder changes. #}
+   the popup: a label and a field per row. Change picks the folder again: adding, the form is read again from the
+   new one (its name and remote); editing, only the folder changes. #}
 <div class="panel">
-  <h2 class="panel-title" id="dialog-title">{{ t('edit_title', name=original) if original else t('add_existing') }}</h2>
-  <form hx-post="{{ 'edit' if original else 'new' }}" hx-target="#panel" hx-disabled-elt="find button[type=submit]">
+  <header><h2 id="dialog-title">{{ t('edit_title', name=original) if original else t('add_existing') }}</h2></header>
+  <form class="panel" hx-post="{{ 'edit' if original else 'new' }}" hx-target="#panel" hx-disabled-elt="find button[type=submit]">
     {% if original %}<input type="hidden" name="original" value="{{ original }}">{% endif %}
-    <div class="form-grid">
-      <span class="field-label">{{ t('folder') }}</span>
+    <div class="field-rows">
+      <label><span>{{ t('folder') }}</span></label>
       <div class="picked">
         <input type="hidden" name="path" value="{{ p.path or '' }}">
         <span class="path mono" title="{{ p.path }}">{{ (p.path or '') | home }}</span>
-        <button type="button" class="btn xs" data-start="{{ (p.path or '').rsplit('/', 1)[0] or '/' }}"
+        <button type="button" class="small" data-start="{{ (p.path or '').rsplit('/', 1)[0] or '/' }}"
                 onclick="{{ 'changeFolder(this)' if original else 'pickRepo(this)' }}">{{ t('change') }}</button>
       </div>
-      <label class="field-label" for="f-name">{{ t('name') }}</label>
-      <input class="input" id="f-name" name="name" value="{{ p.name or '' }}" required autofocus>
-      <label class="field-label" for="f-remote">{{ t('remote') }}<span class="hint">{{ t('remote_hint') }}</span></label>
-      <input class="input mono" id="f-remote" name="remote" value="{{ p.remote or '' }}">
+      <label for="f-name"><span>{{ t('name') }}</span></label>
+      <input id="f-name" name="name" value="{{ p.name or '' }}" required autofocus>
+      <label for="f-remote"><span>{{ t('remote') }}</span><small class="hint">{{ t('remote_hint') }}</small></label>
+      <input class="mono" id="f-remote" name="remote" value="{{ p.remote or '' }}">
       {% include "_fields.html" %}
     </div>
     {% with submit = t('save') %}{% include "_foot.html" %}{% endwith %}

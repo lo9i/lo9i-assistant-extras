@@ -4,16 +4,18 @@
 
 It listens only on a Unix socket that only lo9i's daemon reaches, so it has no login: the daemon lets only the
 user's paired devices through. The daemon serves it under a path (/projects/) and says which in
-X-Forwarded-Prefix; pages link relative to it (<base> in base.html). Its look and its parts are the watchlist's.
+X-Forwarded-Prefix; pages link relative to it (<base> in base.html). Its look and its parts are billing's.
 
-One page: a table of the projects with what git says of each, read when the page is. Adding asks first which:
-an existing repository, its folder picked in lo9i's own folder picker (the page asks lo9i's web app, its frame,
-with a lo9i:pick-folder message, base.html), or a new project, a folder made in one picked the same way, with
-git init and no remote. Adding and editing happen in a popup, a labelled field per row (the host isn't one:
-the assistant sets it, and saving leaves it as it is); saving reads the page again. Removing asks in the row,
-and only forgets the project.
-"Work on it" asks lo9i's web app, the page's frame, for a new conversation handed to Claude Code in the
-project's folder (a lo9i:hand-to-agent message, base.html).
+One page, laid out as billing's and lo9i's lists are: a table of the projects with what git says of each, read when
+the page is, and the picked project's details to its right, where it's worked on, edited and removed (asked there
+first, and only forgetting it); a double click on a row works on it. The host isn't on the page: the assistant sets
+it, and saving here leaves it as it is.
+
+Adding asks first which: an existing repository, its folder picked in lo9i's own folder picker (the page asks lo9i's
+web app, its frame, with a lo9i:pick-folder message, base.html), or a new project, a folder made in one picked the
+same way, with git init and no remote. Adding and editing happen in a popup, a labelled field per row; saving reads
+the page again with the project picked. "Work on it" asks lo9i's web app for a new conversation handed to Claude
+Code in the project's folder (a lo9i:hand-to-agent message, base.html).
 """
 
 import argparse
@@ -26,6 +28,7 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, Response
@@ -40,8 +43,6 @@ HERE = Path(__file__).parent
 PREFIX = re.compile(r"^(/[A-Za-z0-9_-]+)*$")
 # Where the app's language is kept for the requests after the first (texts.py).
 LANG_COOKIE = "lo9i-projects-lang"
-# The table's columns, for a row that spans them.
-COLUMNS = 7
 
 
 def asset_url(name: str) -> str:
@@ -59,7 +60,7 @@ def home_relative(path: str) -> str:
 
 
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.globals |= {"asset": asset_url, "COLUMNS": COLUMNS}
+templates.env.globals |= {"asset": asset_url}
 templates.env.filters["home"] = home_relative
 
 
@@ -124,10 +125,26 @@ def _create_form(request: Request, values: dict, parent: str, error: str | None 
     return _render(request, "_create.html", p=values, parent=parent or folders.start(), error=error)
 
 
+def _show(request: Request, name: str | None = None) -> Response:
+    """Read the page again, with project `name` picked (the first when none is)."""
+    place = f"?p={quote(name)}" if name else ""
+    return Response(headers={"HX-Redirect": f"{request.scope.get('root_path', '')}/{place}"})
+
+
 def _routes(app: FastAPI) -> None:
     @app.get("/", response_class=HTMLResponse)
-    def home(request: Request, conn: Conn) -> HTMLResponse:
-        return _render(request, "projects.html", projects=[_row(p) for p in store.list_all(conn)])
+    def home(request: Request, conn: Conn, p: str = "") -> HTMLResponse:
+        """The table, and the details of project `p` (any case), or of the first, to its right."""
+        projects = [_row(project) for project in store.list_all(conn)]
+        picked = next(
+            (x for x in projects if x["name"].lower() == p.strip().lower()), projects[0] if projects else None
+        )
+        return _render(request, "projects.html", projects=projects, project=picked)
+
+    @app.get("/project", response_class=HTMLResponse)
+    def project(request: Request, conn: Conn, name: str) -> HTMLResponse:
+        """A project's details, for the row just picked."""
+        return _render(request, "_project_detail.html", project=_row(store.get(conn, name)), projects=True)
 
     @app.get("/new", response_class=HTMLResponse)
     def new(request: Request) -> HTMLResponse:
@@ -172,7 +189,7 @@ def _routes(app: FastAPI) -> None:
         except git.GitError as e:
             return _create_form(request, values, parent, str(e))
         store.add(conn, name, path, None, values["description"] or None)
-        return Response(headers={"HX-Refresh": "true"})
+        return _show(request, name)
 
     @app.post("/new", response_class=HTMLResponse)
     def add(
@@ -196,7 +213,7 @@ def _routes(app: FastAPI) -> None:
             )
         except store.ProjectError as e:
             return _edit_form(request, values, str(e))
-        return Response(headers={"HX-Refresh": "true"})
+        return _show(request, values["name"])
 
     @app.get("/edit", response_class=HTMLResponse)
     def edit(request: Request, conn: Conn, name: str) -> HTMLResponse:
@@ -225,13 +242,13 @@ def _routes(app: FastAPI) -> None:
                 project = store.update(conn, project["name"], {"remote": git.remote(project["path"])})
         except store.ProjectError as e:
             return _edit_form(request, values, str(e), original)
-        return Response(headers={"HX-Refresh": "true"})
+        return _show(request, project["name"])
 
     @app.post("/remove")
-    def remove(conn: Conn, name: Text) -> Response:
-        """Only forgets it: its folder stays. Its row goes (hx-swap delete)."""
+    def remove(request: Request, conn: Conn, name: Text) -> Response:
+        """Only forgets it: its folder stays. The page is read again, the first project picked."""
         store.remove(conn, name)
-        return Response()
+        return _show(request)
 
 
 class ForwardedPrefix:

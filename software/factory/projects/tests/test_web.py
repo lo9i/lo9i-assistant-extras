@@ -46,10 +46,19 @@ def test_the_table_shows_each_project_with_its_git_state(client, db, repo, tmp_p
     page = client.get("/").text
     assert "2 projects" in page
     assert ">main<" in page and "1 changed" in page and "first" in page and "just now" in page
-    assert "web1" in page and "the app" in page
-    assert "not a git repository" in page
-    # Work on it asks lo9i's web app for a conversation handed to Claude Code in the folder.
+    assert "the app" in page and "not a git repository" in page
+    # Billing's table and details, with no host anywhere and no buttons in the rows.
+    assert 'class="screen"' in page and 'class="table-card card"' in page and 'class="data-table"' in page
+    assert 'class="details card" id="detail"' in page
+    headers = re.findall(r"<th[^>]*>(.*?)</th>", page)
+    assert headers == ["Name", "Folder", "Branch", "Changes", "Last commit"]
+    assert "web1" not in page and not re.search(r"\bhost\b", page, re.I)
+    rows = re.findall(r"<tr class=.*?</tr>", page, re.S)
+    assert len(rows) == 2 and all("Work on it" not in r and "Edit" not in r for r in rows)
+    # Work on it asks lo9i's web app for a conversation handed to Claude Code in the folder: from the details, or a
+    # double click on the row.
     assert f'data-folder="{repo}"' in page and '"lo9i:hand-to-agent"' in page and 'command: "claude"' in page
+    assert 'ondblclick="workOn(this)"' in rows[0] and 'onclick="pick(this)"' in rows[0]
 
 
 def test_adding_checks_the_form_and_refreshes_the_page(client, db, repo, tmp_path):
@@ -59,7 +68,7 @@ def test_adding_checks_the_form_and_refreshes_the_page(client, db, repo, tmp_pat
     assert "no folder at" in missing.text and 'value="App"' in missing.text
     assert client.post("/new", data={"name": " ", "path": str(repo)}).text.count("needs a name") == 1
     added = client.post("/new", data={"name": "App", "path": str(repo)})
-    assert added.headers["HX-Refresh"] == "true"
+    assert added.headers["HX-Redirect"] == "/?p=App"
     assert projects(db)["App"]["remote"].endswith("origin.git")
     taken = client.post("/new", data={"name": "app", "path": str(repo)})
     assert "already a project named app" in taken.text and len(projects(db)) == 1
@@ -81,7 +90,7 @@ def test_editing_in_a_popup_leaves_the_host_as_it_is(client, db, repo, tmp_path)
     saved_edit = client.post(
         "/edit", data={"original": "App", "name": "Shop", "path": str(repo), "description": "a shop"}
     )
-    assert saved_edit.headers["HX-Refresh"] == "true"
+    assert saved_edit.headers["HX-Redirect"] == "/?p=Shop"
     saved = projects(db)["Shop"]
     # The host stays as it was; an emptied remote is read from origin again.
     assert (saved["host"], saved["description"]) == ("web1", "a shop") and saved["remote"].endswith("origin.git")
@@ -93,9 +102,7 @@ def test_editing_in_a_popup_leaves_the_host_as_it_is(client, db, repo, tmp_path)
 
 def labels(form: str) -> list[str]:
     """The form's labels in order, without their hints."""
-    return [
-        re.sub(r"<span.*", "", m).strip() for m in re.findall(r'class="field-label"[^>]*>(.*?)</(?:label|span)>', form)
-    ]
+    return re.findall(r"<label[^>]*><span>(.*?)</span>", form)
 
 
 def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, home, repo):
@@ -120,8 +127,15 @@ def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, hom
 
 def test_removing_only_forgets_the_project(client, db, repo):
     client.post("/new", data={"name": "App", "path": str(repo)})
-    assert "Its files stay" in client.get("/").text
-    assert client.post("/remove", data={"name": "App"}).status_code == 200
+    page = client.get("/").text
+    # Asked in the details first: Remove shows the question and its own Remove, hidden until then.
+    assert (
+        "Its files stay" in page
+        and 'onclick="askRemove(this, true)"' in page
+        and '<div class="confirm" hidden>' in page
+    )
+    removed = client.post("/remove", data={"name": "App"})
+    assert removed.headers["HX-Redirect"] == "/"
     assert projects(db) == {} and (repo / "a.txt").exists()
     gone = client.post("/remove", data={"name": "App"})
     assert gone.status_code == 404 and "isn't in the list any more" in gone.text
@@ -173,7 +187,7 @@ def test_adding_an_existing_repo_picked_in_lo9is_folder_picker(client, db, home,
     assert 'onclick="pickRepo(this)"' in form
     assert f'data-start="{repo.parent}"' in form
     added = client.post("/new", data={"name": "My app", "path": str(repo), "remote": "git@x:me/app.git"})
-    assert added.headers["HX-Refresh"] == "true"
+    assert added.headers["HX-Redirect"] == "/?p=My%20app"
     assert projects(db)["My app"]["remote"] == "git@x:me/app.git"
 
 
@@ -192,7 +206,7 @@ def test_creating_a_new_project(client, db, home):
     created = client.post(
         "/new/create", data={"name": "shop", "parent": str(home / "projects"), "description": "a shop"}
     )
-    assert created.headers["HX-Refresh"] == "true"
+    assert created.headers["HX-Redirect"] == "/?p=shop"
     saved = projects(db)["shop"]
     assert saved["path"] == str(home / "projects" / "shop") and saved["remote"] is None
     assert (saved["host"], saved["description"]) == (None, "a shop")
@@ -203,3 +217,32 @@ def test_creating_a_new_project(client, db, home):
     named = client.post("/new/create?lang=es", data={"name": "shop", "parent": str(home)})
     assert "Ya hay un proyecto llamado shop" in named.text and not (home / "shop").exists()
     assert "sin / y sin empezar" in client.post("/new/create", data={"name": "a/b", "parent": str(home)}).text
+
+
+def test_a_click_shows_the_picked_projects_details(client, db, repo, tmp_path):
+    (repo / "b.txt").write_text("new")
+    client.post("/new", data={"name": "App", "path": str(repo), "description": "the app"})
+    client.post("/new", data={"name": "Zed", "path": str(tmp_path)})
+    set_host(db, "App", "web1")
+    page = client.get("/").text
+    # The first is picked until another is: its row marked, its details to the right.
+    assert re.search(r'<tr class="selected"[^>]*hx-get="project"[^>]*"name": "App"', page)
+    assert 'hx-target="#detail"' in page and 'hx-push-url="?p=App"' in page
+    detail = client.get("/project", params={"name": "app"}).text
+    assert detail.startswith('\n<section class="details card" id="detail">') or 'id="detail"' in detail
+    assert "<h2>App</h2>" in detail and "the app" in detail and f">{repo}<" in detail and "origin.git" in detail
+    assert ">main</span>" in detail and "1 uncommitted change" in detail and "first" in detail
+    assert "Work on it" in detail and 'hx-get="edit"' in detail and "Remove" in detail and "web1" not in detail
+    # Read again with ?p=, that one is picked; a name that's gone picks the first.
+    zed = client.get("/?p=zed").text
+    assert re.search(r'<tr class="selected"[^>]*"name": "Zed"', zed) and "<h2>Zed</h2>" in zed
+    assert "not a git repository" in zed
+    assert "<h2>App</h2>" in client.get("/?p=gone").text
+    es = client.get("/project", params={"name": "App", "lang": "es"}).text
+    assert "1 cambio sin commit" in es and "Trabajar en él" in es and "Último commit" in es
+    assert client.get("/project", params={"name": "nope"}).status_code == 404
+
+
+def test_with_no_projects_the_details_say_how_to_add_one(client):
+    page = client.get("/?lang=es").text
+    assert "Todavía no hay proyectos" in page and 'id="detail"' in page and "<tr class=" not in page

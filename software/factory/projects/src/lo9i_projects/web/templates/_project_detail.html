@@ -1,0 +1,48 @@
+{# The picked project, to the right of the table: what it is, what git says of it, and what can be done with it.
+   Removing asks here first, and only forgets it. #}
+{% if project %}{% set p = project %}{% set g = p.git %}
+<section class="details card" id="detail">
+  <header><h2>{{ p.name }}</h2></header>
+  {% if p.description %}<p class="muted">{{ p.description }}</p>{% endif %}
+  <dl>
+    <dt>{{ t('folder') }}</dt><dd class="mono small">{{ p.path }}</dd>
+    <dt>{{ t('remote') }}</dt><dd class="mono small">{{ p.remote or '—' }}</dd>
+    {% if g %}
+    <dt>{{ t('branch') }}</dt>
+    <dd><span class="mono">{{ g.branch or t('detached') }}</span>
+      {% if g.ahead %}<span class="ahead-behind muted" title="{{ t('ahead', n=g.ahead, upstream=g.upstream) }}">↑{{ g.ahead }}</span>{% endif %}
+      {% if g.behind %}<span class="ahead-behind warn" title="{{ t('behind', n=g.behind, upstream=g.upstream) }}">↓{{ g.behind }}</span>{% endif %}
+      {% if g.upstream %}<div class="muted small">{{ g.upstream }}</div>{% endif %}
+    </dd>
+    <dt>{{ t('changes') }}</dt><dd>{{ t.count('uncommitted', g.uncommitted) if g.uncommitted else t('clean') }}</dd>
+    {% endif %}
+  </dl>
+  {% if g %}
+  <div class="part">
+    <h3 class="micro-label">{{ t('last_commit') }}</h3>
+    {% if g.last_commit %}
+    <p class="commit-message">{{ g.last_commit.message }}</p>
+    <p class="muted small"><span class="mono">{{ g.last_commit.hash[:8] }}</span> · {{ t.ago(g.last_commit.date) }} · {{ g.last_commit.date[:16] | replace('T', ' ') }}</p>
+    {% else %}<p class="muted small">{{ t('no_commits') }}</p>{% endif %}
+  </div>
+  {% else %}
+  <p class="pill pill--warn" title="{{ p.git_error }}">{{ t('not_git') }}</p>
+  {% endif %}
+  <div class="part">
+    <div class="actions">
+      <button class="primary small" data-folder="{{ p.path }}" title="{{ t('work_hint', folder=p.path | home) }}" onclick="workOn(this)">{{ t('work') }}</button>
+      <button class="small" hx-get="edit" hx-vals='{{ {"name": p.name} | tojson }}' hx-target="#panel">{{ t('edit') }}</button>
+      <button class="ghost small" onclick="askRemove(this, true)">{{ t('remove') }}</button>
+    </div>
+    <div class="confirm" hidden>
+      <p class="small">{{ t('remove_ask') }}</p>
+      <div class="buttons">
+        <button class="ghost small" onclick="askRemove(this, false)">{{ t('cancel') }}</button>
+        <button class="small" hx-post="remove" hx-vals='{{ {"name": p.name} | tojson }}'>{{ t('remove') }}</button>
+      </div>
+    </div>
+  </div>
+</section>
+{% else %}
+<section class="details card" id="detail"><p class="muted small">{{ t('pick_hint') if projects else t('empty') }}</p></section>
+{% endif %}
