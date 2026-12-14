@@ -9,8 +9,9 @@ X-Forwarded-Prefix; pages link relative to it (<base> in base.html). Its look an
 One page: a table of the projects with what git says of each, read when the page is. Adding asks first which:
 an existing repository, its folder picked in lo9i's own folder picker (the page asks lo9i's web app, its frame,
 with a lo9i:pick-folder message, base.html), or a new project, a folder made in one picked the same way, with
-git init and no remote. Adding and editing happen in a panel above the table, a labelled field per row; saving
-reads the page again. Removing asks in the row, and only forgets the project.
+git init and no remote. Adding and editing happen in a popup, a labelled field per row (the host isn't one:
+the assistant sets it, and saving leaves it as it is); saving reads the page again. Removing asks in the row,
+and only forgets the project.
 "Work on it" asks lo9i's web app, the page's frame, for a new conversation handed to Claude Code in the
 project's folder (a lo9i:hand-to-agent message, base.html).
 """
@@ -90,14 +91,9 @@ def _row(project: dict) -> dict:
         return project | {"git": None, "git_error": str(e)}
 
 
-def _form_values(name: str, path: str, remote: str, description: str, host: str) -> dict:
-    return {
-        "name": name.strip(),
-        "path": path.strip(),
-        "remote": remote.strip(),
-        "description": description.strip(),
-        "host": host.strip(),
-    }
+def _form_values(name: str, path: str, remote: str, description: str) -> dict:
+    """The page's form: no host, which the assistant sets and saving here leaves as it is."""
+    return {"name": name.strip(), "path": path.strip(), "remote": remote.strip(), "description": description.strip()}
 
 
 def _problem(conn: sqlite3.Connection, t: Words, values: dict, current: str | None = None) -> str | None:
@@ -123,7 +119,7 @@ def _folder_error(t: Words, e: folders.FolderError) -> str:
 
 
 def _create_form(request: Request, values: dict, parent: str, error: str | None = None) -> HTMLResponse:
-    """A new project's form: its name, the folder to make it in (~/projects until another is picked), its host and
+    """A new project's form: its name, the folder to make it in (~/projects until another is picked), its
     description."""
     return _render(request, "_create.html", p=values, parent=parent or folders.start(), error=error)
 
@@ -158,12 +154,11 @@ def _routes(app: FastAPI) -> None:
         conn: Conn,
         name: Text = "",
         parent: Text = "",
-        host: Text = "",
         description: Text = "",
     ) -> Response:
         """Makes <parent>/<name>, runs git init in it and adds it. Local only: no remote."""
         t = _words(request)
-        values = {"name": name.strip(), "host": host.strip(), "description": description.strip()}
+        values = {"name": name.strip(), "description": description.strip()}
         name = values["name"]
         if not name:
             return _create_form(request, values, parent, t("need_name"))
@@ -176,7 +171,7 @@ def _routes(app: FastAPI) -> None:
             return _create_form(request, values, parent, _folder_error(t, e))
         except git.GitError as e:
             return _create_form(request, values, parent, str(e))
-        store.add(conn, name, path, None, values["description"] or None, values["host"] or None)
+        store.add(conn, name, path, None, values["description"] or None)
         return Response(headers={"HX-Refresh": "true"})
 
     @app.post("/new", response_class=HTMLResponse)
@@ -187,9 +182,8 @@ def _routes(app: FastAPI) -> None:
         path: Text = "",
         remote: Text = "",
         description: Text = "",
-        host: Text = "",
     ) -> Response:
-        values = _form_values(name, path, remote, description, host)
+        values = _form_values(name, path, remote, description)
         if error := _problem(conn, _words(request), values):
             return _edit_form(request, values, error)
         try:
@@ -199,7 +193,6 @@ def _routes(app: FastAPI) -> None:
                 values["path"],
                 values["remote"] or None,
                 values["description"] or None,
-                values["host"] or None,
             )
         except store.ProjectError as e:
             return _edit_form(request, values, str(e))
@@ -208,7 +201,7 @@ def _routes(app: FastAPI) -> None:
     @app.get("/edit", response_class=HTMLResponse)
     def edit(request: Request, conn: Conn, name: str) -> HTMLResponse:
         project = store.get(conn, name)
-        values = {k: project[k] or "" for k in store.FIELDS}
+        values = {k: project[k] or "" for k in store.FIELDS if k != "host"}
         return _render(request, "_form.html", p=values, original=project["name"], error=None)
 
     @app.post("/edit", response_class=HTMLResponse)
@@ -220,9 +213,8 @@ def _routes(app: FastAPI) -> None:
         path: Text = "",
         remote: Text = "",
         description: Text = "",
-        host: Text = "",
     ) -> Response:
-        values = _form_values(name, path, remote, description, host)
+        values = _form_values(name, path, remote, description)
         if error := _problem(conn, _words(request), values, current=original):
             return _edit_form(request, values, error, original)
         # Emptied, an optional field is cleared; the remote is read from origin again.

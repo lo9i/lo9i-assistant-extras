@@ -1,6 +1,6 @@
 [project]
 name = "lo9i-projects"
-version = "0.5.0"
+version = "0.6.0"
 description = "The user's code projects, for lo9i"
 requires-python = ">=3.12"
 dependencies = [

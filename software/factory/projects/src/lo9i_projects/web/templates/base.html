@@ -51,13 +51,23 @@
       picks.get(data.id)(typeof data.folder === "string" ? data.folder : null);
       picks.delete(data.id);
     });
-    // The panel above the table, where projects are added and edited: emptied, and shown when it fills.
+    // The popup where projects are added and edited (projects.html): it opens when #panel fills and empties when it
+    // closes, by Cancel, Esc or a click on the backdrop. lo9i's folder picker opens over it: the web app draws it
+    // around this page's frame.
+    const dialog = document.getElementById("dialog");
+    const panel = document.getElementById("panel");
     function closePanel() {
-      document.getElementById("panel").replaceChildren();
+      if (dialog.open) dialog.close();
+      else panel.replaceChildren();
     }
+    dialog?.addEventListener("close", () => panel.replaceChildren());
+    dialog?.addEventListener("click", (e) => {
+      if (e.target === dialog) closePanel();
+    });
     document.body.addEventListener("htmx:afterSwap", (e) => {
-      if (e.detail.target.id === "panel" && e.detail.target.firstElementChild)
-        e.detail.target.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (e.detail.target !== panel || !panel.firstElementChild) return;
+      if (!dialog.open) dialog.showModal();
+      panel.querySelector("input:not([type=hidden]), button")?.focus();
     });
     // An existing repository: its folder, then its form (name and remote read from it) in the panel.
     async function pickRepo(button) {

@@ -9,8 +9,9 @@
     <button class="btn sm primary" hx-get="new" hx-target="#panel">{{ t('add') }}</button>
   </div>
 
-  {# Adding and editing: a panel of its own, above the table (_choose.html, _form.html, _create.html). #}
-  <div id="panel"></div>
+  {# Adding and editing: a popup over the page (_choose.html, _form.html, _create.html go in #panel; base.html opens
+     and closes it). #}
+  <dialog id="dialog" class="modal" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
 
   <div class="table-wrap">
     <table>

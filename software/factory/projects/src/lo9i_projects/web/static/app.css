@@ -118,9 +118,9 @@ h1 { font-size: var(--font-size-xl); line-height: 1.25; font-weight: 600; letter
 .clamp-3 { -webkit-line-clamp: 3; }
 a.link:hover, .link-hover:hover { text-decoration: underline; }
 
-/* Surfaces: the app's glass, for the table and the panel above it. */
+/* Surfaces: the app's glass, for the table. */
 
-.table-wrap, .panel {
+.table-wrap {
   background: var(--surface-glass-bg);
   border: 1px solid var(--surface-glass-border);
   border-radius: var(--radius-lg);
@@ -218,7 +218,7 @@ td.commit { max-width: 22rem; }
 .badge.warning { background: color-mix(in srgb, var(--color-warn) 16%, transparent); color: var(--color-warn); }
 .confirm { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 
-.form-foot { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.form-foot { margin-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .form-foot .buttons { display: flex; gap: 8px; margin-left: auto; }
 .error { font-size: var(--font-size-xs); color: var(--color-danger); }
 
@@ -229,23 +229,27 @@ td.commit { max-width: 22rem; }
 }
 
 /* Adding: which first (_choose.html), then its form; folders are picked in lo9i's own picker. */
-.choose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.choose .label { margin-right: 4px; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 10px; }
 .choice {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left;
-  padding: 7px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  padding: 10px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-sm);
   background: var(--color-bg-card-hover); transition: background 0.12s ease, border-color 0.12s ease;
 }
 .choice:hover { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); border-color: color-mix(in srgb, var(--color-text-primary) 18%, transparent); }
-.choose .quiet { margin-left: auto; }
-.label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-faint); }
 
-/* The panel above the table where a project is added or edited (_choose.html, _form.html, _create.html): a label on
-   the left and its field on the right, a row each. */
-#panel:empty { display: none; }
-.panel { padding: 16px 20px; max-width: 48rem; }
-.panel-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 14px; font-size: var(--font-size-md); font-weight: 600; }
-.form-grid { display: grid; grid-template-columns: 10rem minmax(0, 1fr); align-items: center; gap: 10px 16px; }
+/* The popup where a project is added or edited (projects.html; _choose.html, _form.html, _create.html), as the app's
+   modals: a label on the left and its field on the right, a row each. */
+dialog.modal {
+  width: min(34rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 20px 22px;
+  border: 1px solid var(--surface-glass-border); border-radius: var(--radius-lg);
+  background: var(--surface-modal-bg); color: inherit;
+  box-shadow: var(--shadow-modal);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+dialog.modal::backdrop { background: color-mix(in srgb, #000 45%, transparent); }
+.panel-title { display: flex; flex-direction: column; gap: 2px; margin-bottom: 16px; font-size: var(--font-size-lg); font-weight: 600; letter-spacing: -0.01em; }
+.panel-title .hint { font-size: var(--font-size-xs); }
+.form-grid { display: grid; grid-template-columns: 8rem minmax(0, 1fr); align-items: center; gap: 10px 14px; }
 .field-label { display: flex; flex-direction: column; font-size: var(--font-size-sm); font-weight: 500; color: var(--color-text-muted); }
 .hint { font-size: var(--font-size-xs); font-weight: 400; color: var(--color-text-faint); }
 .form-grid .input { min-height: 34px; padding: 7px 10px; }

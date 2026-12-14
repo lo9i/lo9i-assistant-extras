@@ -1,7 +1,7 @@
-{# A new project, in the panel above the table: its name, the folder it's made in (picked in lo9i's folder picker,
+{# A new project, in the popup: its name, the folder it's made in (picked in lo9i's folder picker,
    base.html), and the optional fields. #}
 <div class="panel">
-  <h2 class="panel-title">{{ t('add_new') }}<span class="hint">{{ t('creates') }}</span></h2>
+  <h2 class="panel-title" id="dialog-title">{{ t('add_new') }}<span class="hint">{{ t('creates') }}</span></h2>
   <form hx-post="new/create" hx-target="#panel" hx-disabled-elt="find button[type=submit]">
     <div class="form-grid">
       <label class="field-label" for="f-name">{{ t('name') }}</label>

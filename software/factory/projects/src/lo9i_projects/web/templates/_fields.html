@@ -1,5 +1,4 @@
-{# The optional fields both forms end with. #}
-<label class="field-label" for="f-host">{{ t('host') }}<span class="hint">{{ t('host_hint') }}</span></label>
-<input class="input" id="f-host" name="host" value="{{ p.host or '' }}">
+{# The optional field both forms end with. The host isn't on the page: the assistant sets it, and saving here leaves
+   it as it is. #}
 <label class="field-label" for="f-description">{{ t('description') }}<span class="hint">{{ t('optional') }}</span></label>
 <input class="input" id="f-description" name="description" value="{{ p.description or '' }}">

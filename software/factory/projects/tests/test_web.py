@@ -29,9 +29,19 @@ def projects(db):
         conn.close()
 
 
-def test_the_table_shows_each_project_with_its_git_state(client, repo, tmp_path):
+def set_host(db, name, host):
+    """The host, as the assistant sets it (the page has no field for it)."""
+    conn = store.connect(str(db))
+    try:
+        store.update(conn, name, {"host": host})
+    finally:
+        conn.close()
+
+
+def test_the_table_shows_each_project_with_its_git_state(client, db, repo, tmp_path):
     (repo / "b.txt").write_text("new")
-    client.post("/new", data={"name": "App", "path": str(repo), "host": "web1", "description": "the app"})
+    client.post("/new", data={"name": "App", "path": str(repo), "description": "the app"})
+    set_host(db, "App", "web1")
     client.post("/new", data={"name": "Plain", "path": str(tmp_path)})
     page = client.get("/").text
     assert "2 projects" in page
@@ -55,12 +65,17 @@ def test_adding_checks_the_form_and_refreshes_the_page(client, db, repo, tmp_pat
     assert "already a project named app" in taken.text and len(projects(db)) == 1
 
 
-def test_editing_in_the_panel_above_the_table(client, db, repo, tmp_path):
-    client.post("/new", data={"name": "App", "path": str(repo), "host": "web1"})
+def test_editing_in_a_popup_leaves_the_host_as_it_is(client, db, repo, tmp_path):
+    client.post("/new", data={"name": "App", "path": str(repo)})
+    set_host(db, "App", "web1")
     page = client.get("/").text
-    assert '<div id="panel"></div>' in page and 'hx-target="#panel"' in page
+    # A modal dialog: it opens when its panel fills; Esc and the backdrop close it, which empties it.
+    assert '<dialog id="dialog" class="modal"' in page and '<div id="panel"></div></dialog>' in page
+    assert "dialog.showModal()" in page and 'addEventListener("close"' in page and "e.target === dialog" in page
+    assert 'hx-target="#panel"' in page
     form = client.get("/edit", params={"name": "app"}).text
-    assert 'name="original" value="App"' in form and 'value="web1"' in form and "Edit App" in form
+    assert 'name="original" value="App"' in form and "Edit App" in form
+    assert 'name="host"' not in form and "web1" not in form
     # Its folder shown whole, changed in place through lo9i's picker.
     assert f'name="path" value="{repo}"' in form and 'onclick="changeFolder(this)"' in form and "<tr" not in form
     saved_edit = client.post(
@@ -68,8 +83,8 @@ def test_editing_in_the_panel_above_the_table(client, db, repo, tmp_path):
     )
     assert saved_edit.headers["HX-Refresh"] == "true"
     saved = projects(db)["Shop"]
-    # Emptied, the host is cleared and the remote read from origin again.
-    assert (saved["host"], saved["description"]) == (None, "a shop") and saved["remote"].endswith("origin.git")
+    # The host stays as it was; an emptied remote is read from origin again.
+    assert (saved["host"], saved["description"]) == ("web1", "a shop") and saved["remote"].endswith("origin.git")
     bad = client.post("/edit", data={"original": "Shop", "name": "Shop", "path": str(tmp_path / "gone")})
     assert "no folder at" in bad.text and 'name="original" value="Shop"' in bad.text
     gone = client.get("/edit", params={"name": "nope", "lang": "es"})
@@ -86,14 +101,16 @@ def labels(form: str) -> list[str]:
 def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, home, repo):
     client.post("/new", data={"name": "App", "path": str(repo)})
     pick = client.get("/new/pick", params={"path": str(repo), "lang": "es"}).text
-    assert labels(pick) == ["Carpeta", "Nombre", "Remoto git", "Host", "Descripción"]
-    assert "(opcional) servidor donde se publica" in pick and "(opcional)" in pick
+    assert labels(pick) == ["Carpeta", "Nombre", "Remoto git", "Descripción"]
+    assert "(opcional)" in pick and 'name="host"' not in pick
     assert ">Cambiar<" in pick and ">Cancelar<" in pick and ">Guardar<" in pick
     create = client.get("/new/create").text  # the cookie keeps Spanish
-    assert labels(create) == ["Nombre", "Carpeta padre", "Host", "Descripción"] and ">Elegir<" in create
+    assert labels(create) == ["Nombre", "Carpeta padre", "Descripción"] and ">Elegir<" in create
+    assert ">Crear<" in create and 'name="host"' not in create
+    assert "Agregar un proyecto" in client.get("/new").text
     edit = client.get("/edit", params={"name": "App", "lang": "en"}).text
-    assert labels(edit) == ["Folder", "Name", "Git remote", "Host", "Description"]
-    assert "(optional) server where it" in edit and ">Change<" in edit and ">Save<" in edit
+    assert labels(edit) == ["Folder", "Name", "Git remote", "Description"]
+    assert "(optional)" in edit and ">Change<" in edit and ">Save<" in edit
     # No English left on the Spanish page and its forms.
     for path in ("/?lang=es", "/new", "/new/create", f"/new/pick?path={repo}", "/edit?name=App"):
         text = client.get(path).text
@@ -155,9 +172,7 @@ def test_adding_an_existing_repo_picked_in_lo9is_folder_picker(client, db, home,
     assert 'value="app"' in form and "origin.git" in form and f'name="path" value="{repo}"' in form
     assert 'onclick="pickRepo(this)"' in form
     assert f'data-start="{repo.parent}"' in form
-    added = client.post(
-        "/new", data={"name": "My app", "path": str(repo), "remote": "git@x:me/app.git", "host": "web1"}
-    )
+    added = client.post("/new", data={"name": "My app", "path": str(repo), "remote": "git@x:me/app.git"})
     assert added.headers["HX-Refresh"] == "true"
     assert projects(db)["My app"]["remote"] == "git@x:me/app.git"
 
@@ -175,12 +190,12 @@ def test_creating_a_new_project(client, db, home):
     assert f'name="parent" value="{home / "projects"}"' in form and "No remote" in form
     assert 'onclick="changeFolder(this)"' in form and ">~/projects<" in form
     created = client.post(
-        "/new/create", data={"name": "shop", "parent": str(home / "projects"), "host": "web1", "description": "a shop"}
+        "/new/create", data={"name": "shop", "parent": str(home / "projects"), "description": "a shop"}
     )
     assert created.headers["HX-Refresh"] == "true"
     saved = projects(db)["shop"]
     assert saved["path"] == str(home / "projects" / "shop") and saved["remote"] is None
-    assert (saved["host"], saved["description"]) == ("web1", "a shop")
+    assert (saved["host"], saved["description"]) == (None, "a shop")
     assert (home / "projects" / "shop" / ".git").is_dir()
     (home / "projects" / "taken").mkdir()
     exists = client.post("/new/create", data={"name": "taken", "parent": str(home / "projects")})
