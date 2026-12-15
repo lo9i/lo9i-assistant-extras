@@ -1,0 +1,41 @@
+# Installed by lo9i from this repository (Plugins in the web app, /plugins in the terminal app). The format is
+# in lo9i's core/mcp/install.py. {bin} is the scripts of its own environment (built from its uv.lock).
+name: jira
+# Shown in the Plugins page; raise it with every change worth updating to.
+version: 0.1.0
+# The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}.
+format: 2
+description: Your Jira Cloud issues in chat - the ones assigned to you, their details and comments - and moving, commenting and assigning them
+# Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
+icon: ticket
+# Jira Cloud's REST API v3 with the user's own account: its email and an API token (basic auth). Entered when
+# installing, never in chat.
+fields:
+  - {key: JIRA_SITE, label: "Jira site (e.g. https://your-site.atlassian.net)"}
+  - {key: JIRA_EMAIL, label: Your Atlassian account's email}
+  - {key: JIRA_API_TOKEN, label: API token, secret: true, help: "https://id.atlassian.com/manage-profile/security/api-tokens"}
+# Shown above the fields when installing.
+steps:
+  - "Jira Cloud only (sites at atlassian.net). Open id.atlassian.com/manage-profile/security/api-tokens, signed in with the account you use in Jira, and choose Create API token (a classic one, without scopes). Give it a name, such as lo9i, and an expiry date, then copy it."
+  - "Enter your site's address (as in your browser, https://your-site.atlassian.net), your account's email and the token. The assistant sees and changes what your account can in Jira."
+# Before the fields are saved, lo9i asks Jira who they belong to (lo9i's docs/plugin-checks.md), so a wrong token shows
+# in the install dialog. check_account is lo9i's; the agent never gets it.
+check:
+  tool: check_account
+# Listing, searching and reading issues are marked read-only; moving an issue, commenting and assigning aren't, so
+# lo9i asks the user before each one unless they trust the plugin.
+trusted: false
+outside: [my_issues, search_issues, get_issue]   # results hold text from outside the user: lo9i gives it to the model as data
+command: "{bin}/jira-mcp"
+
+# Its description, steps and fields in Spanish, for the apps shown in Spanish.
+translations:
+  es:
+    description: "Tus incidencias de Jira Cloud en el chat - las asignadas a ti, sus detalles y comentarios - y moverlas, comentarlas y asignarlas"
+    steps:
+      - "Solo Jira Cloud (sitios en atlassian.net). Abre id.atlassian.com/manage-profile/security/api-tokens, con la sesión de la cuenta que usas en Jira, y elige Create API token (uno clásico, sin scopes). Ponle un nombre, como lo9i, y una fecha de vencimiento, y cópialo."
+      - "Ingresa la dirección de tu sitio (como en el navegador, https://tu-sitio.atlassian.net), el email de tu cuenta y el token. El asistente ve y cambia lo que tu cuenta puede en Jira."
+    fields:
+      JIRA_SITE: {label: "Sitio de Jira (p. ej. https://tu-sitio.atlassian.net)"}
+      JIRA_EMAIL: {label: "El email de tu cuenta de Atlassian"}
+      JIRA_API_TOKEN: {label: "Token de API"}

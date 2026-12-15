@@ -5,7 +5,7 @@ assistant installs from this repository, so its core stays small.
 
 Plugins live in their category's folder, `<group>/<category>/<name>/`, which groups them in the app's
 Plugins page. The categories are a fixed list in lo9i (`core/repositories/categories.py`):
-`apps/finance`, `apps/media`, `assistant/agents`, `assistant/modes`, `communications/chat`, `communications/contacts`, `communications/email`, `communications/phone`, `connectivity/remote`, `media/news`, `media/video`, `productivity/calendar`, `productivity/documents`, `productivity/maps`, `software/factory`, `web/browser` and `other/general`.
+`apps/finance`, `apps/media`, `assistant/agents`, `assistant/modes`, `communications/chat`, `communications/contacts`, `communications/email`, `communications/phone`, `connectivity/remote`, `media/news`, `media/video`, `productivity/calendar`, `productivity/documents`, `productivity/issues`, `productivity/maps`, `software/factory`, `web/browser` and `other/general`.
 
 A plugin folder holds one of:
 
@@ -156,6 +156,12 @@ newer version later.
   Docs and Sheets APIs in a Google Cloud project, publish its consent screen, create a Web application client with
   the redirect URI its setup shows, and sign in there. The steps:
   [its README](productivity/documents/google-drive/README.md). Needs lo9i with plugin sign-ins (plugin format 5).
+- **jira** (`productivity/issues/jira`): your Jira Cloud issues from chat: the ones assigned to you (unresolved, or
+  by project and status), one issue with its description, latest comments and the statuses it can move to, and any
+  JQL search; and, asking you first, moving an issue to another status, commenting on it and assigning it (to you, to
+  someone found by name or email, or to nobody). It signs in to your site (`https://your-site.atlassian.net`) with
+  your account's email and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens), entered when
+  it's installed and checked with Jira then. Jira Cloud only.
 - **maps** (`productivity/maps/maps`): find places and addresses, what's near a place (nearest first), the address
   at a point, and routes with distance, travel time and steps by car, on foot or by bike, or the next trips by
   public transport where [Transitous](https://transitous.org) has the timetables. Each answer links to
