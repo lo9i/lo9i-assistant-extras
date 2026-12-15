@@ -57,7 +57,11 @@
     // Details (projects.html): the picked project's own page.
     function openDetails() {
       const row = document.querySelector("#projects tr.selected");
-      if (row) location.href = `details?p=${encodeURIComponent(row.dataset.name)}`;
+      if (row) openProject(row);
+    }
+    // A project's page (details.html), for its row: Details, or a double click on the row.
+    function openProject(row) {
+      location.href = `details?p=${encodeURIComponent(row.dataset.name)}`;
     }
     // Folders are picked in lo9i's own folder picker: the web app, this page's frame, opens it at `start` and answers
     // with the folder's full path, or null when cancelled (lo9i's clients/web lib/pages.ts, PICK_FOLDER).
@@ -115,7 +119,7 @@
       shown.title = folder;
     }
     // A click on a row picks it: it's marked, and its details show to the right (_project_detail.html). A double
-    // click works on it.
+    // click opens its page, with its tickets (openProject).
     function pick(row) {
       for (const other of row.parentElement.querySelectorAll("tr.selected")) other.classList.remove("selected");
       row.classList.add("selected");

@@ -56,10 +56,10 @@ def test_the_table_shows_each_project_with_its_git_state(client, db, repo, tmp_p
     assert "web1" not in page and not re.search(r"\bhost\b", page, re.I)
     rows = re.findall(r"<tr class=.*?</tr>", page, re.S)
     assert len(rows) == 2 and all("Work on it" not in r and "Edit" not in r for r in rows)
-    # Work on it asks lo9i's web app for a conversation handed to Claude Code in the folder: from the details, or a
-    # double click on the row.
+    # Work on it asks lo9i's web app for a conversation handed to Claude Code in the folder, from the details; a double
+    # click on the row opens the project's page, as Details does.
     assert f'data-folder="{repo}"' in page and '"lo9i:hand-to-agent"' in page and 'command: "claude"' in page
-    assert 'ondblclick="workOn(this)"' in rows[0] and 'onclick="pick(this)"' in rows[0]
+    assert 'ondblclick="openProject(this)"' in rows[0] and 'onclick="pick(this)"' in rows[0]
 
 
 def test_adding_checks_the_form_and_refreshes_the_page(client, db, repo, tmp_path):
@@ -258,7 +258,7 @@ def test_laid_out_as_lo9is_devices_page(client, db, repo):
     assert "<h1>Proyectos</h1>" in head and 'hx-get="new"' in head and "+ Agregar" in head
     card = re.search(r'<section class="table-card card">(.*?)</section>', page, re.S).group(1)
     assert 'hx-get="new"' not in card
-    assert '<h2 class="text-heading">Tus proyectos</h2>' in card and "Doble clic en uno para trabajar en él." in card
+    assert '<h2 class="text-heading">Tus proyectos</h2>' in card and "Doble clic en uno para ver sus detalles y tickets." in card
     assert re.search(r'<span class="pill"[^>]*>1</span>', card)
     assert "Your projects" in client.get("/?lang=en").text
 

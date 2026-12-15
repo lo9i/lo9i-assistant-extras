@@ -9,7 +9,7 @@ page's, as billing's are.
 
 One page, laid out as billing's and lo9i's lists are: a table of the projects with what git says of each, read when
 the page is, and the picked project's details to its right, where it's worked on, edited and removed (asked there
-first, and only forgetting it); a double click on a row works on it. The host isn't on the page: the assistant sets
+first, and only forgetting it); a double click on a row opens its page. The host isn't on the page: the assistant sets
 it, and saving here leaves it as it is.
 
 Adding asks first which: an existing repository, its folder picked in lo9i's own folder picker (the page asks lo9i's
