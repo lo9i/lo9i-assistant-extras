@@ -36,22 +36,30 @@ def test_github_lists_the_repos_open_issues_through_lo9i(lo9i):
     issue = {"ref": "me/app#12", "title": "Crash", "labels": ["bug"], "assignees": ["ana"],
              "updated": "2026-12-01T10:00:00Z", "link": "https://github.com/me/app/issues/12"}  # fmt: skip
     answers["search"] = _answer({"result": [issue]})
-    found = tickets.open_tickets(PROJECT, "github", ENV)
+    found = tickets.open_tickets(PROJECT, "github", env=ENV)
     assert found == [tickets.Ticket("github", "#12", "me/app#12", "Crash", ["bug"], "ana", "2026-12-01T10:00:00Z",
                                     "https://github.com/me/app/issues/12")]  # fmt: skip
     assert calls[0]["url"] == "http://lo9i/plugins/projects/calls"
     assert calls[0]["headers"] == {"Authorization": "Bearer projects.abc", "X-Lo9i-Client": "projects"}
     assert calls[0]["body"]["plugin"] == "github"
     assert calls[0]["body"]["arguments"]["query"] == "is:issue is:open repo:me/app sort:updated-desc"
+    # The user's own: assigned to whoever the github plugin is signed in as.
+    tickets.open_tickets(PROJECT, "github", mine=True, env=ENV)
+    assert calls[1]["body"]["arguments"]["query"] == "is:issue is:open repo:me/app assignee:@me sort:updated-desc"
 
 
 def test_jira_lists_the_projects_unresolved_issues_from_its_text(lo9i):
     calls, answers = lo9i
     issue = {"key": "APP-7", "summary": "Login", "status": "To Do", "assignee": "Unassigned", "updated": "", "link": ""}
     answers["search_issues"] = _answer(text=json.dumps([issue]))
-    [found] = tickets.open_tickets(PROJECT, "jira", ENV)
+    [found] = tickets.open_tickets(PROJECT, "jira", env=ENV)
     assert (found.key, found.title, found.status, found.assignee) == ("APP-7", "Login", ["To Do"], "")
     assert calls[0]["body"]["arguments"]["jql"].startswith('project = "APP" AND resolution = Unresolved')
+    assert "currentUser()" not in calls[0]["body"]["arguments"]["jql"]
+    # The user's own: assigned to whoever the jira plugin is signed in as.
+    tickets.open_tickets(PROJECT, "jira", mine=True, env=ENV)
+    jql = 'project = "APP" AND resolution = Unresolved AND assignee = currentUser() ORDER BY updated DESC'
+    assert calls[1]["body"]["arguments"]["jql"] == jql
 
 
 def test_a_tickets_text_is_its_body_or_description(lo9i):
@@ -65,15 +73,15 @@ def test_a_tickets_text_is_its_body_or_description(lo9i):
 def test_what_goes_wrong_says_why(lo9i):
     _, answers = lo9i
     with pytest.raises(tickets.TicketsError) as missing:
-        tickets.open_tickets(PROJECT, "github", {})
+        tickets.open_tickets(PROJECT, "github", env={})
     assert missing.value.kind == "missing"
     answers["search"] = _answer(text="jira isn't installed, or is off.", status=503)
     with pytest.raises(tickets.TicketsError) as off:
-        tickets.open_tickets(PROJECT, "github", ENV)
+        tickets.open_tickets(PROJECT, "github", env=ENV)
     assert off.value.kind == "unavailable"
     answers["search"] = _answer(text="Bad credentials", is_error=True)
     with pytest.raises(tickets.TicketsError, match="Bad credentials"):
-        tickets.open_tickets(PROJECT, "github", ENV)
+        tickets.open_tickets(PROJECT, "github", env=ENV)
 
 
 def test_a_ticket_belongs_to_the_projects_repo_or_jira_project():

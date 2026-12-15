@@ -342,14 +342,40 @@ def test_details_opens_the_picked_projects_page(client, repo):
     assert 'id="tickets"' in details and 'hx-trigger="load"' in details and "Reading GitHub" in details
     assert 'class="details card" id="detail"' in details and "askRemove(this" not in details
     assert 'role="tablist"' in details and ">GitHub</button>" in details and ">Jira</button>" in details
+    # The user's own tickets first, with Mine | All beside the trackers.
+    assert '"scope": "mine", "tracker": "github"}\' hx-trigger="load"' in details
+    picked = r'aria-selected="true" class="active"\s+hx-get="details/tickets" hx-vals=\'[^\']*"scope": "mine", "tracker'
+    assert re.search(picked, details)
+    assert ">Mine</button>" in details and ">All</button>" in details
+
+
+def test_mine_or_all_tickets_and_mines_empty_state(client, repo, monkeypatch):
+    _linked(client, repo)
+    asked = []
+
+    def found(project, tracker, mine):
+        asked.append((tracker, mine))
+        return []
+
+    monkeypatch.setattr(tickets, "open_tickets", found)
+    mine = client.get("/details/tickets", params={"p": "App", "tracker": "jira"}).text
+    assert "No open tickets assigned to you on Jira." in mine
+    # The tracker switch keeps the scope; the scope switch keeps the tracker.
+    assert '"scope": "mine", "tracker": "github"' in mine and '"scope": "all", "tracker": "jira"' in mine
+    every = client.get("/details/tickets", params={"p": "App", "tracker": "jira", "scope": "all"}).text
+    assert "No open tickets on Jira." in every and '"scope": "all", "tracker": "github"' in every
+    es = client.get("/details/tickets", params={"p": "App", "scope": "mine", "lang": "es"}).text
+    assert ">Míos</button>" in es and ">Todos</button>" in es
+    assert "No tienes tickets abiertos asignados en GitHub" in es
+    assert asked == [("jira", True), ("jira", False), ("github", True)]
 
 
 def test_the_tickets_show_with_no_switch_for_one_tracker(client, repo, monkeypatch):
     _linked(client, repo, jira="")
     found = [tickets.Ticket("github", "#12", "me/app#12", "<b>Crash</b>", ["bug"], "ana", "2026-12-01T10:00:00Z", "")]
-    monkeypatch.setattr(tickets, "open_tickets", lambda project, tracker: found)
+    monkeypatch.setattr(tickets, "open_tickets", lambda project, tracker, mine: found)
     card = client.get("/details/tickets", params={"p": "App", "tracker": "jira"}).text
-    assert 'role="tablist"' not in card and "hx-trigger" not in card
+    assert 'aria-label="Tracker"' not in card and 'aria-label="Whose tickets"' in card and "hx-trigger" not in card
     assert "&lt;b&gt;Crash&lt;/b&gt;" in card and ">bug<" in card and 'data-ref="me/app#12"' in card
     assert 'onclick="workOnTicket(this)"' in card
     headers = re.findall(r"<th[^>]*>(.*?)</th>", card)
@@ -359,7 +385,7 @@ def test_the_tickets_show_with_no_switch_for_one_tracker(client, repo, monkeypat
 def test_tickets_that_cant_be_read_say_why_and_an_unlinked_project_says_how(client, repo, monkeypatch):
     _linked(client, repo, github="", jira="APP")
 
-    def fails(project, tracker):
+    def fails(project, tracker, mine):
         raise tickets.TicketsError("jira isn't installed, or is off.", "unavailable")
 
     monkeypatch.setattr(tickets, "open_tickets", fails)

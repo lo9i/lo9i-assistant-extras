@@ -19,7 +19,8 @@ the page again with the project picked. "Work on it" asks lo9i's web app for a n
 Code in the project's folder (a lo9i:hand-to-agent message, base.html).
 
 Details, in the title row, opens the picked project's own page: its open tickets on GitHub or Jira (a switch between
-them when it's linked to both) beside its details card. They're read through lo9i from the github and jira plugins
+them when it's linked to both) beside its details card: only those assigned to the user unless the Mine | All switch
+says all. They're read through lo9i from the github and jira plugins
 (tickets.py), after the page shows. A click on one asks lo9i's web app to work on it: it asks the user in its own
 dialog, with the ticket's title and first lines, and briefs Claude Code with the ticket as background.
 
@@ -201,6 +202,11 @@ def _tracker(project: dict, asked: str) -> str | None:
     return asked if asked in linked else (linked[0] if linked else None)
 
 
+def _scope(asked: str) -> str:
+    """Which tickets to list: the user's own (`mine`, the default) or `all` the open ones."""
+    return "all" if asked == "all" else "mine"
+
+
 def _tickets_error(t: Words, e: tickets.TicketsError, tracker: str) -> str:
     if e.kind == "missing":
         return t("tickets_need_lo9i")
@@ -211,24 +217,27 @@ def _tickets_error(t: Words, e: tickets.TicketsError, tracker: str) -> str:
 
 def _detail_routes(app: FastAPI) -> None:
     @app.get("/details", response_class=HTMLResponse)
-    def details(request: Request, conn: Conn, p: str, tracker: str = "") -> HTMLResponse:
-        """A project's page: its open tickets (loaded after it shows, /details/tickets) and its details card."""
+    def details(request: Request, conn: Conn, p: str, tracker: str = "", scope: str = "") -> HTMLResponse:
+        """A project's page: its open tickets, the user's own unless `scope` is all (loaded after it shows,
+        /details/tickets), and its details card."""
         project = _row(store.get(conn, p))
         picked = _tracker(project, tracker)
-        return _render(request, "details.html", project=project, trackers=tickets.trackers(project), tracker=picked)
+        context = {"trackers": tickets.trackers(project), "tracker": picked, "scope": _scope(scope)}
+        return _render(request, "details.html", project=project, **context)
 
     @app.get("/details/tickets", response_class=HTMLResponse)
-    def ticket_rows(request: Request, conn: Conn, p: str, tracker: str = "") -> HTMLResponse:
-        """The tickets' card: the switch, then the open tickets of the tracker picked, or why they can't be read."""
+    def ticket_rows(request: Request, conn: Conn, p: str, tracker: str = "", scope: str = "") -> HTMLResponse:
+        """The tickets' card: the switches, then the open tickets of the tracker picked, the user's own unless `scope`
+        is all, or why they can't be read."""
         project = store.get(conn, p)
-        picked = _tracker(project, tracker)
+        picked, scope = _tracker(project, tracker), _scope(scope)
         found, error = [], None
         if picked:
             try:
-                found = tickets.open_tickets(project, picked)
+                found = tickets.open_tickets(project, picked, mine=scope == "mine")
             except tickets.TicketsError as e:
                 error = _tickets_error(_words(request), e, picked)
-        context = {"project": project, "trackers": tickets.trackers(project), "tracker": picked}
+        context = {"project": project, "trackers": tickets.trackers(project), "tracker": picked, "scope": scope}
         return _render(request, "_tickets.html", tickets=found, error=error, loaded=True, **context)
 
     @app.get("/details/ticket")

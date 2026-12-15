@@ -62,14 +62,22 @@ def belongs(project: Mapping[str, Any], tracker: str, ref: str) -> bool:
     return bool(dash) and prefix.upper() == str(project["jira_project"]).upper() and number.isdigit()
 
 
-def open_tickets(project: Mapping[str, Any], tracker: str, env: Mapping[str, str] | None = None) -> list[Ticket]:
-    """The project's open tickets on the tracker, the most recently updated first. Raises TicketsError."""
+def open_tickets(
+    project: Mapping[str, Any], tracker: str, mine: bool = False, env: Mapping[str, str] | None = None
+) -> list[Ticket]:
+    """The project's open tickets on the tracker, the most recently updated first; with `mine`, only those assigned
+    to the user, as the tracker's plugin is signed in: GitHub's `assignee:@me` (the user of the github plugin's token
+    or GitHub CLI login), Jira's `assignee = currentUser()` (the user of the jira plugin's account). Raises
+    TicketsError."""
     if tracker == GITHUB:
-        query = f"is:issue is:open repo:{project['github_repo']} sort:updated-desc"
+        assigned = " assignee:@me" if mine else ""
+        query = f"is:issue is:open repo:{project['github_repo']}{assigned} sort:updated-desc"
         found = _call(GITHUB, "search", {"query": query, "limit": LIMIT}, env)
         return [_github(item) for item in _items(found)]
     if tracker == JIRA:
-        jql = f"project = {_jql_value(project['jira_project'])} AND resolution = Unresolved ORDER BY updated DESC"
+        assigned = " AND assignee = currentUser()" if mine else ""
+        jql = f"project = {_jql_value(project['jira_project'])} AND resolution = Unresolved{assigned}"
+        jql += " ORDER BY updated DESC"
         found = _call(JIRA, "search_issues", {"jql": jql, "limit": LIMIT}, env)
         return [_jira(item) for item in _items(found)]
     raise TicketsError(f"{tracker} isn't a tracker.")

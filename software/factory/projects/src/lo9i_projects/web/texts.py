@@ -91,6 +91,10 @@ TEXTS = {
         "updated": "Updated",
         "tickets_loading": "Reading {tracker}…",
         "tickets_empty": "No open tickets on {tracker}.",
+        "tickets_empty_mine": "No open tickets assigned to you on {tracker}. All shows the rest.",
+        "scope": "Whose tickets",
+        "scope_mine": "Mine",
+        "scope_all": "All",
         "tickets_need_lo9i": "Update lo9i to see tickets here: this version can't read other plugins for a page.",
         "tickets_no_plugin": "Install and turn on the {tracker} plugin (Plugins) to see its tickets here.",
         "tickets_failed": "{tracker} couldn't be read: {why}",
@@ -189,6 +193,10 @@ TEXTS = {
         "updated": "Actualizado",
         "tickets_loading": "Leyendo {tracker}…",
         "tickets_empty": "No hay tickets abiertos en {tracker}.",
+        "tickets_empty_mine": "No tienes tickets abiertos asignados en {tracker}. Todos muestra el resto.",
+        "scope": "De quién",
+        "scope_mine": "Míos",
+        "scope_all": "Todos",
         "tickets_need_lo9i": (
             "Actualiza lo9i para ver aquí los tickets: esta versión no puede leer otros plugins para una página."
         ),
