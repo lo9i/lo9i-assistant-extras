@@ -1,7 +1,7 @@
 {# A project's row: what git says of its folder, read when the page is. A click shows its details, a double click
    works on it (base.html). #}
 {% set g = p.git %}
-<tr class="{{ 'selected' if project and p.name == project.name }}" data-folder="{{ p.path }}"
+<tr class="{{ 'selected' if project and p.name == project.name }}" data-folder="{{ p.path }}" data-name="{{ p.name }}"
     hx-get="project" hx-vals='{{ {"name": p.name} | tojson }}' hx-target="#detail" hx-swap="outerHTML"
     hx-push-url="?p={{ p.name | urlencode }}" onclick="pick(this)" ondblclick="workOn(this)">
   <td>

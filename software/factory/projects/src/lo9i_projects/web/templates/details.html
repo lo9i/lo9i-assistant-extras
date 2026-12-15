@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block content %}
+{# A project's own page, laid out as the Projects page: its name with the way back above it and Work on it to its
+   right, then its open tickets and its details card to their right. The tickets load after the page shows: they're
+   read through lo9i from the github and jira plugins (tickets.py, _tickets.html). #}
+<header class="page-head">
+  <div class="title-block">
+    <a class="back text-meta" href="./?p={{ project.name | urlencode }}">← {{ t('title') }}</a>
+    <h1>{{ project.name }}</h1>
+  </div>
+  <div class="page-actions">
+    <button class="primary" data-folder="{{ project.path }}" title="{{ t('work_hint', folder=project.path | home) }}" onclick="workOn(this)">{{ t('work') }}</button>
+  </div>
+</header>
+<section class="screen">
+  {% set loaded = False %}{% include "_tickets.html" %}
+  <aside class="column">{% set details_page = True %}{% include "_project_detail.html" %}</aside>
+</section>
+{% endblock %}

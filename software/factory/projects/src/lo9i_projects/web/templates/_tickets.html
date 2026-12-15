@@ -1,0 +1,61 @@
+{# A project's open tickets on one tracker (details.html): the switch between GitHub and Jira when it's linked to both,
+   then the table. First drawn empty, it loads itself once the page shows (`loaded`), since the trackers answer
+   through lo9i (/details/tickets). A click on a ticket asks lo9i's web app to work on it (base.html's workOnTicket):
+   the web app asks the user first. What the trackers say was written by others: it's only shown, escaped. #}
+<section class="table-card card" id="tickets" data-project="{{ project.name }}" data-folder="{{ project.path }}"
+  {% if tracker and not loaded %}hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": tracker} | tojson }}' hx-trigger="load" hx-swap="outerHTML"{% endif %}>
+  <header class="toolbar">
+    <div>
+      <h2 class="text-heading">{{ t('open_tickets') }}</h2>
+      <p class="text-meta">{{ t('tickets_hint') if tracker else t('tickets_none_linked') }}</p>
+    </div>
+    <div class="buttons">
+      {% if trackers | length > 1 %}
+      <div class="tabs" role="tablist" aria-label="{{ t('tracker') }}">
+        {% for each in trackers %}
+        <button role="tab" aria-selected="{{ 'true' if each == tracker else 'false' }}" class="{{ 'active' if each == tracker }}"
+          hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": each} | tojson }}' hx-target="#tickets" hx-swap="outerHTML">{{ t(each) }}</button>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if loaded and not error and tracker %}<span class="pill" title="{{ t.count('tickets_count', tickets | length) }}">{{ tickets | length }}</span>{% endif %}
+    </div>
+  </header>
+  <div class="scroll">
+    {% if not tracker %}
+    <p class="empty muted pad">{{ t('tickets_link_hint') }}</p>
+    {% elif error %}
+    <p class="empty muted pad">{{ error }}</p>
+    {% else %}
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>{{ t('ticket_key') }}</th>
+          <th>{{ t('ticket_title') }}</th>
+          <th>{{ t('labels') if tracker == 'github' else t('status') }}</th>
+          <th class="hide-narrow">{{ t('assignee') }}</th>
+          <th class="hide-narrow">{{ t('updated') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if not loaded %}
+        <tr><td class="empty muted" colspan="5">{{ t('tickets_loading', tracker=t(tracker)) }}</td></tr>
+        {% else %}
+        {% for x in tickets %}
+        <tr data-tracker="{{ t(x.tracker) }}" data-tracker-id="{{ x.tracker }}" data-ref="{{ x.ref }}"
+            data-title="{{ x.title }}" data-url="{{ x.url }}" onclick="workOnTicket(this)">
+          <td class="nowrap"><span class="mono small">{{ x.key }}</span></td>
+          <td><button class="row-button">{{ x.title }}</button></td>
+          <td><div class="labels">{% for label in x.status %}<span class="pill">{{ label }}</span>{% else %}<span class="muted small">—</span>{% endfor %}</div></td>
+          <td class="hide-narrow text-label">{{ x.assignee or '—' }}</td>
+          <td class="hide-narrow nowrap text-meta">{{ t.ago(x.updated) if x.updated else '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td class="empty muted" colspan="5">{{ t('tickets_empty', tracker=t(tracker)) }}</td></tr>
+        {% endfor %}
+        {% endif %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+</section>

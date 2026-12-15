@@ -349,6 +349,20 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
 .data-table td.nowrap { white-space: nowrap; }
 .ahead-behind { margin-left: 6px; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 .details .commit-message { overflow-wrap: anywhere; }
+/* A project's page (details.html): the way back above its name, and the tickets' table (_tickets.html). */
+.title-block { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.title-block .back { margin-left: 5px; text-decoration: none; }
+.title-block .back:hover { color: var(--color-text-primary); }
+.table-card .empty.pad { padding: 32px 24px; text-align: center; }
+.data-table .labels { display: flex; flex-wrap: wrap; gap: 4px; }
+.data-table .labels .pill { margin-left: 0; }
+/* lo9i's segmented tabs (its app.css's .tabs): GitHub | Jira. */
+.tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--color-text-primary) 5%, transparent); }
+.tabs button { border: 0; background: none; border-radius: var(--radius-sm); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 500; padding: 6px 10px; }
+.tabs button:hover { background: none; color: var(--color-text-primary); }
+.tabs button.active { background: var(--color-bg-card); color: var(--color-text-primary); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+button:disabled { opacity: 0.5; cursor: default; }
+
 /* Removing asks in the card first. */
 .details .confirm { display: flex; flex-direction: column; gap: 8px; }
 .details .confirm .buttons { justify-content: flex-end; }

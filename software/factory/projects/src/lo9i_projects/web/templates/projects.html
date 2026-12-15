@@ -1,11 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
 {# The projects as lo9i lays a list out (its Devices page, routes/devices/+page.svelte): the page's title with its
-   action, then a table, and the picked row's details to the right. A click picks a row, a double click works on it
-   (base.html). #}
+   actions (Details opens the picked project's page, details.html), then a table, and the picked row's details to the
+   right. A click picks a row, a double click works on it (base.html). #}
 <header class="page-head">
   <h1>{{ t('title') }}</h1>
-  <div class="page-actions"><button class="primary" hx-get="new" hx-target="#panel">{{ t('add') }}</button></div>
+  <div class="page-actions">
+    <button onclick="openDetails()" title="{{ t('details_hint') }}" {{ 'disabled' if not project }}>{{ t('details') }}</button>
+    <button class="primary" hx-get="new" hx-target="#panel">{{ t('add') }}</button>
+  </div>
 </header>
 <section id="projects" class="screen">
   <section class="table-card card">

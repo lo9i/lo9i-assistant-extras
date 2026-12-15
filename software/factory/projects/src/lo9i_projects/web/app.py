@@ -18,6 +18,11 @@ same way, with git init and no remote. Adding and editing happen in a popup, a l
 the page again with the project picked. "Work on it" asks lo9i's web app for a new conversation handed to Claude
 Code in the project's folder (a lo9i:hand-to-agent message, base.html).
 
+Details, in the title row, opens the picked project's own page: its open tickets on GitHub or Jira (a switch between
+them when it's linked to both) beside its details card. They're read through lo9i from the github and jira plugins
+(tickets.py), after the page shows. A click on one asks lo9i's web app to work on it: it asks the user in its own
+dialog, with the ticket's title and first lines, and briefs Claude Code with the ticket as background.
+
 A project can be linked to its GitHub repository (read from a github.com remote when empty) and its Jira project;
 the details link to the repository's issues and, when the Jira site is known, the Jira project. The Jira plugin's site
 is its own (lo9i keeps its fields for it alone), so this plugin has an optional JIRA_SITE field of its own, given to
@@ -37,12 +42,12 @@ from typing import Annotated, Any
 from urllib.parse import quote, urlsplit
 
 from fastapi import Depends, FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
-from .. import folders, git, store
+from .. import folders, git, store, tickets
 from .texts import Words, language
 
 HERE = Path(__file__).parent
@@ -184,6 +189,58 @@ def _show(request: Request, name: str | None = None) -> Response:
     """Read the page again, with project `name` picked (the first when none is)."""
     place = f"?p={quote(name)}" if name else ""
     return Response(headers={"HX-Redirect": f"{request.scope.get('root_path', '')}/{place}"})
+
+
+# The most of a ticket's text lo9i's web app takes for the brief (its clients/web lib/pages.ts, TICKET_TEXT_MAX).
+TICKET_TEXT_MAX = 20000
+
+
+def _tracker(project: dict, asked: str) -> str | None:
+    """The tracker asked for when the project is linked to it, else its first; None when it's linked to none."""
+    linked = tickets.trackers(project)
+    return asked if asked in linked else (linked[0] if linked else None)
+
+
+def _tickets_error(t: Words, e: tickets.TicketsError, tracker: str) -> str:
+    if e.kind == "missing":
+        return t("tickets_need_lo9i")
+    if e.kind == "unavailable":
+        return t("tickets_no_plugin", tracker=t(tracker))
+    return t("tickets_failed", tracker=t(tracker), why=str(e))
+
+
+def _detail_routes(app: FastAPI) -> None:
+    @app.get("/details", response_class=HTMLResponse)
+    def details(request: Request, conn: Conn, p: str, tracker: str = "") -> HTMLResponse:
+        """A project's page: its open tickets (loaded after it shows, /details/tickets) and its details card."""
+        project = _row(store.get(conn, p))
+        picked = _tracker(project, tracker)
+        return _render(request, "details.html", project=project, trackers=tickets.trackers(project), tracker=picked)
+
+    @app.get("/details/tickets", response_class=HTMLResponse)
+    def ticket_rows(request: Request, conn: Conn, p: str, tracker: str = "") -> HTMLResponse:
+        """The tickets' card: the switch, then the open tickets of the tracker picked, or why they can't be read."""
+        project = store.get(conn, p)
+        picked = _tracker(project, tracker)
+        found, error = [], None
+        if picked:
+            try:
+                found = tickets.open_tickets(project, picked)
+            except tickets.TicketsError as e:
+                error = _tickets_error(_words(request), e, picked)
+        context = {"project": project, "trackers": tickets.trackers(project), "tracker": picked}
+        return _render(request, "_tickets.html", tickets=found, error=error, loaded=True, **context)
+
+    @app.get("/details/ticket")
+    def ticket(request: Request, conn: Conn, p: str, tracker: str, ref: str) -> Response:
+        """A ticket's text, for the brief: what the page asks lo9i's web app to work on (base.html's workOnTicket)."""
+        if not tickets.belongs(store.get(conn, p), tracker, ref):
+            return Response(_words(request)("gone"), status_code=404, media_type="text/plain")
+        try:
+            text = tickets.ticket_text(tracker, ref)
+        except tickets.TicketsError as e:
+            return Response(_tickets_error(_words(request), e, tracker), status_code=502, media_type="text/plain")
+        return JSONResponse({"text": text[:TICKET_TEXT_MAX]})
 
 
 def _routes(app: FastAPI) -> None:
@@ -371,6 +428,7 @@ def create_app() -> FastAPI:
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.add_middleware(ForwardedPrefix)
     _routes(app)
+    _detail_routes(app)
     return app
 
 

@@ -32,6 +32,33 @@
       if (window.parent === window) return toast({{ t('work_outside') | tojson }});
       window.parent.postMessage({ type: "lo9i:hand-to-agent", command: "claude", folder: button.dataset.folder }, "*");
     }
+    // A ticket of a project's page (_tickets.html): its text is read through lo9i, then lo9i's web app is asked to work
+    // on it (lo9i's clients/web lib/pages.ts, HAND_TO_AGENT with a ticket). The web app asks the user in its own
+    // dialog, with the ticket's title and first lines, before a new conversation hands it to Claude Code with the
+    // ticket as background; this page can't answer that dialog for them.
+    async function workOnTicket(row) {
+      if (window.parent === window) return toast({{ t('work_outside') | tojson }});
+      if (row.dataset.busy) return;
+      row.dataset.busy = "1";
+      const { project, folder } = row.closest("#tickets").dataset;
+      const { tracker, trackerId, ref, title, url } = row.dataset;
+      try {
+        const answer = await fetch(`details/ticket?${new URLSearchParams({ p: project, tracker: trackerId, ref })}`);
+        if (!answer.ok) return toast((await answer.text()) || {{ t('error') | tojson }});
+        const { text } = await answer.json();
+        const ticket = { tracker, key: ref, title, url, text };
+        window.parent.postMessage({ type: "lo9i:hand-to-agent", command: "claude", folder, ticket }, "*");
+      } catch {
+        toast({{ t('error') | tojson }});
+      } finally {
+        delete row.dataset.busy;
+      }
+    }
+    // Details (projects.html): the picked project's own page.
+    function openDetails() {
+      const row = document.querySelector("#projects tr.selected");
+      if (row) location.href = `details?p=${encodeURIComponent(row.dataset.name)}`;
+    }
     // Folders are picked in lo9i's own folder picker: the web app, this page's frame, opens it at `start` and answers
     // with the folder's full path, or null when cancelled (lo9i's clients/web lib/pages.ts, PICK_FOLDER).
     const picks = new Map();

@@ -1,5 +1,6 @@
 {# The picked project, to the right of the table, as lo9i's Devices card: what it is, what git says of it, and what
-   can be done with it. Short values sit to the right of their label; long ones (the folder, the remote) under it,
+   can be done with it (on the Projects page; on its own page, details.html, Work on it is in the title row and the
+   rest is done from Projects, so the card only shows it). Short values sit to the right of their label; long ones (the folder, the remote) under it,
    across the card, broken only after a / (the `breakable` filter). Removing asks here first, and only forgets it. #}
 {% if project %}{% set p = project %}{% set g = p.git %}
 <section class="details card" id="detail">
@@ -40,6 +41,7 @@
   {% else %}
   <p class="pill pill--warn" title="{{ p.git_error }}">{{ t('not_git') }}</p>
   {% endif %}
+  {% if not details_page %}
   <div class="part">
     <div class="actions">
       <button class="primary small" data-folder="{{ p.path }}" title="{{ t('work_hint', folder=p.path | home) }}" onclick="workOn(this)">{{ t('work') }}</button>
@@ -54,6 +56,7 @@
       </div>
     </div>
   </div>
+  {% endif %}
 </section>
 {% else %}
 <section class="details card" id="detail"><p class="text-caption">{{ t('pick_hint') if projects else t('empty') }}</p></section>

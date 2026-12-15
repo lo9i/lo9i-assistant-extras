@@ -5,7 +5,7 @@ import pytest
 from conftest import run
 from fastapi.testclient import TestClient
 
-from lo9i_projects import store
+from lo9i_projects import store, tickets
 from lo9i_projects.web.app import LANG_COOKIE, breakable, create_app, home_relative, jira_site
 from lo9i_projects.web.texts import Words
 
@@ -325,3 +325,54 @@ def test_the_jira_site_is_read_as_the_jira_plugin_reads_it():
     assert jira_site("acme.atlassian.net") == "https://acme.atlassian.net"
     assert jira_site("https://acme.atlassian.net/browse/X-1") == "https://acme.atlassian.net"
     assert jira_site("") is None and jira_site("nonsense") is None and jira_site("ftp://a.b") is None
+
+
+def _linked(client, repo, github="me/app", jira="APP"):
+    client.post("/new", data={"name": "App", "path": str(repo), "github_repo": github, "jira_project": jira})
+
+
+def test_details_opens_the_picked_projects_page(client, repo):
+    _linked(client, repo)
+    page = client.get("/").text
+    assert 'onclick="openDetails()"' in page and 'data-name="App"' in page
+    details = client.get("/details", params={"p": "App"}).text
+    # Its name with the way back and Work on it, then the tickets (loading) and its details card without its actions.
+    assert "<h1>App</h1>" in details and 'href="./?p=App"' in details and 'onclick="workOn(this)"' in details
+    assert 'id="tickets"' in details and 'hx-trigger="load"' in details and "Reading GitHub" in details
+    assert 'class="details card" id="detail"' in details and "askRemove(this" not in details
+    assert 'role="tablist"' in details and ">GitHub</button>" in details and ">Jira</button>" in details
+
+
+def test_the_tickets_show_with_no_switch_for_one_tracker(client, repo, monkeypatch):
+    _linked(client, repo, jira="")
+    found = [tickets.Ticket("github", "#12", "me/app#12", "<b>Crash</b>", ["bug"], "ana", "2026-12-01T10:00:00Z", "")]
+    monkeypatch.setattr(tickets, "open_tickets", lambda project, tracker: found)
+    card = client.get("/details/tickets", params={"p": "App", "tracker": "jira"}).text
+    assert 'role="tablist"' not in card and "hx-trigger" not in card
+    assert "&lt;b&gt;Crash&lt;/b&gt;" in card and ">bug<" in card and 'data-ref="me/app#12"' in card
+    assert 'onclick="workOnTicket(this)"' in card
+    headers = re.findall(r"<th[^>]*>(.*?)</th>", card)
+    assert headers == ["Ticket", "Title", "Labels", "Assignee", "Updated"]
+
+
+def test_tickets_that_cant_be_read_say_why_and_an_unlinked_project_says_how(client, repo, monkeypatch):
+    _linked(client, repo, github="", jira="APP")
+
+    def fails(project, tracker):
+        raise tickets.TicketsError("jira isn't installed, or is off.", "unavailable")
+
+    monkeypatch.setattr(tickets, "open_tickets", fails)
+    card = client.get("/details/tickets", params={"p": "App", "lang": "es"}).text
+    assert "Instala y activa el plugin de Jira" in card
+    client.post("/edit", data={"original": "App", "name": "App", "path": str(repo), "remote": "/x"})
+    unlinked = client.get("/details", params={"p": "App"}).text
+    assert "Enlaza este proyecto" in unlinked and "hx-trigger" not in unlinked
+
+
+def test_a_tickets_text_is_read_only_for_the_projects_own(client, repo, monkeypatch):
+    _linked(client, repo)
+    monkeypatch.setattr(tickets, "ticket_text", lambda tracker, ref: "x" * 30000)
+    answer = client.get("/details/ticket", params={"p": "App", "tracker": "github", "ref": "me/app#12"})
+    assert answer.status_code == 200 and len(answer.json()["text"]) == 20000
+    other = client.get("/details/ticket", params={"p": "App", "tracker": "github", "ref": "them/app#1"})
+    assert other.status_code == 404
