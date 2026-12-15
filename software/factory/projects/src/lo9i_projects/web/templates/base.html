@@ -59,7 +59,8 @@
       const row = document.querySelector("#projects tr.selected");
       if (row) openProject(row);
     }
-    // A project's page (details.html), for its row: Details, or a double click on the row.
+    // A project's page (details.html), for an element with its data-name: Details (title row or card), or a double
+    // click on the row.
     function openProject(row) {
       location.href = `details?p=${encodeURIComponent(row.dataset.name)}`;
     }

@@ -234,6 +234,7 @@ def test_a_click_shows_the_picked_projects_details(client, db, repo, tmp_path):
     assert detail.startswith('\n<section class="details card" id="detail">') or 'id="detail"' in detail
     assert '<h2 class="text-heading">App</h2>' in detail and "the app" in detail and "origin.git" in detail
     assert ">main</span>" in detail and "1 uncommitted change" in detail and "first" in detail
+    assert 'onclick="openProject(this)">Details</button>' in detail and 'data-name="App"' in detail
     assert "Work on it" in detail and 'hx-get="edit"' in detail and "Remove" in detail and "web1" not in detail
     # Read again with ?p=, that one is picked; a name that's gone picks the first.
     zed = client.get("/?p=zed").text
