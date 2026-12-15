@@ -13,13 +13,22 @@ from . import git, store
 
 INSTRUCTIONS = """\
 The user's code projects: each has a unique name, a local folder (path), and optionally a git remote, a
-description and the host it deploys to. Removing a project only forgets it; its folder stays.
-project_status reads its git state. Errors say what to correct.
+description, the host it deploys to, and the trackers it's linked to: github_repo (owner/repo, read from a
+github.com remote when not given) and jira_project (a Jira project key, such as BACK). A project's issues or tickets
+come from its linked trackers: github_repo's through the github plugin (mcp__github__*, repo set to it), jira_project's
+through the jira plugin (mcp__jira__*, `project = KEY` in JQL). Its pull requests always come from GitHub
+(github_repo). Removing a project only forgets it; its folder stays. project_status reads its git state. Errors say
+what to correct.
 """
 
 mcp = MCPServer("projects", instructions=INSTRUCTIONS)
 READ_ONLY = ToolAnnotations(read_only_hint=True)
 Optional = Annotated[str | None, Field(description="Absent leaves it as it is")]
+GITHUB = (
+    "The GitHub repository its issues and pull requests are in, owner/repo (a github.com link works); "
+    "read from the remote when it's on github.com"
+)
+JIRA = "The key of the Jira project its tickets are in, such as BACK"
 
 
 @contextmanager
@@ -43,30 +52,35 @@ def add_project(
     remote: Annotated[str | None, Field(description="Git URL; absent reads origin's")] = None,
     description: str | None = None,
     host: Annotated[str | None, Field(description="The host it deploys to")] = None,
+    github_repo: Annotated[str | None, Field(description=GITHUB + "; absent reads it from there")] = None,
+    jira_project: Annotated[str | None, Field(description=JIRA)] = None,
 ) -> dict:
-    """Add a project to the user's list."""
+    """Add a project to the user's list, linked to its GitHub repository (issues and PRs) and its Jira project
+    (tickets) when it has them."""
     with _db() as conn:
-        return store.add(conn, name, path, remote, description, host)
+        return store.add(conn, name, path, remote, description, host, github_repo, jira_project)
 
 
 @mcp.tool(annotations=READ_ONLY)
 def list_projects() -> list[dict]:
-    """Every project, by name."""
+    """Every project, by name, with its folder, remote, description, host, github_repo and jira_project."""
     with _db() as conn:
         return store.list_all(conn)
 
 
 @mcp.tool(annotations=READ_ONLY)
 def get_project(name: str) -> dict:
-    """One project, by its name (any case)."""
+    """One project, by its name (any case): its folder, remote, description, host, and the trackers it's linked
+    to. Its issues/tickets come from them: github_repo's with the github plugin,
+    jira_project's with the jira plugin; its pull requests always from GitHub (github_repo)."""
     with _db() as conn:
         return store.get(conn, name)
 
 
 @mcp.tool(annotations=READ_ONLY)
 def find_project(query: str) -> list[dict]:
-    """Projects matching a name, folder or description roughly, best first. For when the user's
-    words don't name one exactly."""
+    """Projects matching a name, folder, description, GitHub repository or Jira key roughly, best first. For when
+    the user's words don't name one exactly (or name a repository or ticket's project, such as BACK-12)."""
     with _db() as conn:
         return store.find(conn, query)
 
@@ -79,10 +93,23 @@ def update_project(
     remote: Optional = None,
     description: Optional = None,
     host: Optional = None,
-    clear: Annotated[list[str] | None, Field(description="Fields to empty: remote, description, host")] = None,
+    github_repo: Annotated[str | None, Field(description=GITHUB + " again when emptied; absent leaves it")] = None,
+    jira_project: Annotated[str | None, Field(description=JIRA + "; absent leaves it as it is")] = None,
+    clear: Annotated[
+        list[str] | None,
+        Field(description="Fields to empty: remote, description, host, github_repo, jira_project"),
+    ] = None,
 ) -> dict:
-    """Change a project's fields."""
-    given = {"name": new_name, "path": path, "remote": remote, "description": description, "host": host}
+    """Change a project's fields, or link it to its GitHub repository or Jira project."""
+    given = {
+        "name": new_name,
+        "path": path,
+        "remote": remote,
+        "description": description,
+        "host": host,
+        "github_repo": github_repo,
+        "jira_project": jira_project,
+    }
     changes = {k: v for k, v in given.items() if v is not None}
     for field in clear or []:
         if field not in store.CLEARABLE:

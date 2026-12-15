@@ -2,6 +2,7 @@
 
 import difflib
 import os
+import re
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,11 +17,17 @@ CREATE TABLE IF NOT EXISTS projects (
     description TEXT,
     host TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    github_repo TEXT,
+    jira_project TEXT
 );
 """
-FIELDS = ("name", "path", "remote", "description", "host")
-CLEARABLE = {"remote", "description", "host"}
+# Columns added after the table was first made, added to an older database when it's opened (its projects kept).
+ADDED = {"github_repo": "TEXT", "jira_project": "TEXT"}
+FIELDS = ("name", "path", "remote", "description", "host", "github_repo", "jira_project")
+CLEARABLE = {"remote", "description", "host", "github_repo", "jira_project"}
+# A Jira project's key: a letter, then letters, digits or _ (BACK, WEB2).
+JIRA_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
 
 class ProjectError(ValueError):
@@ -35,7 +42,16 @@ def connect(path: str | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    have = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
+    with conn:
+        for column, kind in ADDED.items():
+            if column not in have:
+                conn.execute(f"ALTER TABLE projects ADD COLUMN {column} {kind}")
 
 
 def _now() -> str:
@@ -55,26 +71,68 @@ def _name(name: str) -> str:
     return name
 
 
+def github_repo(value: str | None) -> str | None:
+    """owner/repo from what was given: owner/repo, or a github.com link or remote; None for empty."""
+    if not (value := (value or "").strip()):
+        return None
+    repo = git.github_repo(value) or git.github_repo(f"https://github.com/{value}")
+    if not repo:
+        raise ProjectError(f"{value!r} isn't a GitHub repository; give it as owner/repo")
+    return repo
+
+
+def jira_project(value: str | None) -> str | None:
+    """A Jira project's key, in capitals (BACK); None for empty."""
+    if not (value := (value or "").strip().upper()):
+        return None
+    if not JIRA_KEY.match(value):
+        raise ProjectError(f"{value!r} isn't a Jira project key, such as BACK (letters, digits and _)")
+    return value
+
+
+def _linked(conn: sqlite3.Connection, project: dict) -> dict:
+    """The project with its GitHub repository read from its remote when it has none and the remote is on github.com
+    (saved, so it's there from then on)."""
+    if not project["github_repo"] and (repo := git.github_repo(project["remote"])):
+        with conn:
+            conn.execute("UPDATE projects SET github_repo = ? WHERE name = ?", (repo, project["name"]))
+        project = project | {"github_repo": repo}
+    return project
+
+
 def get(conn: sqlite3.Connection, name: str) -> dict:
     row = conn.execute("SELECT * FROM projects WHERE name = ?", (name.strip(),)).fetchone()
     if row is None:
         names = [r["name"] for r in conn.execute("SELECT name FROM projects ORDER BY name")]
         raise ProjectError(f"no project named {name!r}; the projects are: {', '.join(names) or 'none'}")
-    return dict(row)
+    return _linked(conn, dict(row))
 
 
 def list_all(conn: sqlite3.Connection) -> list[dict]:
-    return [dict(r) for r in conn.execute("SELECT * FROM projects ORDER BY name")]
+    return [_linked(conn, dict(r)) for r in conn.execute("SELECT * FROM projects ORDER BY name")]
 
 
-def add(conn: sqlite3.Connection, name: str, path: str, remote=None, description=None, host=None) -> dict:
+def add(
+    conn: sqlite3.Connection,
+    name: str,
+    path: str,
+    remote=None,
+    description=None,
+    host=None,
+    github=None,
+    jira=None,
+) -> dict:
+    """A new project. Without a remote, origin's is read; without a GitHub repository, it's read from the remote
+    when that's on github.com."""
     name, path = _name(name), _folder(path)
+    github, jira = github_repo(github), jira_project(jira)
     now = _now()
     try:
         with conn:
             conn.execute(
-                "INSERT INTO projects VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (name, path, remote or git.remote(path), description, host, now, now),
+                "INSERT INTO projects (name, path, remote, description, host, github_repo, jira_project, created_at,"
+                " updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (name, path, remote or git.remote(path), description, host, github, jira, now, now),
             )
     except sqlite3.IntegrityError:
         raise ProjectError(f"there's already a project named {name!r}") from None
@@ -83,12 +141,16 @@ def add(conn: sqlite3.Connection, name: str, path: str, remote=None, description
 
 def update(conn: sqlite3.Connection, name: str, changes: dict) -> dict:
     """Set the fields in `changes` (None clears an optional one). A new path is checked, and a remote
-    that was never set is read from it."""
+    that was never set is read from it. An empty GitHub repository is read from the remote again (get)."""
     current, changes = get(conn, name), dict(changes)
     if unknown := set(changes) - set(FIELDS):
         raise ProjectError(f"unknown fields {sorted(unknown)}; fields: {list(FIELDS)}")
     if "name" in changes:
         changes["name"] = _name(changes["name"])
+    if "github_repo" in changes:
+        changes["github_repo"] = github_repo(changes["github_repo"])
+    if "jira_project" in changes:
+        changes["jira_project"] = jira_project(changes["jira_project"])
     if "path" in changes:
         changes["path"] = _folder(changes["path"])
         if not current["remote"] and "remote" not in changes:
@@ -116,11 +178,12 @@ def remove(conn: sqlite3.Connection, name: str) -> dict:
 
 
 def find(conn: sqlite3.Connection, query: str, limit: int = 5) -> list[dict]:
-    """Projects matching `query` by name, folder or description, best first."""
+    """Projects matching `query` by name, folder, description, GitHub repository or Jira key, best first."""
     q = query.strip().lower()
 
     def score(p: dict) -> float:
         texts = [p["name"], Path(p["path"]).name, p["path"], p["description"] or ""]
+        texts += [p["github_repo"] or "", p["jira_project"] or ""]
         if any(q in t.lower() for t in texts):
             return 2 - (q != p["name"].lower())  # exact name 2, contained 1
         return max(difflib.SequenceMatcher(None, q, t.lower()).ratio() for t in texts[:2])

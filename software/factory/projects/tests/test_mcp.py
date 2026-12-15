@@ -64,3 +64,31 @@ def test_errors_say_what_to_correct(tmp_path):
     assert bad_clear.is_error and "clearable" in bad_clear.content[0].text
     (status,) = call(("project_status", {"name": "plain"}))
     assert status.is_error and "not a git repository" in status.content[0].text
+
+
+def test_projects_link_to_their_trackers(repo):
+    added, updated, got, listed, cleared = call(
+        ("add_project", {"name": "App", "path": str(repo), "github_repo": "octo/app", "jira_project": "back"}),
+        ("update_project", {"name": "App", "jira_project": "WEB"}),
+        ("get_project", {"name": "app"}),
+        ("list_projects", {}),
+        ("update_project", {"name": "App", "clear": ["jira_project", "github_repo"]}),
+    )
+    assert (payload(added)["github_repo"], payload(added)["jira_project"]) == ("octo/app", "BACK")
+    assert payload(updated)["jira_project"] == "WEB"
+    assert (payload(got)["github_repo"], payload(got)["jira_project"]) == ("octo/app", "WEB")
+    assert listed.structured_content["result"][0]["github_repo"] == "octo/app"
+    assert (payload(cleared)["github_repo"], payload(cleared)["jira_project"]) == (None, None)
+    (bad,) = call(("update_project", {"name": "App", "jira_project": "BACK-1"}))
+    assert bad.is_error and "Jira project key" in bad.content[0].text
+
+
+def test_the_tools_say_where_issues_and_prs_come_from():
+    async def tools():
+        async with Client(mcp) as client:
+            return {t.name: t for t in (await client.list_tools()).tools}
+
+    found = asyncio.run(tools())
+    assert "github plugin" in found["get_project"].description and "jira plugin" in found["get_project"].description
+    for name in ("add_project", "update_project"):
+        assert {"github_repo", "jira_project"} <= set(found[name].input_schema["properties"])

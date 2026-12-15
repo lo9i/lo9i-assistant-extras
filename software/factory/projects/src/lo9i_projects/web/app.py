@@ -17,6 +17,11 @@ web app, its frame, with a lo9i:pick-folder message, base.html), or a new projec
 same way, with git init and no remote. Adding and editing happen in a popup, a labelled field per row; saving reads
 the page again with the project picked. "Work on it" asks lo9i's web app for a new conversation handed to Claude
 Code in the project's folder (a lo9i:hand-to-agent message, base.html).
+
+A project can be linked to its GitHub repository (read from a github.com remote when empty) and its Jira project;
+the details link to the repository's issues and, when the Jira site is known, the Jira project. The Jira plugin's site
+is its own (lo9i keeps its fields for it alone), so this plugin has an optional JIRA_SITE field of its own, given to
+the page as env (server.yaml).
 """
 
 import argparse
@@ -29,7 +34,7 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, Response
@@ -68,8 +73,27 @@ def breakable(text: str) -> Markup:
     return Markup("").join(Markup('<span class="seg">{}</span>').format(part) for part in parts)
 
 
+def jira_site(value: str | None = None) -> str | None:
+    """The Jira site's base URL, from JIRA_SITE (as the Jira plugin reads its own: xxx.atlassian.net works), or None
+    when it isn't set or isn't a site's address."""
+    value = (os.environ.get("JIRA_SITE", "") if value is None else value).strip()
+    if not value:
+        return None
+    parts = urlsplit(value if "://" in value else "https://" + value)
+    if parts.scheme not in ("https", "http") or not parts.hostname or "." not in parts.hostname:
+        return None
+    port = f":{parts.port}" if parts.port else ""
+    return f"https://{parts.hostname}{port}"
+
+
+def jira_link(key: str) -> str | None:
+    """The Jira project's page (its board, for a software project), or None without a known site."""
+    site = jira_site()
+    return f"{site}/browse/{quote(key)}" if site else None
+
+
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.globals |= {"asset": asset_url}
+templates.env.globals |= {"asset": asset_url, "jira_link": jira_link}
 templates.env.filters["home"] = home_relative
 templates.env.filters["breakable"] = breakable
 
@@ -102,9 +126,30 @@ def _row(project: dict) -> dict:
         return project | {"git": None, "git_error": str(e)}
 
 
-def _form_values(name: str, path: str, remote: str, description: str) -> dict:
+def _form_values(name: str, path: str, remote: str, description: str, github_repo: str, jira_project: str) -> dict:
     """The page's form: no host, which the assistant sets and saving here leaves as it is."""
-    return {"name": name.strip(), "path": path.strip(), "remote": remote.strip(), "description": description.strip()}
+    given = {
+        "name": name,
+        "path": path,
+        "remote": remote,
+        "description": description,
+        "github_repo": github_repo,
+        "jira_project": jira_project,
+    }
+    return {k: v.strip() for k, v in given.items()}
+
+
+def _links_problem(t: Words, values: dict) -> str | None:
+    """A GitHub repository or Jira key that isn't one, in the page's language."""
+    try:
+        store.github_repo(values.get("github_repo"))
+    except store.ProjectError:
+        return t("bad_github", value=values["github_repo"])
+    try:
+        store.jira_project(values.get("jira_project"))
+    except store.ProjectError:
+        return t("bad_jira", value=values["jira_project"])
+    return None
 
 
 def _problem(conn: sqlite3.Connection, t: Words, values: dict, current: str | None = None) -> str | None:
@@ -117,7 +162,7 @@ def _problem(conn: sqlite3.Connection, t: Words, values: dict, current: str | No
         with contextlib.suppress(store.ProjectError):
             store.get(conn, values["name"])
             return t("taken", name=values["name"])
-    return None
+    return _links_problem(t, values)
 
 
 def _edit_form(request: Request, values: dict, error: str | None, original: str | None = None) -> HTMLResponse:
@@ -163,12 +208,14 @@ def _routes(app: FastAPI) -> None:
 
     @app.get("/new/pick", response_class=HTMLResponse)
     def pick(request: Request, path: str) -> Response:
-        """The folder picked in lo9i's picker: the project's form, its name the folder's and its remote origin's."""
+        """The folder picked in lo9i's picker: the project's form, its name the folder's, its remote origin's and its
+        GitHub repository the remote's, when that's on github.com."""
         try:
             folder = folders.repo(path)
         except folders.FolderError as e:
             return Response(_folder_error(_words(request), e), status_code=400, media_type="text/plain")
-        values = {"name": folder.name, "path": str(folder), "remote": git.remote(str(folder)) or ""}
+        remote = git.remote(str(folder)) or ""
+        values = {"name": folder.name, "path": str(folder), "remote": remote, "github_repo": git.github_repo(remote)}
         return _render(request, "_form.html", p=values, original=None, error=None)
 
     @app.get("/new/create", response_class=HTMLResponse)
@@ -182,13 +229,18 @@ def _routes(app: FastAPI) -> None:
         name: Text = "",
         parent: Text = "",
         description: Text = "",
+        github_repo: Text = "",
+        jira_project: Text = "",
     ) -> Response:
         """Makes <parent>/<name>, runs git init in it and adds it. Local only: no remote."""
         t = _words(request)
-        values = {"name": name.strip(), "description": description.strip()}
+        given = {"name": name, "description": description, "github_repo": github_repo, "jira_project": jira_project}
+        values = {k: v.strip() for k, v in given.items()}
         name = values["name"]
         if not name:
             return _create_form(request, values, parent, t("need_name"))
+        if error := _links_problem(t, values):
+            return _create_form(request, values, parent, error)
         with contextlib.suppress(store.ProjectError):
             store.get(conn, name)
             return _create_form(request, values, parent, t("taken", name=name))
@@ -198,7 +250,15 @@ def _routes(app: FastAPI) -> None:
             return _create_form(request, values, parent, _folder_error(t, e))
         except git.GitError as e:
             return _create_form(request, values, parent, str(e))
-        store.add(conn, name, path, None, values["description"] or None)
+        store.add(
+            conn,
+            name,
+            path,
+            None,
+            values["description"] or None,
+            github=values["github_repo"] or None,
+            jira=values["jira_project"] or None,
+        )
         return _show(request, name)
 
     @app.post("/new", response_class=HTMLResponse)
@@ -209,8 +269,10 @@ def _routes(app: FastAPI) -> None:
         path: Text = "",
         remote: Text = "",
         description: Text = "",
+        github_repo: Text = "",
+        jira_project: Text = "",
     ) -> Response:
-        values = _form_values(name, path, remote, description)
+        values = _form_values(name, path, remote, description, github_repo, jira_project)
         if error := _problem(conn, _words(request), values):
             return _edit_form(request, values, error)
         try:
@@ -220,6 +282,8 @@ def _routes(app: FastAPI) -> None:
                 values["path"],
                 values["remote"] or None,
                 values["description"] or None,
+                github=values["github_repo"] or None,
+                jira=values["jira_project"] or None,
             )
         except store.ProjectError as e:
             return _edit_form(request, values, str(e))
@@ -240,11 +304,14 @@ def _routes(app: FastAPI) -> None:
         path: Text = "",
         remote: Text = "",
         description: Text = "",
+        github_repo: Text = "",
+        jira_project: Text = "",
     ) -> Response:
-        values = _form_values(name, path, remote, description)
+        values = _form_values(name, path, remote, description, github_repo, jira_project)
         if error := _problem(conn, _words(request), values, current=original):
             return _edit_form(request, values, error, original)
-        # Emptied, an optional field is cleared; the remote is read from origin again.
+        # Emptied, an optional field is cleared; the remote is read from origin again, and the GitHub repository
+        # from the remote (store.get).
         changes = {k: v or None for k, v in values.items()}
         try:
             project = store.update(conn, original, changes)

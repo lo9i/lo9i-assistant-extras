@@ -8,6 +8,17 @@
   <dl>
     <dt class="micro-label long">{{ t('folder') }}</dt><dd class="long mono">{{ p.path | breakable }}</dd>
     <dt class="micro-label long">{{ t('remote') }}</dt><dd class="long mono">{{ (p.remote | breakable) if p.remote else '—' }}</dd>
+    {% if p.github_repo %}
+    <dt class="micro-label">{{ t('github') }}</dt>
+    <dd><a class="mono" href="https://github.com/{{ p.github_repo }}/issues" target="_blank" rel="noopener noreferrer"
+           title="{{ t('github_issues', repo=p.github_repo) }}">{{ p.github_repo }}</a></dd>
+    {% endif %}
+    {% if p.jira_project %}{% set jira = jira_link(p.jira_project) %}
+    <dt class="micro-label">{{ t('jira') }}</dt>
+    <dd>{% if jira %}<a class="mono" href="{{ jira }}" target="_blank" rel="noopener noreferrer"
+           title="{{ t('jira_board', project=p.jira_project) }}">{{ p.jira_project }}</a>
+        {% else %}<span class="mono" title="{{ t('jira_no_site') }}">{{ p.jira_project }}</span>{% endif %}</dd>
+    {% endif %}
     {% if g %}
     <dt class="micro-label">{{ t('branch') }}</dt>
     <dd><span class="mono">{{ g.branch or t('detached') }}</span>

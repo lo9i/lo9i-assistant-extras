@@ -3,7 +3,7 @@
 # its own environment (built from its uv.lock), {socket} where the web page listens.
 name: projects
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.7.1
+version: 0.8.0
 # The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}.
 format: 2
 description: Your code projects (their folders, remotes and hosts) and their git status, to work on them with a coding agent
@@ -12,6 +12,10 @@ icon: folder-git-2
 command: "{bin}/projects-mcp"
 env:
   PROJECTS_DB: "{data}/projects.db"
+# Optional: the Jira site, so the page links a project's Jira key to it. The Jira plugin's own site isn't readable
+# here (lo9i gives a plugin's fields to it alone); empty, the page shows the key without a link.
+fields:
+  - {key: JIRA_SITE, label: "Jira site, to link projects' Jira keys (e.g. https://your-site.atlassian.net)", optional: true}
 # Trusted: its changes only touch its own list of projects; removing one never deletes files.
 trusted: true
 
@@ -25,3 +29,5 @@ page:
 translations:
   es:
     description: "Tus proyectos de código (sus carpetas, remotos y hosts) y su estado en git, para trabajar en ellos con un agente de programación"
+    fields:
+      JIRA_SITE: {label: "Sitio de Jira, para enlazar las claves de Jira de los proyectos (p. ej. https://tu-sitio.atlassian.net)"}

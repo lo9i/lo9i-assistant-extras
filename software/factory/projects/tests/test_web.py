@@ -2,10 +2,11 @@ import re
 from datetime import UTC, datetime
 
 import pytest
+from conftest import run
 from fastapi.testclient import TestClient
 
 from lo9i_projects import store
-from lo9i_projects.web.app import LANG_COOKIE, breakable, create_app, home_relative
+from lo9i_projects.web.app import LANG_COOKIE, breakable, create_app, home_relative, jira_site
 from lo9i_projects.web.texts import Words
 
 
@@ -108,15 +109,16 @@ def labels(form: str) -> list[str]:
 def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, home, repo):
     client.post("/new", data={"name": "App", "path": str(repo)})
     pick = client.get("/new/pick", params={"path": str(repo), "lang": "es"}).text
-    assert labels(pick) == ["Carpeta", "Nombre", "Remoto git", "Descripción"]
+    assert labels(pick) == ["Carpeta", "Nombre", "Remoto git", "Descripción", "Repo de GitHub", "Proyecto de Jira"]
     assert "(opcional)" in pick and 'name="host"' not in pick
     assert ">Cambiar<" in pick and ">Cancelar<" in pick and ">Guardar<" in pick
     create = client.get("/new/create").text  # the cookie keeps Spanish
-    assert labels(create) == ["Nombre", "Carpeta padre", "Descripción"] and ">Elegir<" in create
+    assert labels(create) == ["Nombre", "Carpeta padre", "Descripción", "Repo de GitHub", "Proyecto de Jira"]
+    assert ">Elegir<" in create
     assert ">Crear<" in create and 'name="host"' not in create
     assert "Agregar un proyecto" in client.get("/new").text
     edit = client.get("/edit", params={"name": "App", "lang": "en"}).text
-    assert labels(edit) == ["Folder", "Name", "Git remote", "Description"]
+    assert labels(edit) == ["Folder", "Name", "Git remote", "Description", "GitHub repo", "Jira project"]
     assert "(optional)" in edit and ">Change<" in edit and ">Save<" in edit
     # No English left on the Spanish page and its forms.
     for path in ("/?lang=es", "/new", "/new/create", f"/new/pick?path={repo}", "/edit?name=App"):
@@ -273,3 +275,53 @@ def test_long_values_go_under_their_label_and_break_only_after_a_slash(client, d
         seg.format(p) for p in ("git@github.com:", "me/", "my-app.git")
     )
     assert breakable("<b>/x") == seg.format("&lt;b&gt;/") + seg.format("x")
+
+
+def test_a_picked_folder_with_a_github_remote_fills_its_repository(client, db, home, repo):
+    run(repo, "remote", "set-url", "origin", "https://github.com/octo/app.git")
+    form = client.get("/new/pick", params={"path": str(repo)}).text
+    assert 'name="github_repo" value="octo/app"' in form and 'name="jira_project" value=""' in form
+    added = client.post(
+        "/new", data={"name": "App", "path": str(repo), "github_repo": "me/fork", "jira_project": "back"}
+    )
+    assert added.headers["HX-Redirect"] == "/?p=App"
+    assert (projects(db)["App"]["github_repo"], projects(db)["App"]["jira_project"]) == ("me/fork", "BACK")
+    # Emptied when editing, it's read from the remote again.
+    client.post("/edit", data={"original": "App", "name": "App", "path": str(repo), "jira_project": "BACK"})
+    assert (projects(db)["App"]["github_repo"], projects(db)["App"]["jira_project"]) == ("octo/app", "BACK")
+    edit = client.get("/edit", params={"name": "App"}).text
+    assert 'name="github_repo" value="octo/app"' in edit and 'name="jira_project" value="BACK"' in edit
+
+
+def test_links_that_arent_ones_are_said_in_the_form(client, db, repo, home):
+    bad = client.post("/new?lang=es", data={"name": "App", "path": str(repo), "github_repo": "nope"})
+    assert "no es un repositorio de GitHub" in bad.text and 'value="nope"' in bad.text and projects(db) == {}
+    bad = client.post(
+        "/new/create?lang=en", data={"name": "x", "parent": str(home / "projects"), "jira_project": "B-1"}
+    )
+    assert "a Jira project key, such as BACK" in bad.text and not (home / "projects" / "x").exists()
+    created = client.post("/new/create", data={"name": "x", "parent": str(home / "projects"), "jira_project": "web"})
+    assert created.headers["HX-Redirect"] == "/?p=x" and projects(db)["x"]["jira_project"] == "WEB"
+
+
+def test_the_details_link_to_the_trackers_in_a_new_tab(client, db, repo, tmp_path, monkeypatch):
+    client.post("/new", data={"name": "App", "path": str(repo), "github_repo": "octo/app", "jira_project": "BACK"})
+    monkeypatch.delenv("JIRA_SITE", raising=False)
+    detail = client.get("/project", params={"name": "App"}).text
+    assert re.search(r'<a [^>]*href="https://github.com/octo/app/issues" target="_blank"', detail)
+    # Without the Jira site, the key alone, not linked.
+    assert re.search(r'<span class="mono"[^>]*>BACK</span>', detail) and "atlassian" not in detail
+    monkeypatch.setenv("JIRA_SITE", "acme.atlassian.net/jira/your-work")
+    detail = client.get("/project", params={"name": "App"}).text
+    assert re.search(r'<a [^>]*href="https://acme.atlassian.net/browse/BACK" target="_blank"', detail)
+    assert "red" not in re.findall(r'class="([^"]*)"', detail)
+    # Not linked, neither shows.
+    client.post("/new", data={"name": "Plain", "path": str(tmp_path)})
+    plain = client.get("/project", params={"name": "Plain"}).text
+    assert "github.com" not in plain and "atlassian" not in plain
+
+
+def test_the_jira_site_is_read_as_the_jira_plugin_reads_it():
+    assert jira_site("acme.atlassian.net") == "https://acme.atlassian.net"
+    assert jira_site("https://acme.atlassian.net/browse/X-1") == "https://acme.atlassian.net"
+    assert jira_site("") is None and jira_site("nonsense") is None and jira_site("ftp://a.b") is None

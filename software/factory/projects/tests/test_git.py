@@ -48,3 +48,47 @@ def test_a_folder_that_isnt_a_repository(tmp_path):
     with pytest.raises(git.GitError, match="not a git repository"):
         git.status(str(tmp_path))
     assert git.remote(str(tmp_path)) is None
+
+
+@pytest.mark.parametrize(
+    "remote",
+    [
+        "https://github.com/octo/app.git",
+        "https://github.com/octo/app",
+        "https://github.com/octo/app/",
+        "https://user@github.com/octo/app.git",
+        "http://github.com/octo/app",
+        "git@github.com:octo/app.git",
+        "git@github.com:octo/app",
+        "github.com:octo/app.git",
+        "ssh://git@github.com/octo/app.git",
+        "ssh://git@github.com:22/octo/app.git",
+        "ssh://git@ssh.github.com:443/octo/app.git",
+        "git://github.com/octo/app.git",
+        "  https://GitHub.com/octo/app.git\n",
+    ],
+)
+def test_a_github_remote_gives_its_repository(remote):
+    assert git.github_repo(remote) == "octo/app"
+
+
+def test_dots_and_dashes_in_a_repository_name_stay():
+    assert git.github_repo("git@github.com:my-org/site.github.io.git") == "my-org/site.github.io"
+
+
+@pytest.mark.parametrize(
+    "remote",
+    [
+        None,
+        "",
+        "/tmp/origin.git",
+        "git@gitlab.com:octo/app.git",
+        "https://bitbucket.org/octo/app.git",
+        "https://github.com.evil.com/octo/app.git",
+        "https://notgithub.com/octo/app",
+        "https://github.com/octo",
+        "https://github.com/octo/app/tree/main",
+    ],
+)
+def test_other_remotes_have_no_github_repository(remote):
+    assert git.github_repo(remote) is None

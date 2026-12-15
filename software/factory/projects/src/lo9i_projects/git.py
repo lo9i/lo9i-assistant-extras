@@ -1,6 +1,17 @@
 """What git says about a project's folder."""
 
+import re
 import subprocess
+
+# owner/repo on GitHub: a login (letters, digits, -) and a repository name (letters, digits, - _ .).
+GITHUB_REPO = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$")
+# A remote on github.com: https://github.com/o/r(.git), git@github.com:o/r.git, ssh://git@github.com(:22)/o/r.git,
+# git://github.com/o/r.git, with or without a user, a port or a trailing /.
+GITHUB_REMOTE = re.compile(
+    r"^(?:(?:https?|ssh|git)://(?:[^@/]+@)?(?:ssh\.)?github\.com(?::\d+)?/|(?:[^@/]+@)?github\.com:)"
+    r"(?P<repo>[^/]+/[^/]+?)(?:\.git)?/?$",
+    re.I,
+)
 
 
 class GitError(RuntimeError):
@@ -23,6 +34,14 @@ def remote(path: str) -> str | None:
         return _git(path, "remote", "get-url", "origin").strip() or None
     except GitError:
         return None
+
+
+def github_repo(remote: str | None) -> str | None:
+    """owner/repo of a remote on github.com, or None for any other remote (or none)."""
+    match = GITHUB_REMOTE.match((remote or "").strip())
+    if match and GITHUB_REPO.match(match["repo"]):
+        return match["repo"]
+    return None
 
 
 def status(path: str) -> dict:

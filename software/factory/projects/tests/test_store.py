@@ -1,4 +1,7 @@
+import sqlite3
+
 import pytest
+from conftest import run
 
 from lo9i_projects import store
 from lo9i_projects.store import ProjectError
@@ -60,3 +63,63 @@ def test_find_matches_names_folders_and_descriptions(conn, repo, tmp_path):
     assert [p["name"] for p in store.find(conn, "lo9i extras")] == ["lo9i-extras"]  # roughly
     assert [p["name"] for p in store.find(conn, "app")] == ["lo9i-extras"]  # its folder
     assert store.find(conn, "zzz") == []
+
+
+def test_the_github_repository_is_read_from_a_github_remote(conn, repo):
+    run(repo, "remote", "set-url", "origin", "git@github.com:octo/app.git")
+    assert store.add(conn, "App", str(repo))["github_repo"] == "octo/app"
+    # Given, it wins over the remote's.
+    other = store.add(conn, "Fork", str(repo), github="https://github.com/me/app-fork.git", jira="back")
+    assert (other["github_repo"], other["jira_project"]) == ("me/app-fork", "BACK")
+    # Emptied, it's read from the remote again; a Jira key emptied stays empty.
+    emptied = store.update(conn, "Fork", {"github_repo": None, "jira_project": None})
+    assert (emptied["github_repo"], emptied["jira_project"]) == ("octo/app", None)
+
+
+def test_a_project_without_a_github_remote_has_no_repository(conn, repo, tmp_path):
+    assert store.add(conn, "App", str(repo))["github_repo"] is None  # origin is a local folder
+    assert store.add(conn, "Notes", str(tmp_path), jira="NOTES")["github_repo"] is None
+    assert store.update(conn, "App", {"github_repo": "octo/app"})["github_repo"] == "octo/app"
+
+
+def test_links_that_arent_ones_are_refused(conn, tmp_path):
+    with pytest.raises(ProjectError, match="isn't a GitHub repository"):
+        store.add(conn, "a", str(tmp_path), github="not a repo")
+    with pytest.raises(ProjectError, match="isn't a Jira project key"):
+        store.add(conn, "a", str(tmp_path), jira="BACK-12")
+    store.add(conn, "a", str(tmp_path))
+    with pytest.raises(ProjectError, match="isn't a GitHub repository"):
+        store.update(conn, "a", {"github_repo": "https://gitlab.com/o/r"})
+
+
+def test_find_matches_the_linked_trackers(conn, repo, tmp_path):
+    store.add(conn, "api", str(repo), github="octo/backend", jira="BACK")
+    store.add(conn, "site", str(tmp_path), jira="WEB")
+    assert [p["name"] for p in store.find(conn, "back")] == ["api"]
+    assert [p["name"] for p in store.find(conn, "WEB")] == ["site"]
+
+
+def test_an_older_database_gets_the_new_fields_and_keeps_its_projects(tmp_path):
+    path = tmp_path / "projects.db"
+    old = sqlite3.connect(path)
+    old.executescript(
+        """CREATE TABLE projects (name TEXT PRIMARY KEY COLLATE NOCASE, path TEXT NOT NULL, remote TEXT,
+        description TEXT, host TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        INSERT INTO projects VALUES ('App', '/srv/app', 'https://github.com/octo/app.git', 'd', 'web1', 't', 't');
+        INSERT INTO projects VALUES ('Local', '/srv/local', NULL, NULL, NULL, 't', 't');"""
+    )
+    old.commit()
+    old.close()
+    conn = store.connect(str(path))
+    try:
+        app, local = store.list_all(conn)
+        assert (app["name"], app["path"], app["description"], app["host"]) == ("App", "/srv/app", "d", "web1")
+        assert (app["github_repo"], app["jira_project"]) == ("octo/app", None)
+        assert (local["github_repo"], local["jira_project"]) == (None, None)
+    finally:
+        conn.close()
+    conn = store.connect(str(path))  # opening it again changes nothing
+    try:
+        assert store.get(conn, "App")["github_repo"] == "octo/app"
+    finally:
+        conn.close()
