@@ -162,6 +162,13 @@ newer version later.
   someone found by name or email, or to nobody). It signs in to your site (`https://your-site.atlassian.net`) with
   your account's email and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens), entered when
   it's installed and checked with Jira then. Jira Cloud only.
+- **github** (`productivity/issues/github`): your GitHub issues and pull requests from chat: the issues assigned to
+  you, your pull requests and those waiting for your review, one issue or pull request with its latest comments (and
+  a pull request's reviews, checks and whether it can be merged), and any GitHub search; and, asking you first,
+  closing and reopening them, commenting and adding or removing assignees. It uses the
+  [GitHub CLI](https://cli.github.com)'s login on this computer (`gh auth login`), or a
+  [personal access token](https://github.com/settings/tokens) entered when it's installed, used instead when given;
+  either is checked with GitHub then. github.com only.
 - **maps** (`productivity/maps/maps`): find places and addresses, what's near a place (nearest first), the address
   at a point, and routes with distance, travel time and steps by car, on foot or by bike, or the next trips by
   public transport where [Transitous](https://transitous.org) has the timetables. Each answer links to

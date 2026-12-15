@@ -1,0 +1,41 @@
+# Installed by lo9i from this repository (Plugins in the web app, /plugins in the terminal app). The format is
+# in lo9i's core/mcp/install.py. {bin} is the scripts of its own environment (built from its uv.lock).
+name: github
+# Shown in the Plugins page; raise it with every change worth updating to.
+version: 0.1.0
+# The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}.
+format: 2
+description: Your GitHub issues and pull requests in chat - the ones assigned to you, yours, those awaiting your review, their details, reviews and checks - and closing, reopening, commenting and assigning them
+# Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
+icon: git-pull-request
+# GitHub's REST API as the user. Without a token it uses the GitHub CLI's login on this computer (`gh auth token`);
+# a personal access token, when entered here, is used instead. Entered when installing, never in chat.
+fields:
+  - key: GITHUB_TOKEN
+    label: Personal access token (leave empty to use the GitHub CLI's login)
+    secret: true
+    optional: true
+    help: https://github.com/settings/tokens
+# Shown above the field when installing.
+steps:
+  - "If the GitHub CLI (gh) is installed and logged in on this computer (gh auth login), leave the field empty: the plugin uses its login."
+  - "Otherwise, or to use another account, create a token at github.com/settings/tokens: a classic one with the repo scope (and read:org for organizations' repositories), or a fine-grained one with read and write access to Issues and Pull requests and read access to Checks and Commit statuses for the repositories you choose. The assistant sees and changes what the token can on GitHub."
+# Before the field is saved, lo9i asks GitHub who the token, or gh's login, belongs to (lo9i's docs/plugin-checks.md),
+# so a wrong token, or no login at all, shows in the install dialog. check_account is lo9i's; the agent never gets it.
+check:
+  tool: check_account
+# Listing, searching and reading are marked read-only; closing, reopening, commenting and assigning aren't, so lo9i
+# asks the user before each one unless they trust the plugin.
+trusted: false
+outside: [my_issues, my_prs, review_requests, get_issue, get_pr, search]   # results hold text from outside the user: lo9i gives it to the model as data
+command: "{bin}/github-mcp"
+
+# Its description, steps and field in Spanish, for the apps shown in Spanish.
+translations:
+  es:
+    description: "Tus issues y pull requests de GitHub en el chat - los asignados a ti, los tuyos, los que esperan tu revisión, sus detalles, revisiones y checks - y cerrarlos, reabrirlos, comentarlos y asignarlos"
+    steps:
+      - "Si el GitHub CLI (gh) está instalado y con sesión iniciada en esta computadora (gh auth login), deja el campo vacío: el plugin usa su sesión."
+      - "Si no, o para usar otra cuenta, crea un token en github.com/settings/tokens: uno clásico con el scope repo (y read:org para repositorios de organizaciones), o uno fine-grained con acceso de lectura y escritura a Issues y Pull requests y de lectura a Checks y Commit statuses en los repositorios que elijas. El asistente ve y cambia lo que el token puede en GitHub."
+    fields:
+      GITHUB_TOKEN: {label: "Token de acceso personal (vacío para usar la sesión del GitHub CLI)"}
