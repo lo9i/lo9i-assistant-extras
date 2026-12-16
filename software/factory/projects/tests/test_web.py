@@ -579,3 +579,27 @@ def test_a_projects_page_lists_its_open_pull_requests_below_its_tickets(client, 
     client.post("/remove", data={"name": "App"})
     _linked(client, repo, github="")
     assert 'id="prs"' not in client.get("/details", params={"p": "App"}).text
+
+
+def test_the_projects_table_has_a_search_box_as_the_hosts_one(client, db, repo, tmp_path):
+    # As the hosts plugin's: in the table's header beside the count, filtering the rows as it's typed in the page.
+    client.post("/new", data={"name": "App", "path": str(repo), "description": "the shop", "github_repo": "me/app"})
+    client.post("/new", data={"name": "Plain", "path": str(tmp_path), "jira_project": "DA"})
+    page = client.get("/").text
+    assert re.search(
+        r'<input id="filter" class="search" type="search" placeholder="Search projects…"[^>]*>\s*<span class="pill"',
+        page,
+    )
+    assert '<tr hidden class="no-match"><td class="empty muted" colspan="5">No project matches.</td></tr>' in page
+    assert 'search.addEventListener("input", filter)' in page
+    # What it matches: name, folder (as written and as shown), description, GitHub repository, Jira key.
+    searched = dict(re.findall(r'data-name="([^"]+)"\s+data-search="([^"]*)"', page))
+    assert searched["App"] == f"App {repo} {home_relative(str(repo))} the shop me/app"
+    assert searched["Plain"] == f"Plain {tmp_path} {home_relative(str(tmp_path))} DA"
+    # The picked one stays as it was: its row and its details.
+    assert re.search(r'<tr class="selected" data-folder="[^"]*" data-name="App"', page) and 'id="detail"' in page
+    assert "Buscar proyectos…" in client.get("/", params={"lang": "es"}).text
+    # No projects, no box.
+    client.post("/remove", data={"name": "App"})
+    client.post("/remove", data={"name": "Plain"})
+    assert 'id="filter"' not in client.get("/").text

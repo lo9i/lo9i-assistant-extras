@@ -2,7 +2,9 @@
 {% block content %}
 {# The projects as lo9i lays a list out (its Devices page, routes/devices/+page.svelte): the page's title with its
    actions (Details opens the picked project's page, details.html), then a table, and the picked row's details to the
-   right. A click picks a row, a double click opens its page (base.html). #}
+   right. A click picks a row, a double click opens its page (base.html). The search box, as the hosts plugin's,
+   keeps the rows that have each of its words in their name, folder, description, GitHub repository or Jira key
+   (data-search), as it's typed, in the page: the picked one stays picked, its details shown, even when hidden. #}
 <header class="page-head">
   <h1>{{ t('title') }}</h1>
   <div class="page-actions">
@@ -17,7 +19,10 @@
         <h2 class="text-heading">{{ t('your_projects') }}</h2>
         <p class="text-meta">{{ t('dblclick_hint') }}</p>
       </div>
-      <span class="pill" title="{{ t.count('count', projects | length) }}">{{ projects | length }}</span>
+      <div class="buttons">
+        {% if projects %}<input id="filter" class="search" type="search" placeholder="{{ t('search_projects') }}" autocomplete="off" spellcheck="false" aria-label="{{ t('search_projects') }}">{% endif %}
+        <span class="pill" title="{{ t.count('count', projects | length) }}">{{ projects | length }}</span>
+      </div>
     </header>
     <div class="scroll">
       <table class="data-table">
@@ -34,6 +39,7 @@
           {% for p in projects %}{% include "_row.html" %}{% else %}
           <tr><td class="empty muted" colspan="5">{{ t('empty') }}</td></tr>
           {% endfor %}
+          {% if projects %}<tr hidden class="no-match"><td class="empty muted" colspan="5">{{ t('no_project_matches') }}</td></tr>{% endif %}
         </tbody>
       </table>
     </div>
@@ -44,5 +50,25 @@
 
 {# Adding and editing: a popup over the page (_choose.html, _form.html, _create.html go in #panel; base.html opens
    and closes it). #}
+<script>
+  (() => {
+    const search = document.getElementById("filter");
+    if (!search) return;
+    const body = document.querySelector("#projects tbody");
+    const none = body.querySelector(".no-match");
+    function filter() {
+      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      for (const row of body.querySelectorAll("tr[data-search]")) {
+        const text = row.dataset.search.toLowerCase();
+        row.hidden = !words.every((word) => text.includes(word));
+        if (!row.hidden) shown++;
+      }
+      none.hidden = shown > 0;
+    }
+    search.addEventListener("input", filter);
+    filter();
+  })();
+</script>
 <dialog id="dialog" class="modal" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
 {% endblock %}

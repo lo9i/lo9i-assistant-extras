@@ -2,6 +2,7 @@
    opens its page with its tickets (base.html). #}
 {% set g = p.git %}
 <tr class="{{ 'selected' if project and p.name == project.name }}" data-folder="{{ p.path }}" data-name="{{ p.name }}"
+    data-search="{{ [p.name, p.path, p.path | home, p.description, p.github_repo, p.jira_project] | select | join(' ') }}"
     hx-get="project" hx-vals='{{ {"name": p.name} | tojson }}' hx-target="#detail" hx-swap="outerHTML"
     hx-push-url="?p={{ p.name | urlencode }}" onclick="pick(this)" ondblclick="openProject(this)">
   <td>
