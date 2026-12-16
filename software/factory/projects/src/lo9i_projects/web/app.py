@@ -276,6 +276,20 @@ def _detail_routes(app: FastAPI) -> None:
         page.headers["HX-Replace-Url"] = f"{request.scope.get('root_path', '')}/details?{urlencode(shown)}"
         return page
 
+    @app.get("/details/prs", response_class=HTMLResponse)
+    def pull_requests(request: Request, conn: Conn, p: str, scope: str = "") -> HTMLResponse:
+        """The pull requests' card: the Mine | All switch, then the open pull requests of the project's GitHub
+        repository, those the user opened unless `scope` is all, or why they can't be read. The page shows none
+        without a repository."""
+        project, scope = store.get(conn, p), _scope(scope)
+        found, error = [], None
+        if project["github_repo"]:
+            try:
+                found = tickets.open_prs(project, mine=scope == "mine")
+            except tickets.TicketsError as e:
+                error = _tickets_error(_words(request), e, tickets.GITHUB)
+        return _render(request, "_prs.html", project=project, prs=found, error=error, scope=scope, loaded=True)
+
     @app.get("/details/ticket")
     def ticket(request: Request, conn: Conn, p: str, tracker: str, ref: str) -> Response:
         """A ticket's text, for the brief: what the page asks lo9i's web app to work on (base.html's workOnTicket)."""

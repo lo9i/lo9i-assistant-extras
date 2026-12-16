@@ -236,6 +236,18 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
   overflow: hidden;
   padding: 0;
 }
+/* A project's page: its tickets and, below them, its pull requests, sharing the table's width and the screen's height. */
+.stack {
+  flex: 3 1 0;
+  min-width: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.stack > * + * { margin-top: 0; }
+.stack > .table-card { flex: 0 1 auto; min-height: 0; }
+a.row-button { text-decoration: none; }
 .column {
   flex: 1 1 0;
   min-width: 0;
@@ -336,7 +348,7 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
 /* Stacked on a narrow screen, the page scrolls: each part takes its own height. */
 @media (max-width: 900px) {
   .screen { flex-direction: column; align-items: stretch; height: auto; }
-  .table-card, .column { flex: none; max-height: none; }
+  .table-card, .column, .stack, .stack > .table-card { flex: none; max-height: none; }
   .hide-narrow { display: none; }
 }
 

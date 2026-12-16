@@ -98,3 +98,18 @@ def test_a_ticket_belongs_to_the_projects_repo_or_jira_project():
     assert not tickets.belongs(PROJECT, "github", "me/other#12")
     assert not tickets.belongs(PROJECT, "jira", "OTHER-7")
     assert not tickets.belongs({"github_repo": "me/app"}, "jira", "APP-7")
+
+
+def test_github_lists_the_repos_open_pull_requests_through_lo9i(lo9i):
+    calls, answers = lo9i
+    pr = {"ref": "me/app#31", "title": "Fix login", "type": "pr", "author": "ana", "draft": True,
+          "updated": "2026-12-01T10:00:00Z", "link": "https://github.com/me/app/pull/31"}  # fmt: skip
+    answers["search"] = _answer({"result": [pr]})
+    found = tickets.open_prs(PROJECT, env=ENV)
+    assert found == [tickets.PullRequest("#31", "Fix login", "ana", True, "2026-12-01T10:00:00Z",
+                                         "https://github.com/me/app/pull/31")]  # fmt: skip
+    assert calls[0]["body"]["plugin"] == "github" and calls[0]["body"]["tool"] == "search"
+    assert calls[0]["body"]["arguments"]["query"] == "is:pr is:open repo:me/app sort:updated-desc"
+    # The user's own: those opened by whoever the github plugin is signed in as.
+    tickets.open_prs(PROJECT, mine=True, env=ENV)
+    assert calls[1]["body"]["arguments"]["query"] == "is:pr is:open repo:me/app author:@me sort:updated-desc"

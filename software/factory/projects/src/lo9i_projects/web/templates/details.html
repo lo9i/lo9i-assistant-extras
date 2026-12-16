@@ -2,8 +2,10 @@
 {% block title %}{{ project.name }}{% endblock %}
 {% block content %}
 {# A project's own page, laid out as the Projects page: its name with the way back above it, Edit beside it (the
-   Projects page's popup, _form.html, which reads this page again when saved) and Work on it to its right, then its open tickets and its details card to their right. The tickets load after the page shows: they're
-   read through lo9i from the github and jira plugins (tickets.py, _tickets.html). #}
+   Projects page's popup, _form.html, which reads this page again when saved) and Work on it to its right, then its
+   open tickets, its open pull requests below them (_prs.html, when it has a GitHub repository) and its details card
+   to their right. Both tables load after the page shows: they're read through lo9i from the github and jira plugins
+   (tickets.py, _tickets.html, _prs.html). #}
 <header class="page-head">
   <div class="title-block">
     <a class="back text-meta" href="./?p={{ project.name | urlencode }}">← {{ t('title') }}</a>
@@ -17,7 +19,10 @@
   </div>
 </header>
 <section class="screen">
-  {% set loaded = False %}{% include "_tickets.html" %}
+  <div class="stack">
+    {% set loaded = False %}{% include "_tickets.html" %}
+    {% if project.github_repo %}{% with scope = 'mine' %}{% include "_prs.html" %}{% endwith %}{% endif %}
+  </div>
   <aside class="column">{% set details_page = True %}{% include "_project_detail.html" %}</aside>
 </section>
 <dialog id="dialog" class="modal" aria-labelledby="dialog-title"><div id="panel"></div></dialog>

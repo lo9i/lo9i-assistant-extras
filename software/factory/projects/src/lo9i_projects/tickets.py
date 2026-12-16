@@ -44,6 +44,17 @@ class Ticket:
     url: str
 
 
+@dataclass(frozen=True)
+class PullRequest:
+    # #12 (its repository is the project's).
+    key: str
+    title: str
+    author: str
+    draft: bool
+    updated: str
+    url: str
+
+
 def trackers(project: Mapping[str, Any]) -> list[str]:
     """The trackers the project is linked to, GitHub first."""
     linked = {GITHUB: project.get("github_repo"), JIRA: project.get("jira_project")}
@@ -89,6 +100,15 @@ def open_tickets(
         found = _call(JIRA, "search_issues", {"jql": jql, "limit": LIMIT}, env)
         return [_jira(item) for item in _items(found)]
     raise TicketsError(f"{tracker} isn't a tracker.")
+
+
+def open_prs(project: Mapping[str, Any], mine: bool = False, env: Mapping[str, str] | None = None) -> list[PullRequest]:
+    """The open pull requests of the project's GitHub repository, the most recently updated first; with `mine`, only
+    those the user opened (GitHub's `author:@me`, as the github plugin is signed in). Raises TicketsError."""
+    authored = " author:@me" if mine else ""
+    query = f"is:pr is:open repo:{project['github_repo']}{authored} sort:updated-desc"
+    found = _call(GITHUB, "search", {"query": query, "limit": LIMIT}, env)
+    return [_pull_request(item) for item in _items(found)]
 
 
 def ticket_text(tracker: str, ref: str, env: Mapping[str, str] | None = None) -> str:
@@ -160,6 +180,18 @@ def _github(item: Mapping[str, Any]) -> Ticket:
         title=str(item.get("title") or ""),
         status=[str(label) for label in item.get("labels") or []],
         assignee=", ".join(str(a) for a in item.get("assignees") or []),
+        updated=str(item.get("updated") or ""),
+        url=str(item.get("link") or ""),
+    )
+
+
+def _pull_request(item: Mapping[str, Any]) -> PullRequest:
+    ref = str(item.get("ref") or "")
+    return PullRequest(
+        key="#" + ref.rpartition("#")[2] if "#" in ref else ref,
+        title=str(item.get("title") or ""),
+        author=str(item.get("author") or ""),
+        draft=bool(item.get("draft")),
         updated=str(item.get("updated") or ""),
         url=str(item.get("link") or ""),
     )

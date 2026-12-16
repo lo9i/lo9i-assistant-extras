@@ -489,3 +489,40 @@ def test_the_page_saves_a_jira_link_as_its_key(client, db, repo):
     assert client.post("/edit", data=data).headers["HX-Redirect"] == "/details?p=App"
     assert projects(db)["App"]["jira_project"] == "DA"
     assert '"tracker": "jira"' in client.get("/details", params={"p": "App"}).text
+
+
+def test_a_projects_page_lists_its_open_pull_requests_below_its_tickets(client, repo, monkeypatch):
+    _linked(client, repo)
+    details = client.get("/details", params={"p": "App"}).text
+    # Below the tickets, loading after the page shows, the user's own first.
+    assert details.index('id="tickets"') < details.index('id="prs"') < details.index('id="detail"')
+    assert '<div class="stack">' in details and "Open PRs" in details
+    assert '\'{"p": "App", "scope": "mine"}\' hx-trigger="load"' in details
+    asked = []
+
+    def found(project, mine):
+        asked.append(mine)
+        url = "https://github.com/me/app/pull/31"
+        return [tickets.PullRequest("#31", "Fix <login>", "ana", True, "2026-12-01T10:00:00+00:00", url)]
+
+    monkeypatch.setattr(tickets, "open_prs", found)
+    mine = client.get("/details/prs", params={"p": "App"}).text
+    assert 'aria-selected="true" class="active"' in mine and '"scope": "all"' in mine
+    # A click opens it on GitHub, in a new tab; what GitHub says is escaped.
+    link = '<a class="row-button" href="https://github.com/me/app/pull/31" target="_blank" rel="noopener noreferrer">'
+    assert link + "Fix &lt;login&gt;</a>" in mine and ">Draft</span>" in mine and ">ana<" in mine and ">#31<" in mine
+    client.get("/details/prs", params={"p": "App", "scope": "all"})
+    assert asked == [True, False]
+    monkeypatch.setattr(tickets, "open_prs", lambda project, mine: [])
+    assert "No open pull requests of yours." in client.get("/details/prs", params={"p": "App"}).text
+    assert "No open pull requests." in client.get("/details/prs", params={"p": "App", "scope": "all"}).text
+
+    def fails(project, mine):
+        raise tickets.TicketsError("no", "unavailable")
+
+    monkeypatch.setattr(tickets, "open_prs", fails)
+    assert "Install and turn on the GitHub plugin" in client.get("/details/prs", params={"p": "App"}).text
+    # No repository, no card.
+    client.post("/remove", data={"name": "App"})
+    _linked(client, repo, github="")
+    assert 'id="prs"' not in client.get("/details", params={"p": "App"}).text
