@@ -160,3 +160,19 @@ def test_both_trackers_together_the_oldest_first_and_one_failing_leaves_the_othe
     # A tracker's plugin that doesn't say when they were opened: each tracker's own order, GitHub's first.
     answers["search"] = _answer({"result": [{"ref": "me/app#9", "title": "t"}]})
     assert [x.ref for x in tickets.all_tickets(PROJECT, env=ENV).tickets] == ["me/app#9", "APP-1", "APP-3"]
+
+
+def test_a_projects_board_lists_its_jira_tickets_narrowed_the_same_way(lo9i):
+    calls, answers = lo9i
+    answers["board_issues"] = _answer({"result": [{"key": "WEB-3", "summary": "t", "status": "Ready"}]})
+    boarded = PROJECT | {"jira_board": "2542"}
+    [found] = tickets.open_tickets(boarded, "jira", mine=True, text="login", env=ENV)
+    assert found.ref == "WEB-3" and found.state == "Ready"
+    jql = 'statusCategory != Done AND assignee = currentUser() AND text ~ "login" ORDER BY created ASC'
+    assert calls[-1]["body"]["tool"] == "board_issues"
+    assert calls[-1]["body"]["arguments"] == {"board": 2542, "jql": jql, "limit": tickets.LIMIT}
+    tickets.open_tickets(boarded, "jira", status=tickets.WITH_DONE, env=ENV)
+    assert calls[-1]["body"]["arguments"]["jql"] == "ORDER BY created ASC"
+    # A board may show other projects' tickets: they're the project's to work on.
+    assert tickets.belongs(boarded, "jira", "WEB-3") and not tickets.belongs(PROJECT, "jira", "WEB-3")
+    assert not tickets.belongs(boarded, "jira", "WEB 3") and tickets.belongs(PROJECT, "jira", "APP-3")

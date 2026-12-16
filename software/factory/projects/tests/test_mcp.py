@@ -91,4 +91,17 @@ def test_the_tools_say_where_issues_and_prs_come_from():
     found = asyncio.run(tools())
     assert "github plugin" in found["get_project"].description and "jira plugin" in found["get_project"].description
     for name in ("add_project", "update_project"):
-        assert {"github_repo", "jira_project"} <= set(found[name].input_schema["properties"])
+        assert {"github_repo", "jira_project", "jira_board"} <= set(found[name].input_schema["properties"])
+
+
+def test_a_jira_board_from_its_link_or_its_own_field(repo):
+    link = "https://acme.atlassian.net/jira/software/projects/DA/boards/2542"
+    added, boarded, cleared, bad = call(
+        ("add_project", {"name": "App", "path": str(repo), "jira_project": link}),
+        ("update_project", {"name": "App", "jira_board": "77"}),
+        ("update_project", {"name": "App", "clear": ["jira_board"]}),
+        ("update_project", {"name": "App", "jira_board": "two"}),
+    )
+    assert (payload(added)["jira_project"], payload(added)["jira_board"]) == ("DA", "2542")
+    assert payload(boarded)["jira_board"] == "77" and payload(cleared)["jira_board"] is None
+    assert payload(cleared)["jira_project"] == "DA" and bad.is_error and "isn't a Jira board" in bad.content[0].text

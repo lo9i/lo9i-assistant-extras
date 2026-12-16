@@ -167,3 +167,44 @@ def test_the_pages_connection_can_be_closed_in_another_thread(tmp_path):
     worker.start()
     worker.join()
     assert not failed
+
+
+BOARD_LINK = "https://acme.atlassian.net/jira/software/projects/DA/boards/2542"
+
+
+def test_a_jira_boards_link_keeps_the_project_its_board_and_site(conn, tmp_path):
+    p = store.add(conn, "App", str(tmp_path), jira=BOARD_LINK)
+    assert (p["jira_project"], p["jira_board"], p["jira_site"]) == ("DA", "2542", "https://acme.atlassian.net")
+    # A key alone keeps the board; the board's own field changes it, empty clears it (the site stays).
+    assert store.update(conn, "App", {"jira_project": "da"})["jira_board"] == "2542"
+    assert store.update(conn, "App", {"jira_board": "77"})["jira_board"] == "77"
+    assert store.update(conn, "App", {"jira_board": BOARD_LINK + "?view=x"})["jira_board"] == "2542"
+    cleared = store.update(conn, "App", {"jira_board": None})
+    assert cleared["jira_board"] is None and cleared["jira_site"] == "https://acme.atlassian.net"
+    # A board's link as the project wins over the board's field, as the page's form sends both.
+    assert store.update(conn, "App", {"jira_project": BOARD_LINK, "jira_board": "77"})["jira_board"] == "2542"
+    # No project, no board nor site.
+    gone = store.update(conn, "App", {"jira_project": None})
+    assert (gone["jira_project"], gone["jira_board"], gone["jira_site"]) == (None, None, None)
+    with pytest.raises(store.ProjectError, match="needs the Jira project"):
+        store.update(conn, "App", {"jira_board": "2542"})
+    with pytest.raises(store.ProjectError, match="isn't a Jira board"):
+        store.update(conn, "App", {"jira_project": "DA", "jira_board": "board two"})
+    assert store.jira_board("0042") == "42" and store.jira_site("DA") is None
+
+
+def test_an_older_database_gets_the_board_columns_with_its_projects_kept(tmp_path):
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE projects (name TEXT PRIMARY KEY COLLATE NOCASE, path TEXT NOT NULL, remote TEXT,"
+        " description TEXT, host TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, github_repo TEXT,"
+        " jira_project TEXT)"
+    )
+    old.execute("INSERT INTO projects VALUES ('App', ?, NULL, NULL, NULL, 'x', 'x', 'me/app', 'DA')", (str(tmp_path),))
+    old.commit()
+    old.close()
+    conn = store.connect(str(path))
+    p = store.get(conn, "App")
+    assert (p["jira_project"], p["jira_board"], p["github_repo"]) == ("DA", None, "me/app")
+    conn.close()

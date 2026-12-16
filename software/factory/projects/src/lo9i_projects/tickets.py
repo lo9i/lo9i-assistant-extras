@@ -6,6 +6,7 @@ and a ticket goes to an agent only as background, through lo9i's own dialog (bas
 
 import json
 import os
+import re
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -82,14 +83,16 @@ def trackers(project: Mapping[str, Any]) -> list[str]:
 
 def belongs(project: Mapping[str, Any], tracker: str, ref: str) -> bool:
     """Whether `ref` is a ticket of the project's on the tracker: owner/repo#12 of its repository, APP-7 of its Jira
-    project."""
+    project (with a board, which may show other projects' too, any Jira key)."""
     if tracker not in trackers(project):
         return False
     if tracker == GITHUB:
         repo, hash_, number = ref.rpartition("#")
         return bool(hash_) and repo.lower() == str(project["github_repo"]).lower() and number.isdigit()
     prefix, dash, number = ref.rpartition("-")
-    return bool(dash) and prefix.upper() == str(project["jira_project"]).upper() and number.isdigit()
+    if not (dash and number.isdigit() and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", prefix)):
+        return False
+    return bool(project.get("jira_board")) or prefix.upper() == str(project["jira_project"]).upper()
 
 
 def all_tickets(
@@ -99,9 +102,10 @@ def all_tickets(
     status: str = "",
     env: Mapping[str, str] | None = None,
 ) -> Found:
-    """The open tickets of each tracker the project is linked to (read at once), together: the oldest first, at most
-    LIMIT of them all (each tracker gives its LIMIT oldest, so they're the oldest of both). A tracker that can't be read
-    is in `failed`, the others still listed. `status` as open_tickets takes it."""
+    """The open tickets of each tracker the project is linked to (read at once; Jira's from its board when it has
+    one), together: the oldest first, at most LIMIT of them all (each tracker gives its LIMIT oldest, so they're the
+    oldest of both). A tracker that can't be read is in `failed`, the others still listed. `status` as open_tickets
+    takes it."""
     linked = trackers(project)
     with ThreadPoolExecutor(max_workers=max(len(linked), 1)) as pool:
         asked = {t: pool.submit(open_tickets, project, t, mine, text, env, status) for t in linked}
@@ -154,6 +158,12 @@ def open_tickets(
             state = ""
         else:
             state = f" AND status = {_jql_value(status)}" if status else " AND statusCategory != Done"
+        if board := project.get("jira_board"):
+            # The board's own filter says which; these only narrow it.
+            narrowing = f"{state}{assigned}{matching}".removeprefix(" AND ")
+            jql = f"{narrowing} ORDER BY created ASC".strip()
+            found = _call(JIRA, "board_issues", {"board": int(board), "jql": jql, "limit": LIMIT}, env)
+            return [_jira(item) for item in _items(found)]
         jql = f"project = {_jql_value(project['jira_project'])}{state}{assigned}{matching}"
         jql += " ORDER BY created ASC"
         found = _call(JIRA, "search_issues", {"jql": jql, "limit": LIMIT}, env)

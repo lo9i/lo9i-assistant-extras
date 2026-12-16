@@ -60,6 +60,7 @@ class FakeJira:
             },
         ]
         self.search_pages: list[dict] | None = None
+        self.board_size = 3
         self.users = [ANA, ANABEL]
         self.token = TOKEN
 
@@ -80,6 +81,13 @@ class FakeJira:
             if self.search_pages:
                 return httpx.Response(200, json=self.search_pages.pop(0))
             return httpx.Response(200, json={"issues": [issue("PROJ-1", "Login fails")], "isLast": True})
+        if route[0] == "GET" and path.startswith("/rest/agile/1.0/board/"):
+            board = path.split("/")[5]
+            if board != "2542":
+                return httpx.Response(404, json={"errorMessages": ["The requested board cannot be viewed."]})
+            start, size = int(params["startAt"]), int(params["maxResults"])
+            on_board = [issue(f"PROJ-{n}", f"board {n}") for n in range(1, self.board_size + 1)]
+            return httpx.Response(200, json={"issues": on_board[start : start + size], "total": len(on_board)})
         if path.startswith("/rest/api/3/issue/"):
             parts = path.split("/")[5:]
             key = parts[0]

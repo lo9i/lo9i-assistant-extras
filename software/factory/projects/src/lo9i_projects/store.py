@@ -20,13 +20,15 @@ CREATE TABLE IF NOT EXISTS projects (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     github_repo TEXT,
-    jira_project TEXT
+    jira_project TEXT,
+    jira_board TEXT,
+    jira_site TEXT
 );
 """
 # Columns added after the table was first made, added to an older database when it's opened (its projects kept).
-ADDED = {"github_repo": "TEXT", "jira_project": "TEXT"}
-FIELDS = ("name", "path", "remote", "description", "host", "github_repo", "jira_project")
-CLEARABLE = {"remote", "description", "host", "github_repo", "jira_project"}
+ADDED = {"github_repo": "TEXT", "jira_project": "TEXT", "jira_board": "TEXT", "jira_site": "TEXT"}
+FIELDS = ("name", "path", "remote", "description", "host", "github_repo", "jira_project", "jira_board")
+CLEARABLE = {"remote", "description", "host", "github_repo", "jira_project", "jira_board"}
 # A Jira project's key: a letter, then letters, digits or _ (BACK, WEB2).
 JIRA_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
@@ -110,6 +112,63 @@ def jira_project(value: str | None) -> str | None:
     return key
 
 
+def jira_board(value: str | None) -> str | None:
+    """A Jira board's id (2542), from the id or a link to the board (…/boards/2542); None for empty."""
+    if not (given := (value or "").strip()):
+        return None
+    board = _board_in_link(given) or given
+    if not board.isdigit() or int(board) == 0:
+        raise ProjectError(f"{given!r} isn't a Jira board: give its id, such as 2542, or its link (…/boards/2542)")
+    return str(int(board))
+
+
+def _board_in_link(value: str) -> str | None:
+    """The board's id in a Jira link (…/boards/2542…), or None."""
+    if "/" not in value:
+        return None
+    parts = [p for p in urlsplit(value if "//" in value else f"//{value}").path.split("/") if p]
+    found = next((parts[i + 1] for i, part in enumerate(parts[:-1]) if part.lower() == "boards"), None)
+    return found if found and found.isdigit() else None
+
+
+def jira_site(value: str | None) -> str | None:
+    """The Jira site a link is on (https://acme.atlassian.net), or None when it's no link to a site."""
+    given = (value or "").strip()
+    if "/" not in given:
+        return None
+    parts = urlsplit(given if "//" in given else f"//{given}")
+    host = (parts.hostname or "").lower()
+    if parts.scheme not in ("", "https", "http") or "." not in host or not re.fullmatch(r"[a-z0-9.-]+", host):
+        return None
+    return f"https://{host}{f':{parts.port}' if parts.port else ''}"
+
+
+_KEEP = object()  # a field not given: it stays as it is
+
+
+def _jira(project: object = _KEEP, board: object = _KEEP, current: dict | None = None) -> dict:
+    """The Jira columns from what was given (None or empty clears it; not given, `current`'s stays): the project's
+    key; its board, from a board's link in the project's field (it wins), else the board's own; the site of whichever
+    is a link, else the one kept. Without a project, neither a board nor a site."""
+    current = current or {}
+    project_text = "" if project is _KEEP or project is None else str(project).strip()
+    board_text = "" if board is _KEEP or board is None else str(board).strip()
+    key = current.get("jira_project") if project is _KEEP else jira_project(project_text)
+    in_link = _board_in_link(project_text)
+    if in_link:
+        board_id = in_link
+    elif board is _KEEP:
+        board_id = current.get("jira_board")
+    else:
+        board_id = jira_board(board_text)
+    site = jira_site(project_text) or jira_site(board_text) or current.get("jira_site")
+    if not key:
+        if in_link or (board is not _KEEP and board_id):
+            raise ProjectError("a Jira board needs the Jira project it's on: give jira_project too")
+        return {"jira_project": None, "jira_board": None, "jira_site": None}
+    return {"jira_project": key, "jira_board": board_id, "jira_site": site}
+
+
 def _linked(conn: sqlite3.Connection, project: dict) -> dict:
     """The project with its GitHub repository read from its remote when it has none and the remote is on github.com
     (saved, so it's there from then on)."""
@@ -141,18 +200,19 @@ def add(
     host=None,
     github=None,
     jira=None,
+    jira_board=None,
 ) -> dict:
     """A new project. Without a remote, origin's is read; without a GitHub repository, it's read from the remote
-    when that's on github.com."""
+    when that's on github.com. A board's link as `jira` gives the board too."""
     name, path = _name(name), _folder(path)
-    github, jira = github_repo(github), jira_project(jira)
+    github, linked = github_repo(github), _jira(jira, jira_board)
     now = _now()
     try:
         with conn:
             conn.execute(
-                "INSERT INTO projects (name, path, remote, description, host, github_repo, jira_project, created_at,"
-                " updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (name, path, remote or git.remote(path), description, host, github, jira, now, now),
+                "INSERT INTO projects (name, path, remote, description, host, github_repo, jira_project, jira_board,"
+                " jira_site, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (name, path, remote or git.remote(path), description, host, github, *linked.values(), now, now),
             )
     except sqlite3.IntegrityError:
         raise ProjectError(f"there's already a project named {name!r}") from None
@@ -169,8 +229,9 @@ def update(conn: sqlite3.Connection, name: str, changes: dict) -> dict:
         changes["name"] = _name(changes["name"])
     if "github_repo" in changes:
         changes["github_repo"] = github_repo(changes["github_repo"])
-    if "jira_project" in changes:
-        changes["jira_project"] = jira_project(changes["jira_project"])
+    if "jira_project" in changes or "jira_board" in changes:
+        linked = _jira(changes.pop("jira_project", _KEEP), changes.pop("jira_board", _KEEP), current)
+        changes |= {k: v for k, v in linked.items() if v != current.get(k)}
     if "path" in changes:
         changes["path"] = _folder(changes["path"])
         if not current["remote"] and "remote" not in changes:

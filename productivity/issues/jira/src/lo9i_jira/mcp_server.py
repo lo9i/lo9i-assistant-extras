@@ -16,7 +16,8 @@ from lo9i_jira.jira import Jira, JiraError, NotFoundError, RefusedError
 
 INSTRUCTIONS = """\
 The user's Jira Cloud issues. my_issues lists the ones assigned to them; get_issue reads one, with its recent comments
-and the statuses it can move to; search_issues runs a JQL query. transition_issue, add_comment and assign_issue change
+and the statuses it can move to; search_issues runs a JQL query; board_issues lists a board's (its id, 2542 in a
+board's link …/boards/2542), narrowed by JQL. transition_issue, add_comment and assign_issue change
 an issue: do them only when the user asks, and say what changed with the issue's link.
 """
 
@@ -72,6 +73,15 @@ async def search_issues(jql: str, limit: int = 20) -> list[dict]:
     if not jql.strip():
         raise ToolError("The JQL query is empty.")
     return await _run(lambda j: j.search(jql, limit))
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def board_issues(board: int, jql: str = "", limit: int = 20) -> list[dict]:
+    """The issues on a Jira Software board, by its id (2542 in its link, …/boards/2542): those its filter shows,
+    narrowed by `jql` when given, such as `statusCategory != Done AND assignee = currentUser() ORDER BY created ASC`
+    (an ORDER BY there replaces the board's order); `limit` is at most 100. Each has its key, summary, status,
+    priority, type, project, assignee, when it was created and updated and its link."""
+    return await _run(lambda j: j.board_issues(board, jql, limit))
 
 
 @mcp.tool(annotations=READ_ONLY)

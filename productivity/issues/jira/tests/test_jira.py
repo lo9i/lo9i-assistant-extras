@@ -126,3 +126,20 @@ async def test_several_or_no_matches_say_so_and_assign_nobody(client, fake):
     with pytest.raises(JiraError, match="Nobody"):
         await client.assign("PROJ-1", "zoe")
     assert fake.assignee == "acc-me"
+
+
+async def test_a_boards_issues_narrowed_by_jql_page_by_page(client, fake):
+    found = await client.board_issues(2542, " statusCategory != Done ORDER BY created ASC ", limit=5)
+    assert [i["key"] for i in found] == ["PROJ-1", "PROJ-2", "PROJ-3"] and found[0]["link"].endswith("/browse/PROJ-1")
+    method, path, params, _ = fake.requests[0]
+    assert (method, path) == ("GET", "/rest/agile/1.0/board/2542/issue")
+    assert params["jql"] == "statusCategory != Done ORDER BY created ASC" and params["startAt"] == "0"
+    assert "created" in params["fields"].split(",")
+    fake.board_size, fake.requests = 70, []
+    assert len(await client.board_issues(2542, limit=60)) == 60
+    assert [(r[2]["startAt"], r[2]["maxResults"]) for r in fake.requests] == [("0", "50"), ("50", "10")]
+    assert "jql" not in fake.requests[0][2]
+    with pytest.raises(jira.JiraError, match="cannot be viewed"):
+        await client.board_issues(7)
+    with pytest.raises(jira.JiraError, match="isn't a board"):
+        await client.board_issues(0)

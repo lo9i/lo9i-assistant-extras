@@ -13,6 +13,8 @@ from lo9i_jira import adf
 TIMEOUT = 30
 # Jira's own cap on a page of search results.
 PAGE = 100
+# Jira Software's board API gives at most 50 issues a page.
+BOARD_PAGE = 50
 MAX_RESULTS = 100
 # The issue's fields the lists show.
 LIST_FIELDS = ["summary", "status", "priority", "project", "issuetype", "assignee", "created", "updated"]
@@ -127,6 +129,25 @@ class Jira:
             issues += [self._brief(i) for i in page.get("issues") or []]
             token = page.get("nextPageToken")
             if page.get("isLast", True) or not token or not page.get("issues"):
+                break
+        return issues[:limit]
+
+    async def board_issues(self, board: int, jql: str = "", limit: int = 20) -> list[dict]:
+        """The issues on a Jira Software board (those its filter finds), narrowed by `jql` when given (an ORDER BY in
+        it orders them instead of the board's ranking), at most `limit` (up to MAX_RESULTS)."""
+        if board <= 0:
+            raise JiraError(f"{board} isn't a board's id, such as 2542 in …/boards/2542.")
+        limit = max(1, min(limit, MAX_RESULTS))
+        issues: list[dict] = []
+        while len(issues) < limit:
+            params = {"startAt": len(issues), "maxResults": min(BOARD_PAGE, limit - len(issues))}
+            params["fields"] = ",".join(LIST_FIELDS)
+            if jql.strip():
+                params["jql"] = jql.strip()
+            page = await self._request("GET", f"/rest/agile/1.0/board/{board}/issue", params=params)
+            found = page.get("issues") or []
+            issues += [self._brief(i) for i in found]
+            if not found or len(issues) >= int(page.get("total") or 0):
                 break
         return issues[:limit]
 

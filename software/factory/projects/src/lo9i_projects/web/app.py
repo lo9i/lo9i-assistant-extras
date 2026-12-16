@@ -97,14 +97,21 @@ def jira_site(value: str | None = None) -> str | None:
     return f"https://{parts.hostname}{port}"
 
 
-def jira_link(key: str) -> str | None:
-    """The Jira project's page (its board, for a software project), or None without a known site."""
-    site = jira_site()
+def jira_link(key: str, site: str | None = None) -> str | None:
+    """The Jira project's page (its board, for a software project), on `site` (the project's, kept from a Jira link
+    given for it) or JIRA_SITE's, or None without a known site."""
+    site = site or jira_site()
     return f"{site}/browse/{quote(key)}" if site else None
 
 
+def board_link(key: str, board: str, site: str | None = None) -> str | None:
+    """A Jira board's page, as Jira links it (…/jira/software/projects/DA/boards/2542), or None without a site."""
+    site = site or jira_site()
+    return f"{site}/jira/software/projects/{quote(key)}/boards/{quote(board)}" if site else None
+
+
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.globals |= {"asset": asset_url, "jira_link": jira_link}
+templates.env.globals |= {"asset": asset_url, "jira_link": jira_link, "board_link": board_link}
 templates.env.filters["home"] = home_relative
 templates.env.filters["breakable"] = breakable
 
@@ -144,7 +151,9 @@ def _row(project: dict) -> dict:
         return project | {"git": None, "git_error": str(e)}
 
 
-def _form_values(name: str, path: str, remote: str, description: str, github_repo: str, jira_project: str) -> dict:
+def _form_values(
+    name: str, path: str, remote: str, description: str, github_repo: str, jira_project: str, jira_board: str = ""
+) -> dict:
     """The page's form: no host, which the assistant sets and saving here leaves as it is."""
     given = {
         "name": name,
@@ -153,6 +162,7 @@ def _form_values(name: str, path: str, remote: str, description: str, github_rep
         "description": description,
         "github_repo": github_repo,
         "jira_project": jira_project,
+        "jira_board": jira_board,
     }
     return {k: v.strip() for k, v in given.items()}
 
@@ -167,6 +177,12 @@ def _links_problem(t: Words, values: dict) -> str | None:
         store.jira_project(values.get("jira_project"))
     except store.ProjectError:
         return t("bad_jira", value=values["jira_project"])
+    try:
+        store.jira_board(values.get("jira_board"))
+    except store.ProjectError:
+        return t("bad_jira_board", value=values["jira_board"])
+    if values.get("jira_board") and not values.get("jira_project"):
+        return t("board_needs_project")
     return None
 
 
@@ -356,10 +372,12 @@ def _routes(app: FastAPI) -> None:
         description: Text = "",
         github_repo: Text = "",
         jira_project: Text = "",
+        jira_board: Text = "",
     ) -> Response:
         """Makes <parent>/<name>, runs git init in it and adds it. Local only: no remote."""
         t = _words(request)
         given = {"name": name, "description": description, "github_repo": github_repo, "jira_project": jira_project}
+        given["jira_board"] = jira_board
         values = {k: v.strip() for k, v in given.items()}
         name = values["name"]
         if not name:
@@ -383,6 +401,7 @@ def _routes(app: FastAPI) -> None:
             values["description"] or None,
             github=values["github_repo"] or None,
             jira=values["jira_project"] or None,
+            jira_board=values["jira_board"] or None,
         )
         return _show(request, name)
 
@@ -396,8 +415,9 @@ def _routes(app: FastAPI) -> None:
         description: Text = "",
         github_repo: Text = "",
         jira_project: Text = "",
+        jira_board: Text = "",
     ) -> Response:
-        values = _form_values(name, path, remote, description, github_repo, jira_project)
+        values = _form_values(name, path, remote, description, github_repo, jira_project, jira_board)
         if error := _problem(conn, _words(request), values):
             return _edit_form(request, values, error)
         try:
@@ -409,6 +429,7 @@ def _routes(app: FastAPI) -> None:
                 values["description"] or None,
                 github=values["github_repo"] or None,
                 jira=values["jira_project"] or None,
+                jira_board=values["jira_board"] or None,
             )
         except store.ProjectError as e:
             return _edit_form(request, values, str(e))
@@ -433,9 +454,11 @@ def _routes(app: FastAPI) -> None:
         description: Text = "",
         github_repo: Text = "",
         jira_project: Text = "",
+        jira_board: Text = "",
         back: Text = "",
     ) -> Response:
-        values, back = _form_values(name, path, remote, description, github_repo, jira_project), _back(back)
+        values = _form_values(name, path, remote, description, github_repo, jira_project, jira_board)
+        back = _back(back)
         if error := _problem(conn, _words(request), values, current=original):
             return _edit_form(request, values, error, original, back)
         # Emptied, an optional field is cleared; the remote is read from origin again, and the GitHub repository

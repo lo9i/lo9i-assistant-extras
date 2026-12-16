@@ -8,7 +8,7 @@ from mcp import Client
 from lo9i_jira import jira, mcp_server
 
 WRITES = {"transition_issue", "add_comment", "assign_issue"}
-READS = {"my_issues", "search_issues", "get_issue", "check_account"}
+READS = {"my_issues", "search_issues", "board_issues", "get_issue", "check_account"}
 
 
 @pytest.fixture(autouse=True)

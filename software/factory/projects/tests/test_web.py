@@ -109,16 +109,31 @@ def labels(form: str) -> list[str]:
 def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, home, repo):
     client.post("/new", data={"name": "App", "path": str(repo)})
     pick = client.get("/new/pick", params={"path": str(repo), "lang": "es"}).text
-    assert labels(pick) == ["Carpeta", "Nombre", "Remoto git", "Descripción", "Repo de GitHub", "Proyecto de Jira"]
+    assert labels(pick) == [
+        "Carpeta",
+        "Nombre",
+        "Remoto git",
+        "Descripción",
+        "Repo de GitHub",
+        "Proyecto de Jira",
+        "Tablero de Jira",
+    ]
     assert "(opcional)" in pick and 'name="host"' not in pick
     assert ">Cambiar<" in pick and ">Cancelar<" in pick and ">Guardar<" in pick
     create = client.get("/new/create").text  # the cookie keeps Spanish
-    assert labels(create) == ["Nombre", "Carpeta padre", "Descripción", "Repo de GitHub", "Proyecto de Jira"]
+    assert labels(create) == [
+        "Nombre",
+        "Carpeta padre",
+        "Descripción",
+        "Repo de GitHub",
+        "Proyecto de Jira",
+        "Tablero de Jira",
+    ]
     assert ">Elegir<" in create
     assert ">Crear<" in create and 'name="host"' not in create
     assert "Agregar un proyecto" in client.get("/new").text
     edit = client.get("/edit", params={"name": "App", "lang": "en"}).text
-    assert labels(edit) == ["Folder", "Name", "Git remote", "Description", "GitHub repo", "Jira project"]
+    assert labels(edit) == ["Folder", "Name", "Git remote", "Description", "GitHub repo", "Jira project", "Jira board"]
     assert "(optional)" in edit and ">Change<" in edit and ">Save<" in edit
     # No English left on the Spanish page and its forms.
     for path in ("/?lang=es", "/new", "/new/create", f"/new/pick?path={repo}", "/edit?name=App"):
@@ -603,3 +618,30 @@ def test_the_projects_table_has_a_search_box_as_the_hosts_one(client, db, repo, 
     client.post("/remove", data={"name": "App"})
     client.post("/remove", data={"name": "Plain"})
     assert 'id="filter"' not in client.get("/").text
+
+
+def test_a_jira_boards_link_in_the_form_shows_the_board_in_the_card(client, db, repo, monkeypatch):
+    monkeypatch.delenv("JIRA_SITE", raising=False)
+    client.post("/new", data={"name": "App", "path": str(repo)})
+    link = "https://acme.atlassian.net/jira/software/projects/DA/boards/2542"
+    data = {"original": "App", "name": "App", "path": str(repo), "jira_project": link, "jira_board": ""}
+    assert client.post("/edit", data=data).headers["HX-Redirect"] == "/?p=App"
+    saved = projects(db)["App"]
+    assert (saved["jira_project"], saved["jira_board"], saved["jira_site"]) == (
+        "DA",
+        "2542",
+        "https://acme.atlassian.net",
+    )
+    # The card links the project and its board on the site the link was on, with no JIRA_SITE.
+    card = client.get("/project", params={"name": "App"}).text
+    assert 'href="https://acme.atlassian.net/browse/DA"' in card and ">Jira board</dt>" in card
+    assert f'<a class="mono" href="{link}"' in card and ">2542</a>" in card
+    form = client.get("/edit", params={"name": "App"}).text
+    assert 'name="jira_board" value="2542"' in form and 'name="jira_project" value="DA"' in form
+    # Emptied, the board goes; a board with no project, or that isn't one, is said in the form.
+    client.post("/edit", data=data | {"jira_project": "DA"})
+    assert projects(db)["App"]["jira_board"] is None
+    bad = client.post("/edit", data=data | {"jira_project": "DA", "jira_board": "two"}).text
+    assert "isn&#39;t a Jira board" in bad
+    alone = client.post("/edit", data=data | {"jira_project": "", "jira_board": "2542"}).text
+    assert "A Jira board needs its Jira project too." in alone
