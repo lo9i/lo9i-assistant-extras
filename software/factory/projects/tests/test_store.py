@@ -155,3 +155,15 @@ def test_a_jira_link_is_kept_as_its_key(conn, tmp_path):
     assert project["jira_project"] == "DA"
     updated = store.update(conn, "a", {"jira_project": "https://x.atlassian.net/jira/software/projects/WEB/boards/1"})
     assert updated["jira_project"] == "WEB"
+
+
+def test_the_pages_connection_can_be_closed_in_another_thread(tmp_path):
+    # FastAPI opens and closes a request's connection in other threads than the route's.
+    import threading
+
+    conn = store.connect(str(tmp_path / "p.db"), any_thread=True)
+    failed = []
+    worker = threading.Thread(target=lambda: failed.extend([] if conn.close() is None else [1]))
+    worker.start()
+    worker.join()
+    assert not failed

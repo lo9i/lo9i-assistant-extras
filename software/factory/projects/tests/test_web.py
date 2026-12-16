@@ -460,3 +460,32 @@ def test_a_projects_page_edits_it_in_the_same_popup_and_reads_itself_again(clien
     # A problem keeps the form, and where it goes back to.
     bad = client.post("/edit", data=data | {"original": "Shop", "path": "/nowhere"}).text
     assert 'name="back" value="details"' in bad
+
+
+def test_the_projects_page_read_again_keeps_the_project_last_picked(client, db, repo, tmp_path):
+    # lo9i reads the page again at its own address, without ?p=: it opens with the one picked, not the first, so
+    # Edit in its card edits that one (it used to be the first's, and a Jira key saved there went to another project).
+    client.post("/new", data={"name": "Alpha", "path": str(tmp_path)})
+    client.post("/new", data={"name": "Beta", "path": str(repo)})
+
+    def card(page):
+        return re.search(r'hx-get="edit" hx-vals=\'\{"name": "(\w+)"\}\'', page)[1]
+
+    assert card(client.get("/").text) == "Alpha"
+    client.get("/project", params={"name": "Beta"})
+    page = client.get("/").text
+    assert card(page) == "Beta" and re.search(r'<tr class="selected"[^>]*data-name="Beta"', page)
+    client.get("/details", params={"p": "Alpha"})  # its own page picks it too
+    assert card(client.get("/").text) == "Alpha"
+    assert card(client.get("/", params={"p": "Beta"}).text) == "Beta"  # ?p= still wins
+    client.post("/remove", data={"name": "Beta"})
+    assert card(client.get("/").text) == "Alpha"  # one gone, the first
+
+
+def test_the_page_saves_a_jira_link_as_its_key(client, db, repo):
+    client.post("/new", data={"name": "App", "path": str(repo)})
+    link = "https://example.atlassian.net/jira/software/projects/DA/boards/2542"
+    data = {"original": "App", "name": "App", "path": str(repo), "jira_project": link, "back": "details"}
+    assert client.post("/edit", data=data).headers["HX-Redirect"] == "/details?p=App"
+    assert projects(db)["App"]["jira_project"] == "DA"
+    assert '"tracker": "jira"' in client.get("/details", params={"p": "App"}).text

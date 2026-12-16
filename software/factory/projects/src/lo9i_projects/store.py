@@ -35,12 +35,13 @@ class ProjectError(ValueError):
     """A change that can't be made, said so the model can correct it."""
 
 
-def connect(path: str | None = None) -> sqlite3.Connection:
-    """Open the database (`path`, or PROJECTS_DB) and make sure the schema exists."""
+def connect(path: str | None = None, *, any_thread: bool = False) -> sqlite3.Connection:
+    """Open the database (`path`, or PROJECTS_DB) and make sure the schema exists. `any_thread` lets one request's
+    connection move between threads, as the page's (FastAPI opens and closes it in other threads than the route's)."""
     path = path or os.environ.get("PROJECTS_DB")
     if not path:
         raise ProjectError("PROJECTS_DB must point at the database file")
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, check_same_thread=not any_thread)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     _migrate(conn)

@@ -56,6 +56,9 @@ HERE = Path(__file__).parent
 PREFIX = re.compile(r"^(/[A-Za-z0-9_-]+)*$")
 # Where the app's language is kept for the requests after the first (texts.py).
 LANG_COOKIE = "lo9i-projects-lang"
+# The project last picked (its row, its page): lo9i reads the Projects page again at its own address, without ?p=,
+# and it opens with that one picked instead of the first, so Edit in its card is the one the user picked.
+PICKED_COOKIE = "lo9i-projects-picked"
 
 
 def asset_url(name: str) -> str:
@@ -105,7 +108,7 @@ templates.env.filters["breakable"] = breakable
 
 
 def get_conn() -> Iterator[sqlite3.Connection]:
-    conn = store.connect()
+    conn = store.connect(any_thread=True)
     try:
         yield conn
     finally:
@@ -122,6 +125,13 @@ def _words(request: Request) -> Words:
 
 def _render(request: Request, template: str, **ctx: Any) -> HTMLResponse:
     return templates.TemplateResponse(request, template, {"t": _words(request), **ctx})
+
+
+def _remember(request: Request, response: Response, name: str) -> Response:
+    """Keep project `name` as the one picked (PICKED_COOKIE), for when the Projects page is read again without ?p=."""
+    path = request.scope.get("root_path") or "/"
+    response.set_cookie(PICKED_COOKIE, name, path=path, samesite="lax", max_age=365 * 86400)
+    return response
 
 
 def _row(project: dict) -> dict:
@@ -242,7 +252,7 @@ def _detail_routes(app: FastAPI) -> None:
         project = _row(store.get(conn, p))
         picked = _tracker(project, tracker)
         context = {"trackers": tickets.trackers(project), "tracker": picked, "scope": _scope(scope), "q": _query(q)}
-        return _render(request, "details.html", project=project, **context)
+        return _remember(request, _render(request, "details.html", project=project, **context), project["name"])
 
     @app.get("/details/tickets", response_class=HTMLResponse)
     def ticket_rows(
@@ -281,17 +291,20 @@ def _detail_routes(app: FastAPI) -> None:
 def _routes(app: FastAPI) -> None:
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, conn: Conn, p: str = "") -> HTMLResponse:
-        """The table, and the details of project `p` (any case), or of the first, to its right."""
+        """The table, and the details of project `p` (any case), else of the one last picked (PICKED_COOKIE), else of
+        the first, to its right."""
         projects = [_row(project) for project in store.list_all(conn)]
-        picked = next(
-            (x for x in projects if x["name"].lower() == p.strip().lower()), projects[0] if projects else None
-        )
-        return _render(request, "projects.html", projects=projects, project=picked)
+        asked = (p.strip() or request.cookies.get(PICKED_COOKIE, "")).lower()
+        picked = next((x for x in projects if x["name"].lower() == asked), projects[0] if projects else None)
+        response = _render(request, "projects.html", projects=projects, project=picked)
+        return _remember(request, response, picked["name"]) if picked else response
 
     @app.get("/project", response_class=HTMLResponse)
     def project(request: Request, conn: Conn, name: str) -> HTMLResponse:
         """A project's details, for the row just picked."""
-        return _render(request, "_project_detail.html", project=_row(store.get(conn, name)), projects=True)
+        project = _row(store.get(conn, name))
+        response = _render(request, "_project_detail.html", project=project, projects=True)
+        return _remember(request, response, project["name"])
 
     @app.get("/new", response_class=HTMLResponse)
     def new(request: Request) -> HTMLResponse:
