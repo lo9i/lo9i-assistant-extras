@@ -28,6 +28,7 @@ async def test_search_returns_brief_issues_with_links(client, fake):
             "type": "Bug",
             "project": "PROJ",
             "assignee": "Me Myself",
+            "created": "2026-12-01T10:00:00.000+0000",
             "updated": "2026-12-14T10:00:00.000+0000",
             "link": f"{SITE}/browse/PROJ-1",
         }

@@ -18,11 +18,13 @@ same way, with git init and no remote. Adding and editing happen in a popup, a l
 the page again with the project picked. "Work on it" asks lo9i's web app for a new conversation handed to Claude
 Code in the project's folder (a lo9i:hand-to-agent message, base.html).
 
-Details, in the title row, opens the picked project's own page: its open tickets on GitHub or Jira (a switch between
-them when it's linked to both) beside its details card: only those assigned to the user unless the Mine | All switch
-says all. They're read through lo9i from the github and jira plugins
-(tickets.py), after the page shows. A click on one asks lo9i's web app to work on it: it asks the user in its own
-dialog, with the ticket's title and first lines, and briefs Claude Code with the ticket as background.
+Details, in the title row, opens the picked project's own page: the open tickets of GitHub and Jira, the ones it's
+linked to, in one table, the oldest first, each saying its tracker; only those assigned to the user unless the
+Mine | All switch says all, and those not done unless the status filter says otherwise. They're read through lo9i
+from the github and jira plugins (tickets.py), after the page shows; a tracker that can't be read says why in a note,
+the other still listed. Below them, its GitHub repository's open pull requests. A click on a ticket asks lo9i's web
+app to work on it: it asks the user in its own dialog, with the ticket's title and first lines, and briefs Claude
+Code with the ticket as background.
 
 A project can be linked to its GitHub repository (read from a github.com remote when empty) and its Jira project;
 the details link to the repository's issues and, when the Jira site is known, the Jira project. The Jira plugin's site
@@ -220,10 +222,9 @@ TICKET_TEXT_MAX = 20000
 QUERY_MAX = 200
 
 
-def _tracker(project: dict, asked: str) -> str | None:
-    """The tracker asked for when the project is linked to it, else its first; None when it's linked to none."""
-    linked = tickets.trackers(project)
-    return asked if asked in linked else (linked[0] if linked else None)
+def _status(asked: str) -> str:
+    """The status filter: empty for those not done yet (the default), tickets.WITH_DONE for all, else a status."""
+    return " ".join(asked.split())[:QUERY_MAX]
 
 
 def _scope(asked: str) -> str:
@@ -246,32 +247,37 @@ def _tickets_error(t: Words, e: tickets.TicketsError, tracker: str) -> str:
 
 def _detail_routes(app: FastAPI) -> None:
     @app.get("/details", response_class=HTMLResponse)
-    def details(request: Request, conn: Conn, p: str, tracker: str = "", scope: str = "", q: str = "") -> HTMLResponse:
-        """A project's page: its open tickets, the user's own unless `scope` is all, those the tracker finds `q` in
-        when searched (loaded after it shows, /details/tickets), and its details card."""
+    def details(request: Request, conn: Conn, p: str, scope: str = "", q: str = "", status: str = "") -> HTMLResponse:
+        """A project's page: the open tickets of every tracker it's linked to, together, the user's own unless `scope`
+        is all, in `status` (not done, by default), those the trackers find `q` in when searched (loaded after it
+        shows, /details/tickets), its open pull requests, and its details card."""
         project = _row(store.get(conn, p))
-        picked = _tracker(project, tracker)
-        context = {"trackers": tickets.trackers(project), "tracker": picked, "scope": _scope(scope), "q": _query(q)}
-        return _remember(request, _render(request, "details.html", project=project, **context), project["name"])
+        context = {
+            "trackers": tickets.trackers(project),
+            "scope": _scope(scope),
+            "q": _query(q),
+            "status": _status(status),
+        }
+        context["statuses"] = tickets.statuses([], context["status"])
+        response = _render(request, "details.html", project=project, **context)
+        return _remember(request, response, project["name"])
 
     @app.get("/details/tickets", response_class=HTMLResponse)
     def ticket_rows(
-        request: Request, conn: Conn, p: str, tracker: str = "", scope: str = "", q: str = ""
+        request: Request, conn: Conn, p: str, scope: str = "", q: str = "", status: str = ""
     ) -> HTMLResponse:
-        """The tickets' card: the switches and the search, then the open tickets of the tracker picked, the user's own
-        unless `scope` is all, those the tracker finds `q` in when searched, or why they can't be read. The page's
-        address follows (HX-Replace-Url), so a reload shows the same."""
+        """The tickets' card: the switch, the status filter and the search, then the open tickets of every tracker
+        it's linked to, together, oldest first; a tracker that can't be read says why in a note, the others still
+        listed. The page's address follows (HX-Replace-Url), so a reload shows the same."""
         project = store.get(conn, p)
-        picked, scope, q = _tracker(project, tracker), _scope(scope), _query(q)
-        found, error = [], None
-        if picked:
-            try:
-                found = tickets.open_tickets(project, picked, mine=scope == "mine", text=q)
-            except tickets.TicketsError as e:
-                error = _tickets_error(_words(request), e, picked)
-        context = {"project": project, "trackers": tickets.trackers(project), "tracker": picked, "scope": scope, "q": q}
-        page = _render(request, "_tickets.html", tickets=found, error=error, loaded=True, **context)
-        shown = {"p": project["name"], "tracker": picked, "scope": scope, "q": q}
+        scope, q, status = _scope(scope), _query(q), _status(status)
+        found = tickets.all_tickets(project, mine=scope == "mine", text=q, status=status)
+        t = _words(request)
+        notes = list(dict.fromkeys(_tickets_error(t, e, tracker) for tracker, e in found.failed.items()))
+        context = {"project": project, "trackers": tickets.trackers(project), "scope": scope, "q": q, "status": status}
+        context |= {"statuses": tickets.statuses(found.tickets, status), "notes": notes}
+        page = _render(request, "_tickets.html", tickets=found.tickets, loaded=True, **context)
+        shown = {"p": project["name"], "scope": scope, "q": q, "status": status}
         shown = {key: value for key, value in shown.items() if value}
         page.headers["HX-Replace-Url"] = f"{request.scope.get('root_path', '')}/details?{urlencode(shown)}"
         return page

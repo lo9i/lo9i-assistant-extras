@@ -33,6 +33,7 @@ async def test_search_gives_brief_items(client, fake):
         "assignees": ["me-dev"],
         "labels": ["bug"],
         "comments": 0,
+        "created": "2026-12-01T10:00:00Z",
         "updated": "2026-12-14T10:00:00Z",
         "link": f"https://github.com/{REPO}/issues/1",
     }

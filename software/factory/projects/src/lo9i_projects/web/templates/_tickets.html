@@ -1,73 +1,73 @@
-{# A project's open tickets on one tracker (details.html): the switch between the user's own (`mine`, the default: as
-   the tracker's plugin is signed in, tickets.py) and all of them, the one between GitHub and Jira when it's linked to
-   both, then the table. First drawn empty, it loads itself once the page shows (`loaded`), since the trackers answer
-   through lo9i (/details/tickets). A click on a ticket asks lo9i's web app to work on it (base.html's workOnTicket):
-   the web app asks the user first. The search beside the switches asks the tracker itself (`q`, tickets.py), a moment
-   after typing stops or at once with Enter; it swaps only the rows and their count, so what's being typed stays, and
-   the switches keep it. What the trackers say was written by others: it's only shown, escaped. #}
+{# A project's open tickets on every tracker it's linked to, together, the oldest first, each with its tracker
+   (details.html): the switch between the user's own (`mine`, the default: as each tracker's plugin is signed in,
+   tickets.py) and all of them, the status filter (not done, the default; all, Done too; or one status of those
+   listed), then the table. First drawn empty, it loads itself once the page shows (`loaded`), since the trackers answer
+   through lo9i (/details/tickets). A tracker that can't be read says why in a note above the rows; the others are
+   still listed. A click on a ticket asks lo9i's web app to work on it (base.html's workOnTicket): the web app asks the
+   user first. The search beside the switch asks the trackers themselves (`q`, tickets.py), a moment after typing stops
+   or at once with Enter; it swaps only the rows, the notes, the statuses and the count, so what's being typed stays,
+   and the switch and the filter keep it. What the trackers say was written by others: it's only shown, escaped. #}
+{% set vals = {"p": project.name, "scope": scope} %}
 <section class="table-card card" id="tickets" data-project="{{ project.name }}" data-folder="{{ project.path }}"
-  {% if tracker and not loaded %}hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": tracker, "scope": scope} | tojson }}' hx-include="#tickets-q" hx-trigger="load" hx-swap="outerHTML"{% endif %}>
+  {% if trackers and not loaded %}hx-get="details/tickets" hx-vals='{{ vals | tojson }}' hx-include="#tickets-q, #tickets-status" hx-trigger="load" hx-swap="outerHTML"{% endif %}>
   <header class="toolbar">
     <div>
       <h2 class="text-heading">{{ t('open_tickets') }}</h2>
-      <p class="text-meta">{{ t('tickets_hint') if tracker else t('tickets_none_linked') }}</p>
+      <p class="text-meta">{{ t('tickets_hint') if trackers else t('tickets_none_linked') }}</p>
     </div>
     <div class="buttons">
-      {% if tracker %}
-      <input class="search" id="tickets-q" type="search" name="q" value="{{ q }}" placeholder="{{ t('tickets_search', tracker=t(tracker)) }}"
-        aria-label="{{ t('tickets_search', tracker=t(tracker)) }}" autocomplete="off" spellcheck="false" maxlength="200"
-        hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": tracker, "scope": scope} | tojson }}'
+      {% if trackers %}
+      <input class="search" id="tickets-q" type="search" name="q" value="{{ q }}" placeholder="{{ t('tickets_search') }}"
+        aria-label="{{ t('tickets_search') }}" autocomplete="off" spellcheck="false" maxlength="200"
+        hx-get="details/tickets" hx-vals='{{ vals | tojson }}' hx-include="#tickets-status"
         hx-trigger="input changed delay:300ms, keyup[key=='Enter'], search" hx-sync="this:replace"
-        hx-target="#tickets-body" hx-select="#tickets-body" hx-select-oob="#tickets-count" hx-swap="outerHTML">
+        hx-target="#tickets-body" hx-select="#tickets-body" hx-select-oob="#tickets-count,#tickets-status" hx-swap="outerHTML">
+      <select class="small" id="tickets-status" name="status" aria-label="{{ t('status_filter') }}" title="{{ t('status_filter') }}"
+        hx-get="details/tickets" hx-vals='{{ vals | tojson }}' hx-include="#tickets-q" hx-target="#tickets" hx-swap="outerHTML">
+        <option value=""{{ ' selected' if not status }}>{{ t('status_not_done') }}</option>
+        <option value="*"{{ ' selected' if status == '*' }}>{{ t('status_with_done') }}</option>
+        {% for each in statuses %}<option value="{{ each }}"{{ ' selected' if status == each }}>{{ each }}</option>{% endfor %}
+      </select>
       <div class="tabs" role="tablist" aria-label="{{ t('scope') }}">
         {% for each in ('mine', 'all') %}
         <button role="tab" aria-selected="{{ 'true' if each == scope else 'false' }}" class="{{ 'active' if each == scope }}"
-          hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": tracker, "scope": each} | tojson }}' hx-include="#tickets-q" hx-target="#tickets" hx-swap="outerHTML">{{ t('scope_' + each) }}</button>
+          hx-get="details/tickets" hx-vals='{{ dict(vals, scope=each) | tojson }}' hx-include="#tickets-q, #tickets-status" hx-target="#tickets" hx-swap="outerHTML">{{ t('scope_' + each) }}</button>
         {% endfor %}
       </div>
       {% endif %}
-      {% if trackers | length > 1 %}
-      <div class="tabs" role="tablist" aria-label="{{ t('tracker') }}">
-        {% for each in trackers %}
-        <button role="tab" aria-selected="{{ 'true' if each == tracker else 'false' }}" class="{{ 'active' if each == tracker }}"
-          hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": each, "scope": scope} | tojson }}' hx-include="#tickets-q" hx-target="#tickets" hx-swap="outerHTML">{{ t(each) }}</button>
-        {% endfor %}
-      </div>
-      {% endif %}
-      <span id="tickets-count">{% if loaded and not error and tracker %}<span class="pill" title="{{ t.count('tickets_count', tickets | length) }}">{{ tickets | length }}</span>{% endif %}</span>
+      <span id="tickets-count">{% if loaded and trackers %}<span class="pill" title="{{ t.count('tickets_count', tickets | length) }}">{{ tickets | length }}</span>{% endif %}</span>
     </div>
   </header>
   <div class="scroll" id="tickets-body">
-    {% if not tracker %}
+    {% if not trackers %}
     <p class="empty muted pad">{{ t('tickets_link_hint') }}</p>
-    {% elif error %}
-    <p class="empty muted pad">{{ error }}</p>
     {% else %}
+    {% for note in notes %}<p class="note text-meta">{{ note }}</p>{% endfor %}
     <table class="data-table">
       <thead>
         <tr>
           <th>{{ t('ticket_key') }}</th>
           <th>{{ t('ticket_title') }}</th>
-          <th>{{ t('labels') if tracker == 'github' else t('status') }}</th>
+          <th>{{ t('status') }}</th>
           <th class="hide-narrow">{{ t('assignee') }}</th>
           <th class="hide-narrow">{{ t('updated') }}</th>
         </tr>
       </thead>
       <tbody>
         {% if not loaded %}
-        <tr><td class="empty muted" colspan="5">{{ t('tickets_loading', tracker=t(tracker)) }}</td></tr>
+        <tr><td class="empty muted" colspan="5">{{ t('tickets_loading') }}</td></tr>
         {% else %}
         {% for x in tickets %}
         <tr data-tracker="{{ t(x.tracker) }}" data-tracker-id="{{ x.tracker }}" data-ref="{{ x.ref }}"
             data-title="{{ x.title }}" data-url="{{ x.url }}" onclick="workOnTicket(this)">
-          <td class="nowrap"><span class="mono small">{{ x.key }}</span></td>
+          <td class="nowrap"><span class="source text-meta">{{ t(x.tracker) }}</span> <span class="mono small">{{ x.key }}</span></td>
           <td><button class="row-button">{{ x.title }}</button></td>
-          <td><div class="labels">{% for label in x.status %}<span class="pill">{{ label }}</span>{% else %}<span class="muted small">—</span>{% endfor %}</div></td>
+          <td><div class="labels">{% if x.state %}<span class="pill">{{ x.state }}</span>{% endif %}{% if x.tracker == 'github' %}{% for label in x.status %}<span class="pill">{{ label }}</span>{% endfor %}{% endif %}{% if not x.state and not (x.tracker == 'github' and x.status) %}<span class="muted small">—</span>{% endif %}</div></td>
           <td class="hide-narrow text-label">{{ x.assignee or '—' }}</td>
           <td class="hide-narrow nowrap text-meta">{{ t.ago(x.updated) if x.updated else '—' }}</td>
         </tr>
         {% else %}
-        <tr><td class="empty muted" colspan="5">{{ t('tickets_no_match') if q else t('tickets_empty_mine' if scope == 'mine' else 'tickets_empty', tracker=t(tracker)) }}</td></tr>
+        <tr><td class="empty muted" colspan="5">{{ t('tickets_no_match') if q or status else t('tickets_empty_mine' if scope == 'mine' else 'tickets_empty') }}</td></tr>
         {% endfor %}
         {% endif %}
       </tbody>

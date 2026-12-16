@@ -7,7 +7,9 @@ and a ticket goes to an agent only as background, through lo9i's own dialog (bas
 import json
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -15,8 +17,12 @@ import httpx
 GITHUB = "github"
 JIRA = "jira"
 TRACKERS = (GITHUB, JIRA)
-# How many tickets the table lists: the oldest first.
+# How many tickets the table lists, the oldest first: as many from each tracker, then the oldest of them all.
 LIMIT = 50
+# What GitHub's open issues show as their status (the table lists no closed ones).
+GITHUB_OPEN = "Open"
+# The status filter's choices besides a status of its own: all of them, Done too.
+WITH_DONE = "*"
 # lo9i waits up to a minute for a call; a little more here, so its answer says why.
 TIMEOUT = 70.0
 
@@ -42,6 +48,19 @@ class Ticket:
     assignee: str
     updated: str
     url: str
+    # Jira's status, or GitHub's Open.
+    state: str = ""
+    # When it was opened (ISO), to list both trackers' together; empty from a tracker's plugin too old to say.
+    created: str = ""
+
+
+@dataclass
+class Found:
+    """The tickets of every tracker a project is linked to, the oldest first, and the trackers that couldn't be read
+    (with why)."""
+
+    tickets: list[Ticket] = field(default_factory=list)
+    failed: dict[str, "TicketsError"] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -73,19 +92,55 @@ def belongs(project: Mapping[str, Any], tracker: str, ref: str) -> bool:
     return bool(dash) and prefix.upper() == str(project["jira_project"]).upper() and number.isdigit()
 
 
+def all_tickets(
+    project: Mapping[str, Any],
+    mine: bool = False,
+    text: str = "",
+    status: str = "",
+    env: Mapping[str, str] | None = None,
+) -> Found:
+    """The open tickets of each tracker the project is linked to (read at once), together: the oldest first, at most
+    LIMIT of them all (each tracker gives its LIMIT oldest, so they're the oldest of both). A tracker that can't be read
+    is in `failed`, the others still listed. `status` as open_tickets takes it."""
+    linked = trackers(project)
+    with ThreadPoolExecutor(max_workers=max(len(linked), 1)) as pool:
+        asked = {t: pool.submit(open_tickets, project, t, mine, text, env, status) for t in linked}
+    found = Found()
+    for tracker, future in asked.items():
+        try:
+            found.tickets += future.result()
+        except TicketsError as e:
+            found.failed[tracker] = e
+    # Each tracker's come oldest first; when a tracker's plugin doesn't say when they were opened, they stay so.
+    if all(x.created for x in found.tickets):
+        found.tickets.sort(key=lambda x: _when(x.created))
+    found.tickets = found.tickets[:LIMIT]
+    return found
+
+
+def statuses(found: list[Ticket], picked: str = "") -> list[str]:
+    """The statuses the filter offers: those of the tickets listed, and the one picked."""
+    named = {x.state for x in found if x.state} | ({picked} if picked and picked != WITH_DONE else set())
+    return sorted(named, key=str.casefold)
+
+
 def open_tickets(
     project: Mapping[str, Any],
     tracker: str,
     mine: bool = False,
     text: str = "",
     env: Mapping[str, str] | None = None,
+    status: str = "",
 ) -> list[Ticket]:
     """The project's open tickets on the tracker, the oldest (first created) first; with `mine`, only those assigned
     to the user, as the tracker's plugin is signed in: GitHub's `assignee:@me` (the user of the github plugin's token
     or GitHub CLI login), Jira's `assignee = currentUser()` (the user of the jira plugin's account). With `text`, only
     those the tracker finds it in (GitHub's search words, Jira's `text ~`), searched by the tracker, not among the
-    ones listed. Raises TicketsError."""
+    ones listed. `status` empty, those not done yet (Jira's statusCategory != Done; GitHub's open ones); WITH_DONE,
+    Jira's done ones too; else only those in that status (on GitHub, Open). Raises TicketsError."""
     text = " ".join(text.split())
+    if tracker == GITHUB and status not in ("", WITH_DONE) and status.casefold() != GITHUB_OPEN.casefold():
+        return []
     if tracker == GITHUB:
         assigned = " assignee:@me" if mine else ""
         words = "".join(" " + word for word in _github_words(text))
@@ -95,7 +150,11 @@ def open_tickets(
     if tracker == JIRA:
         assigned = " AND assignee = currentUser()" if mine else ""
         matching = f" AND text ~ {_jql_value(text)}" if text else ""
-        jql = f"project = {_jql_value(project['jira_project'])} AND resolution = Unresolved{assigned}{matching}"
+        if status == WITH_DONE:
+            state = ""
+        else:
+            state = f" AND status = {_jql_value(status)}" if status else " AND statusCategory != Done"
+        jql = f"project = {_jql_value(project['jira_project'])}{state}{assigned}{matching}"
         jql += " ORDER BY created ASC"
         found = _call(JIRA, "search_issues", {"jql": jql, "limit": LIMIT}, env)
         return [_jira(item) for item in _items(found)]
@@ -182,6 +241,8 @@ def _github(item: Mapping[str, Any]) -> Ticket:
         assignee=", ".join(str(a) for a in item.get("assignees") or []),
         updated=str(item.get("updated") or ""),
         url=str(item.get("link") or ""),
+        state=GITHUB_OPEN,
+        created=str(item.get("created") or ""),
     )
 
 
@@ -209,7 +270,18 @@ def _jira(item: Mapping[str, Any]) -> Ticket:
         assignee="" if assignee == "Unassigned" else assignee,
         updated=str(item.get("updated") or ""),
         url=str(item.get("link") or ""),
+        state=str(item.get("status") or ""),
+        created=str(item.get("created") or ""),
     )
+
+
+def _when(iso: str) -> datetime:
+    """A tracker's time, to compare GitHub's (2026-12-01T10:00:00Z) with Jira's (2026-12-01T10:00:00.000+0000)."""
+    try:
+        when = datetime.fromisoformat(iso)
+    except ValueError:
+        return datetime.max.replace(tzinfo=UTC)
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
 def _github_words(text: str) -> list[str]:

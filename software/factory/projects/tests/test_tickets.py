@@ -38,7 +38,7 @@ def test_github_lists_the_repos_open_issues_through_lo9i(lo9i):
     answers["search"] = _answer({"result": [issue]})
     found = tickets.open_tickets(PROJECT, "github", env=ENV)
     assert found == [tickets.Ticket("github", "#12", "me/app#12", "Crash", ["bug"], "ana", "2026-12-01T10:00:00Z",
-                                    "https://github.com/me/app/issues/12")]  # fmt: skip
+                                    "https://github.com/me/app/issues/12", "Open")]  # fmt: skip
     assert calls[0]["url"] == "http://lo9i/plugins/projects/calls"
     assert calls[0]["headers"] == {"Authorization": "Bearer projects.abc", "X-Lo9i-Client": "projects"}
     assert calls[0]["body"]["plugin"] == "github"
@@ -58,15 +58,16 @@ def test_jira_lists_the_projects_unresolved_issues_from_its_text(lo9i):
     answers["search_issues"] = _answer(text=json.dumps([issue]))
     [found] = tickets.open_tickets(PROJECT, "jira", env=ENV)
     assert (found.key, found.title, found.status, found.assignee) == ("APP-7", "Login", ["To Do"], "")
-    assert calls[0]["body"]["arguments"]["jql"].startswith('project = "APP" AND resolution = Unresolved')
+    assert calls[0]["body"]["arguments"]["jql"].startswith('project = "APP" AND statusCategory != Done')
+    assert found.state == "To Do"
     assert "currentUser()" not in calls[0]["body"]["arguments"]["jql"]
     # The user's own: assigned to whoever the jira plugin is signed in as.
     tickets.open_tickets(PROJECT, "jira", mine=True, env=ENV)
-    jql = 'project = "APP" AND resolution = Unresolved AND assignee = currentUser() ORDER BY created ASC'
+    jql = 'project = "APP" AND statusCategory != Done AND assignee = currentUser() ORDER BY created ASC'
     assert calls[1]["body"]["arguments"]["jql"] == jql
     # A search: Jira's text ~, its quotes and backslashes escaped.
     tickets.open_tickets(PROJECT, "jira", text='say "hi" \\ bye', env=ENV)
-    jql = 'project = "APP" AND resolution = Unresolved AND text ~ "say \\"hi\\" \\\\ bye" ORDER BY created ASC'
+    jql = 'project = "APP" AND statusCategory != Done AND text ~ "say \\"hi\\" \\\\ bye" ORDER BY created ASC'
     assert calls[2]["body"]["arguments"]["jql"] == jql
 
 
@@ -113,3 +114,49 @@ def test_github_lists_the_repos_open_pull_requests_through_lo9i(lo9i):
     # The user's own: those opened by whoever the github plugin is signed in as.
     tickets.open_prs(PROJECT, mine=True, env=ENV)
     assert calls[1]["body"]["arguments"]["query"] == "is:pr is:open repo:me/app author:@me sort:updated-desc"
+
+
+def test_the_status_filter_goes_to_jiras_jql_and_github_has_only_open(lo9i):
+    calls, answers = lo9i
+    answers["search_issues"] = _answer({"result": []})
+    answers["search"] = _answer({"result": []})
+    tickets.open_tickets(PROJECT, "jira", status=tickets.WITH_DONE, env=ENV)
+    assert calls[-1]["body"]["arguments"]["jql"] == 'project = "APP" ORDER BY created ASC'
+    tickets.open_tickets(PROJECT, "jira", status='In "Review"', env=ENV)
+    assert (
+        calls[-1]["body"]["arguments"]["jql"] == 'project = "APP" AND status = "In \\"Review\\"" ORDER BY created ASC'
+    )
+    # GitHub's are all Open: another status asks it nothing; Done too still lists only open ones.
+    count = len(calls)
+    assert tickets.open_tickets(PROJECT, "github", status="In Review", env=ENV) == [] and len(calls) == count
+    tickets.open_tickets(PROJECT, "github", status="open", env=ENV)
+    tickets.open_tickets(PROJECT, "github", status=tickets.WITH_DONE, env=ENV)
+    assert [c["body"]["arguments"]["query"] for c in calls[-2:]] == [
+        "is:issue is:open repo:me/app sort:created-asc"
+    ] * 2
+
+
+def test_both_trackers_together_the_oldest_first_and_one_failing_leaves_the_other(lo9i):
+    calls, answers = lo9i
+    issues = [{"ref": f"me/app#{n}", "title": "t", "created": f"2026-11-0{n}T10:00:00Z"} for n in (2, 4)]
+    jira = [{"key": f"APP-{n}", "summary": "t", "status": "To Do", "created": f"2026-11-0{n}T09:00:00.000-0300"}
+            for n in (1, 3)]  # fmt: skip
+    answers["search"] = _answer({"result": issues})
+    answers["search_issues"] = _answer({"result": jira})
+    found = tickets.all_tickets(PROJECT, mine=True, text="x", status="", env=ENV)
+    assert [x.ref for x in found.tickets] == ["APP-1", "me/app#2", "APP-3", "me/app#4"] and not found.failed
+    assert {c["body"]["tool"] for c in calls} == {"search", "search_issues"}
+    assert tickets.statuses(found.tickets) == ["Open", "To Do"]
+    assert tickets.statuses(found.tickets, "Blocked") == ["Blocked", "Open", "To Do"]
+    # At most LIMIT of them all.
+    many = [{"ref": f"me/app#{n}", "title": "t", "created": f"2026-10-01T10:{n:02d}:00Z"} for n in range(50)]
+    answers["search"] = _answer({"result": many})
+    found = tickets.all_tickets(PROJECT, env=ENV)
+    assert len(found.tickets) == tickets.LIMIT and found.tickets[0].ref == "me/app#0"
+    # A tracker that can't be read is said, the other still listed.
+    answers["search"] = _answer(text="Issues are disabled for this repo", is_error=True)
+    found = tickets.all_tickets(PROJECT, env=ENV)
+    assert [x.ref for x in found.tickets] == ["APP-1", "APP-3"] and str(found.failed["github"]).startswith("Issues")
+    # A tracker's plugin that doesn't say when they were opened: each tracker's own order, GitHub's first.
+    answers["search"] = _answer({"result": [{"ref": "me/app#9", "title": "t"}]})
+    assert [x.ref for x in tickets.all_tickets(PROJECT, env=ENV).tickets] == ["me/app#9", "APP-1", "APP-3"]

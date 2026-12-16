@@ -15,8 +15,8 @@ TIMEOUT = 30
 PAGE = 100
 MAX_RESULTS = 100
 # The issue's fields the lists show.
-LIST_FIELDS = ["summary", "status", "priority", "project", "issuetype", "assignee", "updated"]
-ISSUE_FIELDS = [*LIST_FIELDS, "description", "reporter", "created", "labels", "duedate", "resolution"]
+LIST_FIELDS = ["summary", "status", "priority", "project", "issuetype", "assignee", "created", "updated"]
+ISSUE_FIELDS = [*LIST_FIELDS, "description", "reporter", "labels", "duedate", "resolution"]
 RECENT_COMMENTS = 5
 # What the user may say to leave an issue without an assignee.
 NOBODY = {"", "none", "nobody", "unassigned", "unassign", "no one", "noone"}
@@ -244,6 +244,7 @@ class Jira:
             "type": _named(fields.get("issuetype")),
             "project": project.get("key") or project.get("name") or "",
             "assignee": _name(fields.get("assignee")) or "Unassigned",
+            "created": fields.get("created") or "",
             "updated": fields.get("updated") or "",
             "link": self.link(issue.get("key", "")),
         }

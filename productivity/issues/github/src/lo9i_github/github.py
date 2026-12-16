@@ -318,6 +318,7 @@ def _brief(item: dict) -> dict:
         "assignees": [_login(u) for u in item.get("assignees") or []],
         "labels": _labels(item),
         "comments": item.get("comments", 0),
+        "created": item.get("created_at") or "",
         "updated": item.get("updated_at") or "",
         "link": item.get("html_url") or "",
     }

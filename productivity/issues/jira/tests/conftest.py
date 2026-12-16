@@ -33,6 +33,7 @@ def issue(key: str, summary: str, status: str = "To Do", **fields) -> dict:
             "issuetype": {"name": "Bug"},
             "project": {"key": key.split("-")[0], "name": "Project"},
             "assignee": ME,
+            "created": "2026-12-01T10:00:00.000+0000",
             "updated": "2026-12-14T10:00:00.000+0000",
             **fields,
         },
