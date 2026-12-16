@@ -352,6 +352,8 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
 /* A project's page (details.html): the way back above its name, and the tickets' table (_tickets.html). */
 .title-block { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .title-block .back { margin-left: 5px; text-decoration: none; }
+.title-block .title-row { min-width: 0; display: flex; align-items: center; gap: 12px; }
+.title-block .title-row button { flex: none; }
 .title-block .back:hover { color: var(--color-text-primary); }
 .table-card .empty.pad { padding: 32px 24px; text-align: center; }
 .data-table .labels { display: flex; flex-wrap: wrap; gap: 4px; }

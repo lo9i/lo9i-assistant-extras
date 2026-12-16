@@ -171,9 +171,16 @@ def _problem(conn: sqlite3.Connection, t: Words, values: dict, current: str | No
     return _links_problem(t, values)
 
 
-def _edit_form(request: Request, values: dict, error: str | None, original: str | None = None) -> HTMLResponse:
+def _edit_form(
+    request: Request, values: dict, error: str | None, original: str | None = None, back: str = ""
+) -> HTMLResponse:
     """The form again, with its error, in the panel."""
-    return _render(request, "_form.html", p=values, original=original, error=error)
+    return _render(request, "_form.html", p=values, original=original, error=error, back=back)
+
+
+def _back(asked: str) -> str:
+    """Where an edit goes back to: `details`, the project's page, or "" for the Projects page."""
+    return "details" if asked == "details" else ""
 
 
 def _folder_error(t: Words, e: folders.FolderError) -> str:
@@ -190,6 +197,11 @@ def _show(request: Request, name: str | None = None) -> Response:
     """Read the page again, with project `name` picked (the first when none is)."""
     place = f"?p={quote(name)}" if name else ""
     return Response(headers={"HX-Redirect": f"{request.scope.get('root_path', '')}/{place}"})
+
+
+def _show_details(request: Request, name: str) -> Response:
+    """Read project `name`'s own page again (details.html): its trackers, tickets and card as they are now."""
+    return Response(headers={"HX-Redirect": f"{request.scope.get('root_path', '')}/details?p={quote(name)}"})
 
 
 # The most of a ticket's text lo9i's web app takes for the brief (its clients/web lib/pages.ts, TICKET_TEXT_MAX).
@@ -370,10 +382,12 @@ def _routes(app: FastAPI) -> None:
         return _show(request, values["name"])
 
     @app.get("/edit", response_class=HTMLResponse)
-    def edit(request: Request, conn: Conn, name: str) -> HTMLResponse:
+    def edit(request: Request, conn: Conn, name: str, back: str = "") -> HTMLResponse:
+        """The project's form, in the popup; `back` is details when it's opened from the project's page, which saving
+        then reads again (under its new name, if it changed) instead of the Projects page."""
         project = store.get(conn, name)
         values = {k: project[k] or "" for k in store.FIELDS if k != "host"}
-        return _render(request, "_form.html", p=values, original=project["name"], error=None)
+        return _edit_form(request, values, None, project["name"], _back(back))
 
     @app.post("/edit", response_class=HTMLResponse)
     def update(
@@ -386,10 +400,11 @@ def _routes(app: FastAPI) -> None:
         description: Text = "",
         github_repo: Text = "",
         jira_project: Text = "",
+        back: Text = "",
     ) -> Response:
-        values = _form_values(name, path, remote, description, github_repo, jira_project)
+        values, back = _form_values(name, path, remote, description, github_repo, jira_project), _back(back)
         if error := _problem(conn, _words(request), values, current=original):
-            return _edit_form(request, values, error, original)
+            return _edit_form(request, values, error, original, back)
         # Emptied, an optional field is cleared; the remote is read from origin again, and the GitHub repository
         # from the remote (store.get).
         changes = {k: v or None for k, v in values.items()}
@@ -398,8 +413,8 @@ def _routes(app: FastAPI) -> None:
             if not project["remote"]:
                 project = store.update(conn, project["name"], {"remote": git.remote(project["path"])})
         except store.ProjectError as e:
-            return _edit_form(request, values, str(e), original)
-        return _show(request, project["name"])
+            return _edit_form(request, values, str(e), original, back)
+        return _show_details(request, project["name"]) if back else _show(request, project["name"])
 
     @app.post("/remove")
     def remove(request: Request, conn: Conn, name: Text) -> Response:

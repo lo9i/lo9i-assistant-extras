@@ -85,7 +85,7 @@
       picks.get(data.id)(typeof data.folder === "string" ? data.folder : null);
       picks.delete(data.id);
     });
-    // The popup where projects are added and edited (projects.html): it opens when #panel fills and empties when it
+    // The popup where projects are added and edited (projects.html, and a project's page, details.html): it opens when #panel fills and empties when it
     // closes, by Cancel, Esc or a click on the backdrop. lo9i's folder picker opens over it: the web app draws it
     // around this page's frame.
     const dialog = document.getElementById("dialog");

@@ -1,10 +1,12 @@
 {# Adding an existing repository (no `original`; its folder picked in lo9i's folder picker) or editing a project, in
    the popup: a label and a field per row. Change picks the folder again: adding, the form is read again from the
-   new one (its name and remote); editing, only the folder changes. #}
+   new one (its name and remote); editing, only the folder changes. Opened from a project's page (`back`), saving reads
+   that page again. #}
 <div class="panel">
   <header><h2 id="dialog-title">{{ t('edit_title', name=original) if original else t('add_existing') }}</h2></header>
   <form class="panel" hx-post="{{ 'edit' if original else 'new' }}" hx-target="#panel" hx-disabled-elt="find button[type=submit]">
     {% if original %}<input type="hidden" name="original" value="{{ original }}">{% endif %}
+    {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
     <div class="field-rows">
       <label><span>{{ t('folder') }}</span></label>
       <div class="picked">

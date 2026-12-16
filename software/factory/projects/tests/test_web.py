@@ -434,3 +434,24 @@ def test_a_tickets_text_is_read_only_for_the_projects_own(client, repo, monkeypa
     assert answer.status_code == 200 and len(answer.json()["text"]) == 20000
     other = client.get("/details/ticket", params={"p": "App", "tracker": "github", "ref": "them/app#1"})
     assert other.status_code == 404
+
+
+def test_a_projects_page_edits_it_in_the_same_popup_and_reads_itself_again(client, db, repo):
+    _linked(client, repo)
+    details = client.get("/details", params={"p": "App"}).text
+    # Edit beside its name, opening the Projects page's popup.
+    assert re.search(r'<h1>App</h1>\s*<button class="small" hx-get="edit"', details)
+    assert '"back": "details"' in details and 'id="dialog"' in details and 'id="panel"' in details
+    form = client.get("/edit", params={"name": "App", "back": "details"}).text
+    assert 'hx-post="edit"' in form and 'name="back" value="details"' in form
+    assert 'name="back"' not in client.get("/edit", params={"name": "App"}).text
+    # Saved, the page is read again under its new name, with the trackers it's linked to now.
+    data = {"original": "App", "name": "Shop", "path": str(repo), "jira_project": "", "back": "details"}
+    saved = client.post("/edit", data=data)
+    assert saved.headers["HX-Redirect"] == "/details?p=Shop"
+    assert projects(db)["Shop"]["jira_project"] is None
+    page = client.get("/details", params={"p": "Shop"}).text
+    assert "<h1>Shop</h1>" in page and ">Jira</button>" not in page
+    # A problem keeps the form, and where it goes back to.
+    bad = client.post("/edit", data=data | {"original": "Shop", "path": "/nowhere"}).text
+    assert 'name="back" value="details"' in bad
