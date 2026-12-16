@@ -1,9 +1,16 @@
+import asyncio
 import json
+import threading
 from types import SimpleNamespace
+from typing import Any
 
 from mcp import Client
+from mcp.client.extension import ClientExtension, NotificationBinding
+from pydantic import BaseModel
 
-from lo9i_youtube import downloads, mcp_server, transcripts
+from lo9i_youtube import background, downloads, mcp_server, transcripts
+
+ORIGIN = {"user_id": "owner", "thread_id": "t1", "channel": "telegram"}
 
 
 async def _call(tool, /, **args):
@@ -71,3 +78,90 @@ async def test_errors_reach_the_agent(monkeypatch):
     monkeypatch.setattr(downloads, "video", video)
     _, result = await _call("download_video", url="abc")
     assert result.is_error and "Video unavailable" in result.content[0].text
+
+
+class _Params(BaseModel, extra="allow"):
+    pass
+
+
+class _Lo9i(ClientExtension):
+    """lo9i's side of background work: records the notifications it gets."""
+
+    identifier = "lo9i/background"
+
+    def __init__(self) -> None:
+        self.told: list[tuple[str, dict[str, Any]]] = []
+        self.finished = asyncio.Event()
+        self.expected = 1
+
+    def notifications(self):
+        return [
+            NotificationBinding(method=background.STARTED, params_type=_Params, handler=self._got(background.STARTED)),
+            NotificationBinding(
+                method=background.FINISHED, params_type=_Params, handler=self._got(background.FINISHED)
+            ),
+        ]
+
+    def _got(self, method):
+        async def handler(params):
+            self.told.append((method, params.model_dump()))
+            if sum(m == background.FINISHED for m, _ in self.told) == self.expected:
+                self.finished.set()
+
+        return handler
+
+
+async def test_downloads_from_lo9i_run_in_the_background_several_at_once(monkeypatch, tmp_path):
+    monkeypatch.setenv("YOUTUBE_DIR", str(tmp_path))
+    # Each download waits until the other is running too: done one at a time, neither would end.
+    both = threading.Barrier(2, timeout=5)
+
+    def video(url, max_height):
+        both.wait()
+        return downloads.Download("Zoo", str(tmp_path / "Zoo [abc].mp4"), 12.3)
+
+    def audio(url):
+        both.wait()
+        return downloads.Download("Zoo", str(tmp_path / "Zoo [abc].mp3"), 1.5)
+
+    monkeypatch.setattr(downloads, "video", video)
+    monkeypatch.setattr(downloads, "audio", audio)
+    lo9i = _Lo9i()
+    lo9i.expected = 2
+    async with Client(mcp_server.mcp, extensions=[lo9i], mode="legacy") as client:
+        meta = {background.ORIGIN: ORIGIN}
+        results = await asyncio.gather(
+            client.call_tool("download_video", {"url": "abc"}, meta=meta),
+            client.call_tool("download_audio", {"url": "abc"}, meta=meta),
+        )
+        started = [json.loads(r.content[0].text) for r in results]
+        await asyncio.wait_for(lo9i.finished.wait(), 5)
+
+    assert all(s["started"] and s["folder"] == str(tmp_path) for s in started)
+    works = {s["work"] for s in started}
+    assert len(works) == 2
+    assert {p["work"] for m, p in lo9i.told if m == background.STARTED} == works
+    finished = {p["work"]: p for m, p in lo9i.told if m == background.FINISHED}
+    assert set(finished) == works
+    assert all(p["origin"] == ORIGIN and p["ok"] for p in finished.values())
+    assert {p["text"] for p in finished.values()} == {
+        f"Downloaded Zoo to {tmp_path / 'Zoo [abc].mp4'} (12.3 MB).",
+        f"Downloaded Zoo to {tmp_path / 'Zoo [abc].mp3'} (1.5 MB).",
+    }
+
+
+async def test_a_background_download_that_fails_tells_why(monkeypatch, tmp_path):
+    monkeypatch.setenv("YOUTUBE_DIR", str(tmp_path))
+
+    def video(url, max_height):
+        raise downloads.DownloadError("[youtube] abc: Video unavailable")
+
+    monkeypatch.setattr(downloads, "video", video)
+    lo9i = _Lo9i()
+    async with Client(mcp_server.mcp, extensions=[lo9i], mode="legacy") as client:
+        result = await client.call_tool("download_video", {"url": "abc"}, meta={background.ORIGIN: ORIGIN})
+        await asyncio.wait_for(lo9i.finished.wait(), 5)
+
+    assert not result.is_error
+    _, ended = lo9i.told[-1]
+    assert ended["ok"] is False and "Video unavailable" in ended["text"] and ended["origin"] == ORIGIN

@@ -21,4 +21,4 @@ A long transcript comes in parts (`parts` is more than 1): call `get_transcript`
 
 When the user shares a YouTube link without saying what they want, ask whether they want a summary or a download.
 
-A download takes from seconds to a few minutes. When it's done, tell the user the file's name and folder: you can't send them the file. A playlist link without a video in it is refused; ask which video they mean. Download one video per request unless the user asks for several.
+A download takes from seconds to a few minutes, so `download_video` and `download_audio` go on in the background: they return `started` and the folder at once, and the user is told when each is done, with the file's path. Say it has started and where it will land; don't wait for it, and start several at once when the user asks for several. You can't send them the file. A playlist link without a video in it is refused; ask which video they mean. Download one video per request unless the user asks for several.
