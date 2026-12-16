@@ -6,6 +6,7 @@ import re
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import git
 
@@ -81,13 +82,31 @@ def github_repo(value: str | None) -> str | None:
     return repo
 
 
-def jira_project(value: str | None) -> str | None:
-    """A Jira project's key, in capitals (BACK); None for empty."""
-    if not (value := (value or "").strip().upper()):
+def jira_key_from_link(value: str) -> str | None:
+    """The project key in a Jira link: …/projects/DA/…, …/browse/DA or …/browse/DA-123 (an issue's, the part
+    before the dash); None when it's no such link."""
+    if "/" not in value:
         return None
-    if not JIRA_KEY.match(value):
-        raise ProjectError(f"{value!r} isn't a Jira project key, such as BACK (letters, digits and _)")
-    return value
+    parts = [p for p in urlsplit(value if "//" in value else f"//{value}").path.split("/") if p]
+    for i, part in enumerate(parts[:-1]):
+        if part.lower() == "projects":
+            return parts[i + 1].upper()
+        if part.lower() == "browse":
+            return parts[i + 1].split("-", 1)[0].upper()
+    return None
+
+
+def jira_project(value: str | None) -> str | None:
+    """A Jira project's key, in capitals (BACK), from the key or a Jira link to the project or one of its
+    issues; None for empty."""
+    if not (given := (value or "").strip()):
+        return None
+    key = jira_key_from_link(given) or given.upper()
+    if not JIRA_KEY.match(key):
+        raise ProjectError(
+            f"{given!r} isn't a Jira project key, such as BACK (letters, digits and _), or a link to the project"
+        )
+    return key
 
 
 def _linked(conn: sqlite3.Connection, project: dict) -> dict:

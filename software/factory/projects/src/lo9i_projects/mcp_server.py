@@ -14,10 +14,10 @@ from . import git, store
 INSTRUCTIONS = """\
 The user's code projects: each has a unique name, a local folder (path), and optionally a git remote, a
 description, the host it deploys to, and the trackers it's linked to: github_repo (owner/repo, read from a
-github.com remote when not given) and jira_project (a Jira project key, such as BACK). A project's issues or tickets
-come from its linked trackers: github_repo's through the github plugin (mcp__github__*, repo set to it), jira_project's
-through the jira plugin (mcp__jira__*, `project = KEY` in JQL). Its pull requests always come from GitHub
-(github_repo). Removing a project only forgets it; its folder stays. project_status reads its git state. Errors say
+github.com remote when not given) and jira_project (a Jira project key, such as BACK; a Jira link works). A
+project's issues or tickets come from its linked trackers: github_repo's through the github plugin (mcp__github__*,
+repo set to it), jira_project's through the jira plugin (mcp__jira__*, `project = KEY` in JQL). Its pull requests
+always come from GitHub (github_repo). Removing a project only forgets it; its folder stays. project_status reads its git state. Errors say
 what to correct.
 """
 
@@ -28,7 +28,7 @@ GITHUB = (
     "The GitHub repository its issues and pull requests are in, owner/repo (a github.com link works); "
     "read from the remote when it's on github.com"
 )
-JIRA = "The key of the Jira project its tickets are in, such as BACK"
+JIRA = "The key of the Jira project its tickets are in, such as BACK (a link to the project or one of its issues works)"
 
 
 @contextmanager

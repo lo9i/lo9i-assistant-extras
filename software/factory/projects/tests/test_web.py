@@ -304,8 +304,13 @@ def test_links_that_arent_ones_are_said_in_the_form(client, db, repo, home):
         "/new/create?lang=en", data={"name": "x", "parent": str(home / "projects"), "jira_project": "B-1"}
     )
     assert "a Jira project key, such as BACK" in bad.text and not (home / "projects" / "x").exists()
+    assert "or a link to the project" in bad.text
     created = client.post("/new/create", data={"name": "x", "parent": str(home / "projects"), "jira_project": "web"})
     assert created.headers["HX-Redirect"] == "/?p=x" and projects(db)["x"]["jira_project"] == "WEB"
+    link = "https://x.atlassian.net/jira/software/projects/DA/boards/2542"
+    edit = {"original": "x", "name": "x", "path": str(home / "projects" / "x"), "jira_project": link}
+    client.post("/edit", data=edit)
+    assert projects(db)["x"]["jira_project"] == "DA"
 
 
 def test_the_details_link_to_the_trackers_in_a_new_tab(client, db, repo, tmp_path, monkeypatch):

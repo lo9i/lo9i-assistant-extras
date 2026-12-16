@@ -123,3 +123,35 @@ def test_an_older_database_gets_the_new_fields_and_keeps_its_projects(tmp_path):
         assert store.get(conn, "App")["github_repo"] == "octo/app"
     finally:
         conn.close()
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        "https://drchrono.atlassian.net/jira/software/projects/DA/boards/2542",
+        "https://x.atlassian.net/jira/software/projects/DA/issues",
+        "https://x.atlassian.net/browse/DA-123",
+        "https://x.atlassian.net/projects/DA",
+        "x.atlassian.net/browse/da-7?focusedCommentId=1",
+        "https://x.atlassian.net/browse/DA",
+        "DA",
+        " da ",
+    ],
+)
+def test_a_jira_project_is_its_key_or_a_link_to_it(given):
+    assert store.jira_project(given) == "DA"
+
+
+@pytest.mark.parametrize(
+    "given", ["DA-123", "https://x.atlassian.net/jira/your-work", "https://x.atlassian.net/projects/", "D A"]
+)
+def test_what_isnt_a_jira_key_or_project_link_is_refused(given):
+    with pytest.raises(ProjectError, match=r"isn't a Jira project key.*or a link"):
+        store.jira_project(given)
+
+
+def test_a_jira_link_is_kept_as_its_key(conn, tmp_path):
+    project = store.add(conn, "a", str(tmp_path), jira="https://x.atlassian.net/browse/DA-123")
+    assert project["jira_project"] == "DA"
+    updated = store.update(conn, "a", {"jira_project": "https://x.atlassian.net/jira/software/projects/WEB/boards/1"})
+    assert updated["jira_project"] == "WEB"
