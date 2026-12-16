@@ -86,7 +86,7 @@ button, input { font: inherit; color: inherit; margin: 0; }
 .topbar h1 { font-size: var(--font-size-xl); font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
 .topbar .actions { flex: none; display: flex; align-items: center; gap: 12px; }
 .screen { max-width: 1600px; margin: 0 auto; padding: 0 16px 16px; }
-.best-line { min-height: 1.4em; margin: 0 0 12px; }
+.best-line { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .best-line strong { color: var(--color-text-primary); font-weight: 600; }
 /* The Ask card (ask.js): lo9i draws the card itself, in the same glass as these; the column's gap spaces it. */
 .ask-slot:empty { display: none; }
