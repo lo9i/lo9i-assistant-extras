@@ -17,8 +17,8 @@ description, the host it deploys to, and the trackers it's linked to: github_rep
 github.com remote when not given) and jira_project (a Jira project key, such as BACK; a Jira link works). A
 project's issues or tickets come from its linked trackers: github_repo's through the github plugin (mcp__github__*,
 repo set to it), jira_project's through the jira plugin (mcp__jira__*, `project = KEY` in JQL). Its pull requests
-always come from GitHub (github_repo). Removing a project only forgets it; its folder stays. project_status reads its git state. Errors say
-what to correct.
+always come from GitHub (github_repo). Removing a project only forgets it; its folder stays. project_status reads its
+git state. Errors say what to correct.
 """
 
 mcp = MCPServer("projects", instructions=INSTRUCTIONS)
