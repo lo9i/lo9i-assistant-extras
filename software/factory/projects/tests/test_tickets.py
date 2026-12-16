@@ -42,13 +42,13 @@ def test_github_lists_the_repos_open_issues_through_lo9i(lo9i):
     assert calls[0]["url"] == "http://lo9i/plugins/projects/calls"
     assert calls[0]["headers"] == {"Authorization": "Bearer projects.abc", "X-Lo9i-Client": "projects"}
     assert calls[0]["body"]["plugin"] == "github"
-    assert calls[0]["body"]["arguments"]["query"] == "is:issue is:open repo:me/app sort:updated-desc"
+    assert calls[0]["body"]["arguments"]["query"] == "is:issue is:open repo:me/app sort:created-asc"
     # The user's own: assigned to whoever the github plugin is signed in as.
     tickets.open_tickets(PROJECT, "github", mine=True, env=ENV)
-    assert calls[1]["body"]["arguments"]["query"] == "is:issue is:open repo:me/app assignee:@me sort:updated-desc"
+    assert calls[1]["body"]["arguments"]["query"] == "is:issue is:open repo:me/app assignee:@me sort:created-asc"
     # A search: its words go to GitHub, each quoted (quotes dropped), so none can change the repo or the state.
     tickets.open_tickets(PROJECT, "github", mine=True, text=' login  "crash" repo:other/x is:closed ', env=ENV)
-    query = 'is:issue is:open repo:me/app assignee:@me "login" "crash" "repo:other/x" "is:closed" sort:updated-desc'
+    query = 'is:issue is:open repo:me/app assignee:@me "login" "crash" "repo:other/x" "is:closed" sort:created-asc'
     assert calls[2]["body"]["arguments"]["query"] == query
 
 
@@ -62,11 +62,11 @@ def test_jira_lists_the_projects_unresolved_issues_from_its_text(lo9i):
     assert "currentUser()" not in calls[0]["body"]["arguments"]["jql"]
     # The user's own: assigned to whoever the jira plugin is signed in as.
     tickets.open_tickets(PROJECT, "jira", mine=True, env=ENV)
-    jql = 'project = "APP" AND resolution = Unresolved AND assignee = currentUser() ORDER BY updated DESC'
+    jql = 'project = "APP" AND resolution = Unresolved AND assignee = currentUser() ORDER BY created ASC'
     assert calls[1]["body"]["arguments"]["jql"] == jql
     # A search: Jira's text ~, its quotes and backslashes escaped.
     tickets.open_tickets(PROJECT, "jira", text='say "hi" \\ bye', env=ENV)
-    jql = 'project = "APP" AND resolution = Unresolved AND text ~ "say \\"hi\\" \\\\ bye" ORDER BY updated DESC'
+    jql = 'project = "APP" AND resolution = Unresolved AND text ~ "say \\"hi\\" \\\\ bye" ORDER BY created ASC'
     assert calls[2]["body"]["arguments"]["jql"] == jql
 
 

@@ -385,7 +385,7 @@ wheels = [
 
 [[package]]
 name = "lo9i-projects"
-version = "0.9.4"
+version = "0.9.5"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

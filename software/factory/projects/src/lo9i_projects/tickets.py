@@ -15,7 +15,7 @@ import httpx
 GITHUB = "github"
 JIRA = "jira"
 TRACKERS = (GITHUB, JIRA)
-# How many tickets the table lists: the most recently updated.
+# How many tickets the table lists: the oldest first.
 LIMIT = 50
 # lo9i waits up to a minute for a call; a little more here, so its answer says why.
 TIMEOUT = 70.0
@@ -69,7 +69,7 @@ def open_tickets(
     text: str = "",
     env: Mapping[str, str] | None = None,
 ) -> list[Ticket]:
-    """The project's open tickets on the tracker, the most recently updated first; with `mine`, only those assigned
+    """The project's open tickets on the tracker, the oldest (first created) first; with `mine`, only those assigned
     to the user, as the tracker's plugin is signed in: GitHub's `assignee:@me` (the user of the github plugin's token
     or GitHub CLI login), Jira's `assignee = currentUser()` (the user of the jira plugin's account). With `text`, only
     those the tracker finds it in (GitHub's search words, Jira's `text ~`), searched by the tracker, not among the
@@ -78,14 +78,14 @@ def open_tickets(
     if tracker == GITHUB:
         assigned = " assignee:@me" if mine else ""
         words = "".join(" " + word for word in _github_words(text))
-        query = f"is:issue is:open repo:{project['github_repo']}{assigned}{words} sort:updated-desc"
+        query = f"is:issue is:open repo:{project['github_repo']}{assigned}{words} sort:created-asc"
         found = _call(GITHUB, "search", {"query": query, "limit": LIMIT}, env)
         return [_github(item) for item in _items(found)]
     if tracker == JIRA:
         assigned = " AND assignee = currentUser()" if mine else ""
         matching = f" AND text ~ {_jql_value(text)}" if text else ""
         jql = f"project = {_jql_value(project['jira_project'])} AND resolution = Unresolved{assigned}{matching}"
-        jql += " ORDER BY updated DESC"
+        jql += " ORDER BY created ASC"
         found = _call(JIRA, "search_issues", {"jql": jql, "limit": LIMIT}, env)
         return [_jira(item) for item in _items(found)]
     raise TicketsError(f"{tracker} isn't a tracker.")
