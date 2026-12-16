@@ -259,7 +259,10 @@ def test_laid_out_as_lo9is_devices_page(client, db, repo):
     assert "<h1>Proyectos</h1>" in head and 'hx-get="new"' in head and "+ Agregar" in head
     card = re.search(r'<section class="table-card card">(.*?)</section>', page, re.S).group(1)
     assert 'hx-get="new"' not in card
-    assert '<h2 class="text-heading">Tus proyectos</h2>' in card and "Doble clic en uno para ver sus detalles y tickets." in card
+    assert (
+        '<h2 class="text-heading">Tus proyectos</h2>' in card
+        and "Doble clic en uno para ver sus detalles y tickets." in card
+    )
     assert re.search(r'<span class="pill"[^>]*>1</span>', card)
     assert "Your projects" in client.get("/?lang=en").text
 
@@ -343,7 +346,7 @@ def test_details_opens_the_picked_projects_page(client, repo):
     assert 'class="details card" id="detail"' in details and "askRemove(this" not in details
     assert 'role="tablist"' in details and ">GitHub</button>" in details and ">Jira</button>" in details
     # The user's own tickets first, with Mine | All beside the trackers.
-    assert '"scope": "mine", "tracker": "github"}\' hx-trigger="load"' in details
+    assert '"scope": "mine", "tracker": "github"}\' hx-include="#tickets-q" hx-trigger="load"' in details
     picked = r'aria-selected="true" class="active"\s+hx-get="details/tickets" hx-vals=\'[^\']*"scope": "mine", "tracker'
     assert re.search(picked, details)
     assert ">Mine</button>" in details and ">All</button>" in details
@@ -353,7 +356,7 @@ def test_mine_or_all_tickets_and_mines_empty_state(client, repo, monkeypatch):
     _linked(client, repo)
     asked = []
 
-    def found(project, tracker, mine):
+    def found(project, tracker, mine, text):
         asked.append((tracker, mine))
         return []
 
@@ -370,12 +373,40 @@ def test_mine_or_all_tickets_and_mines_empty_state(client, repo, monkeypatch):
     assert asked == [("jira", True), ("jira", False), ("github", True)]
 
 
+def test_the_tickets_search_asks_the_tracker_and_the_address_keeps_it(client, repo, monkeypatch):
+    _linked(client, repo)
+    asked = []
+
+    def found(project, tracker, mine, text):
+        asked.append((tracker, mine, text))
+        return []
+
+    monkeypatch.setattr(tickets, "open_tickets", found)
+    card = client.get("/details/tickets", params={"p": "App", "tracker": "jira", "scope": "all", "q": "  log  in "})
+    assert asked == [("jira", False, "log in")] and "No tickets match." in card.text
+    assert card.headers["HX-Replace-Url"] == "/details?p=App&tracker=jira&scope=all&q=log+in"
+    # The box keeps it, beside the switches, which send it along; typing swaps only the rows and their count.
+    box = re.search(r'<input class="search" id="tickets-q"[^>]*>', card.text).group(0)
+    assert 'name="q" value="log in"' in box
+    assert "hx-trigger=\"input changed delay:300ms, keyup[key=='Enter'], search\"" in box
+    assert 'hx-target="#tickets-body" hx-select="#tickets-body" hx-select-oob="#tickets-count"' in box
+    assert card.text.count('hx-include="#tickets-q"') == 4 and 'id="tickets-body"' in card.text
+    # Cleared, the usual list and address.
+    cleared = client.get("/details/tickets", params={"p": "App", "tracker": "jira", "scope": "all", "q": ""})
+    assert asked[-1] == ("jira", False, "") and "No open tickets on Jira." in cleared.text
+    assert cleared.headers["HX-Replace-Url"] == "/details?p=App&tracker=jira&scope=all"
+    # A reload of the page keeps the search for the tickets it loads.
+    page = client.get("/details", params={"p": "App", "tracker": "jira", "q": "log in"}).text
+    assert 'value="log in"' in page and 'hx-include="#tickets-q" hx-trigger="load"' in page
+
+
 def test_the_tickets_show_with_no_switch_for_one_tracker(client, repo, monkeypatch):
     _linked(client, repo, jira="")
     found = [tickets.Ticket("github", "#12", "me/app#12", "<b>Crash</b>", ["bug"], "ana", "2026-12-01T10:00:00Z", "")]
-    monkeypatch.setattr(tickets, "open_tickets", lambda project, tracker, mine: found)
+    monkeypatch.setattr(tickets, "open_tickets", lambda project, tracker, mine, text: found)
     card = client.get("/details/tickets", params={"p": "App", "tracker": "jira"}).text
-    assert 'aria-label="Tracker"' not in card and 'aria-label="Whose tickets"' in card and "hx-trigger" not in card
+    assert 'aria-label="Tracker"' not in card and 'aria-label="Whose tickets"' in card
+    assert 'hx-trigger="load"' not in card
     assert "&lt;b&gt;Crash&lt;/b&gt;" in card and ">bug<" in card and 'data-ref="me/app#12"' in card
     assert 'onclick="workOnTicket(this)"' in card
     headers = re.findall(r"<th[^>]*>(.*?)</th>", card)
@@ -385,7 +416,7 @@ def test_the_tickets_show_with_no_switch_for_one_tracker(client, repo, monkeypat
 def test_tickets_that_cant_be_read_say_why_and_an_unlinked_project_says_how(client, repo, monkeypatch):
     _linked(client, repo, github="", jira="APP")
 
-    def fails(project, tracker, mine):
+    def fails(project, tracker, mine, text):
         raise tickets.TicketsError("jira isn't installed, or is off.", "unavailable")
 
     monkeypatch.setattr(tickets, "open_tickets", fails)

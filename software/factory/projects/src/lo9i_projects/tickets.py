@@ -63,20 +63,28 @@ def belongs(project: Mapping[str, Any], tracker: str, ref: str) -> bool:
 
 
 def open_tickets(
-    project: Mapping[str, Any], tracker: str, mine: bool = False, env: Mapping[str, str] | None = None
+    project: Mapping[str, Any],
+    tracker: str,
+    mine: bool = False,
+    text: str = "",
+    env: Mapping[str, str] | None = None,
 ) -> list[Ticket]:
     """The project's open tickets on the tracker, the most recently updated first; with `mine`, only those assigned
     to the user, as the tracker's plugin is signed in: GitHub's `assignee:@me` (the user of the github plugin's token
-    or GitHub CLI login), Jira's `assignee = currentUser()` (the user of the jira plugin's account). Raises
-    TicketsError."""
+    or GitHub CLI login), Jira's `assignee = currentUser()` (the user of the jira plugin's account). With `text`, only
+    those the tracker finds it in (GitHub's search words, Jira's `text ~`), searched by the tracker, not among the
+    ones listed. Raises TicketsError."""
+    text = " ".join(text.split())
     if tracker == GITHUB:
         assigned = " assignee:@me" if mine else ""
-        query = f"is:issue is:open repo:{project['github_repo']}{assigned} sort:updated-desc"
+        words = "".join(" " + word for word in _github_words(text))
+        query = f"is:issue is:open repo:{project['github_repo']}{assigned}{words} sort:updated-desc"
         found = _call(GITHUB, "search", {"query": query, "limit": LIMIT}, env)
         return [_github(item) for item in _items(found)]
     if tracker == JIRA:
         assigned = " AND assignee = currentUser()" if mine else ""
-        jql = f"project = {_jql_value(project['jira_project'])} AND resolution = Unresolved{assigned}"
+        matching = f" AND text ~ {_jql_value(text)}" if text else ""
+        jql = f"project = {_jql_value(project['jira_project'])} AND resolution = Unresolved{assigned}{matching}"
         jql += " ORDER BY updated DESC"
         found = _call(JIRA, "search_issues", {"jql": jql, "limit": LIMIT}, env)
         return [_jira(item) for item in _items(found)]
@@ -170,6 +178,14 @@ def _jira(item: Mapping[str, Any]) -> Ticket:
         updated=str(item.get("updated") or ""),
         url=str(item.get("link") or ""),
     )
+
+
+def _github_words(text: str) -> list[str]:
+    """The text's words for GitHub's search, each quoted, so they're only searched for: a word such as repo:other
+    or is:closed can't change which issues are searched. GitHub's search has no escape for a quote within quotes, so
+    quotes are dropped."""
+    words = text.replace('"', " ").split()
+    return [f'"{word}"' for word in words]
 
 
 def _jql_value(value: str) -> str:

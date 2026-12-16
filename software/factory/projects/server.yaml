@@ -3,7 +3,7 @@
 # its own environment (built from its uv.lock), {socket} where the web page listens.
 name: projects
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.9.3
+version: 0.9.4
 # The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}, 9 for calls.
 format: 9
 description: Your code projects (their folders, remotes and hosts) and their git status, to work on them with a coding agent
@@ -18,7 +18,8 @@ fields:
   - {key: JIRA_SITE, label: "Jira site, to link projects' Jira keys (e.g. https://your-site.atlassian.net)", optional: true}
 # A project's page lists its open tickets with the github and jira plugins' tools, which lo9i calls for it (lo9i's
 # docs/plugin-calls.md): only these, all read-only. The user's own (Mine, the default) are searched with
-# GitHub's assignee:@me and Jira's assignee = currentUser(), as each plugin is signed in. Their keys stay theirs; only their answers reach this plugin.
+# GitHub's assignee:@me and Jira's assignee = currentUser(), as each plugin is signed in; the table's search adds
+# its words to GitHub's query and `text ~` to Jira's JQL. Their keys stay theirs; only their answers reach this plugin.
 calls:
   github: [my_issues, search, get_issue]
   jira: [search_issues, get_issue]

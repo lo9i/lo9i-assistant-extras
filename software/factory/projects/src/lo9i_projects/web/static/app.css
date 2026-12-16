@@ -356,6 +356,9 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
 .table-card .empty.pad { padding: 32px 24px; text-align: center; }
 .data-table .labels { display: flex; flex-wrap: wrap; gap: 4px; }
 .data-table .labels .pill { margin-left: 0; }
+/* The tickets' search, beside the tabs and as compact as they are. */
+.toolbar input.search { width: 200px; min-height: 32px; padding: 6px 10px; font-size: var(--font-size-xs); }
+
 /* lo9i's segmented tabs (its app.css's .tabs): Mine | All, GitHub | Jira. */
 .tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--color-text-primary) 5%, transparent); }
 .tabs button { border: 0; background: none; border-radius: var(--radius-sm); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 500; padding: 6px 10px; }

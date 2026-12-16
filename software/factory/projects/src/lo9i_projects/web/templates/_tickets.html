@@ -2,9 +2,11 @@
    the tracker's plugin is signed in, tickets.py) and all of them, the one between GitHub and Jira when it's linked to
    both, then the table. First drawn empty, it loads itself once the page shows (`loaded`), since the trackers answer
    through lo9i (/details/tickets). A click on a ticket asks lo9i's web app to work on it (base.html's workOnTicket):
-   the web app asks the user first. What the trackers say was written by others: it's only shown, escaped. #}
+   the web app asks the user first. The search beside the switches asks the tracker itself (`q`, tickets.py), a moment
+   after typing stops or at once with Enter; it swaps only the rows and their count, so what's being typed stays, and
+   the switches keep it. What the trackers say was written by others: it's only shown, escaped. #}
 <section class="table-card card" id="tickets" data-project="{{ project.name }}" data-folder="{{ project.path }}"
-  {% if tracker and not loaded %}hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": tracker, "scope": scope} | tojson }}' hx-trigger="load" hx-swap="outerHTML"{% endif %}>
+  {% if tracker and not loaded %}hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": tracker, "scope": scope} | tojson }}' hx-include="#tickets-q" hx-trigger="load" hx-swap="outerHTML"{% endif %}>
   <header class="toolbar">
     <div>
       <h2 class="text-heading">{{ t('open_tickets') }}</h2>
@@ -12,10 +14,15 @@
     </div>
     <div class="buttons">
       {% if tracker %}
+      <input class="search" id="tickets-q" type="search" name="q" value="{{ q }}" placeholder="{{ t('tickets_search', tracker=t(tracker)) }}"
+        aria-label="{{ t('tickets_search', tracker=t(tracker)) }}" autocomplete="off" spellcheck="false" maxlength="200"
+        hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": tracker, "scope": scope} | tojson }}'
+        hx-trigger="input changed delay:300ms, keyup[key=='Enter'], search" hx-sync="this:replace"
+        hx-target="#tickets-body" hx-select="#tickets-body" hx-select-oob="#tickets-count" hx-swap="outerHTML">
       <div class="tabs" role="tablist" aria-label="{{ t('scope') }}">
         {% for each in ('mine', 'all') %}
         <button role="tab" aria-selected="{{ 'true' if each == scope else 'false' }}" class="{{ 'active' if each == scope }}"
-          hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": tracker, "scope": each} | tojson }}' hx-target="#tickets" hx-swap="outerHTML">{{ t('scope_' + each) }}</button>
+          hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": tracker, "scope": each} | tojson }}' hx-include="#tickets-q" hx-target="#tickets" hx-swap="outerHTML">{{ t('scope_' + each) }}</button>
         {% endfor %}
       </div>
       {% endif %}
@@ -23,14 +30,14 @@
       <div class="tabs" role="tablist" aria-label="{{ t('tracker') }}">
         {% for each in trackers %}
         <button role="tab" aria-selected="{{ 'true' if each == tracker else 'false' }}" class="{{ 'active' if each == tracker }}"
-          hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": each, "scope": scope} | tojson }}' hx-target="#tickets" hx-swap="outerHTML">{{ t(each) }}</button>
+          hx-get="details/tickets" hx-vals='{{ {"p": project.name, "tracker": each, "scope": scope} | tojson }}' hx-include="#tickets-q" hx-target="#tickets" hx-swap="outerHTML">{{ t(each) }}</button>
         {% endfor %}
       </div>
       {% endif %}
-      {% if loaded and not error and tracker %}<span class="pill" title="{{ t.count('tickets_count', tickets | length) }}">{{ tickets | length }}</span>{% endif %}
+      <span id="tickets-count">{% if loaded and not error and tracker %}<span class="pill" title="{{ t.count('tickets_count', tickets | length) }}">{{ tickets | length }}</span>{% endif %}</span>
     </div>
   </header>
-  <div class="scroll">
+  <div class="scroll" id="tickets-body">
     {% if not tracker %}
     <p class="empty muted pad">{{ t('tickets_link_hint') }}</p>
     {% elif error %}
@@ -60,7 +67,7 @@
           <td class="hide-narrow nowrap text-meta">{{ t.ago(x.updated) if x.updated else '—' }}</td>
         </tr>
         {% else %}
-        <tr><td class="empty muted" colspan="5">{{ t('tickets_empty_mine' if scope == 'mine' else 'tickets_empty', tracker=t(tracker)) }}</td></tr>
+        <tr><td class="empty muted" colspan="5">{{ t('tickets_no_match') if q else t('tickets_empty_mine' if scope == 'mine' else 'tickets_empty', tracker=t(tracker)) }}</td></tr>
         {% endfor %}
         {% endif %}
       </tbody>

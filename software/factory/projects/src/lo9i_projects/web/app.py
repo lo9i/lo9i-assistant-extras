@@ -40,7 +40,7 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -194,6 +194,8 @@ def _show(request: Request, name: str | None = None) -> Response:
 
 # The most of a ticket's text lo9i's web app takes for the brief (its clients/web lib/pages.ts, TICKET_TEXT_MAX).
 TICKET_TEXT_MAX = 20000
+# The longest search the tickets' table sends to a tracker.
+QUERY_MAX = 200
 
 
 def _tracker(project: dict, asked: str) -> str | None:
@@ -207,6 +209,11 @@ def _scope(asked: str) -> str:
     return "all" if asked == "all" else "mine"
 
 
+def _query(asked: str) -> str:
+    """The search's text, its spaces collapsed, at most QUERY_MAX long."""
+    return " ".join(asked.split())[:QUERY_MAX]
+
+
 def _tickets_error(t: Words, e: tickets.TicketsError, tracker: str) -> str:
     if e.kind == "missing":
         return t("tickets_need_lo9i")
@@ -217,28 +224,35 @@ def _tickets_error(t: Words, e: tickets.TicketsError, tracker: str) -> str:
 
 def _detail_routes(app: FastAPI) -> None:
     @app.get("/details", response_class=HTMLResponse)
-    def details(request: Request, conn: Conn, p: str, tracker: str = "", scope: str = "") -> HTMLResponse:
-        """A project's page: its open tickets, the user's own unless `scope` is all (loaded after it shows,
-        /details/tickets), and its details card."""
+    def details(request: Request, conn: Conn, p: str, tracker: str = "", scope: str = "", q: str = "") -> HTMLResponse:
+        """A project's page: its open tickets, the user's own unless `scope` is all, those the tracker finds `q` in
+        when searched (loaded after it shows, /details/tickets), and its details card."""
         project = _row(store.get(conn, p))
         picked = _tracker(project, tracker)
-        context = {"trackers": tickets.trackers(project), "tracker": picked, "scope": _scope(scope)}
+        context = {"trackers": tickets.trackers(project), "tracker": picked, "scope": _scope(scope), "q": _query(q)}
         return _render(request, "details.html", project=project, **context)
 
     @app.get("/details/tickets", response_class=HTMLResponse)
-    def ticket_rows(request: Request, conn: Conn, p: str, tracker: str = "", scope: str = "") -> HTMLResponse:
-        """The tickets' card: the switches, then the open tickets of the tracker picked, the user's own unless `scope`
-        is all, or why they can't be read."""
+    def ticket_rows(
+        request: Request, conn: Conn, p: str, tracker: str = "", scope: str = "", q: str = ""
+    ) -> HTMLResponse:
+        """The tickets' card: the switches and the search, then the open tickets of the tracker picked, the user's own
+        unless `scope` is all, those the tracker finds `q` in when searched, or why they can't be read. The page's
+        address follows (HX-Replace-Url), so a reload shows the same."""
         project = store.get(conn, p)
-        picked, scope = _tracker(project, tracker), _scope(scope)
+        picked, scope, q = _tracker(project, tracker), _scope(scope), _query(q)
         found, error = [], None
         if picked:
             try:
-                found = tickets.open_tickets(project, picked, mine=scope == "mine")
+                found = tickets.open_tickets(project, picked, mine=scope == "mine", text=q)
             except tickets.TicketsError as e:
                 error = _tickets_error(_words(request), e, picked)
-        context = {"project": project, "trackers": tickets.trackers(project), "tracker": picked, "scope": scope}
-        return _render(request, "_tickets.html", tickets=found, error=error, loaded=True, **context)
+        context = {"project": project, "trackers": tickets.trackers(project), "tracker": picked, "scope": scope, "q": q}
+        page = _render(request, "_tickets.html", tickets=found, error=error, loaded=True, **context)
+        shown = {"p": project["name"], "tracker": picked, "scope": scope, "q": q}
+        shown = {key: value for key, value in shown.items() if value}
+        page.headers["HX-Replace-Url"] = f"{request.scope.get('root_path', '')}/details?{urlencode(shown)}"
+        return page
 
     @app.get("/details/ticket")
     def ticket(request: Request, conn: Conn, p: str, tracker: str, ref: str) -> Response:
