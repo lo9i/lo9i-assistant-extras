@@ -103,7 +103,7 @@ def test_pages_link_under_the_prefix_the_daemon_gives(client):
 
 
 def test_every_page_renders(client):
-    for url in ("/", "/?f_scope=all&f_status=paid", "/assets", "/categories"):
+    for url in ("/", "/?f_scope=all&f_status=paid", "/assets", "/reports", "/categories"):
         r = client.get(url)
         assert r.status_code == 200, url
         assert "<nav>" in r.text
@@ -301,3 +301,26 @@ def test_the_socket_is_only_for_this_user():
             assert path.is_socket() and path.stat().st_mode & 0o777 == 0o600
         finally:
             sock.close()
+
+
+def test_reports_page(client):
+    today = date.today().replace(day=15)
+    before = today.replace(day=1) - timedelta(days=1)
+    client.post("/bills", headers=HX, data={"obligation_id": "1", "amount": "1000", "due_date": before.isoformat()})
+    client.post("/bills", headers=HX, data={"obligation_id": "1", "amount": "1250", "due_date": today.isoformat()})
+    client.post("/bills", headers=HX, data={"amount": "250", "due_date": today.isoformat(), "category": "tax"})
+
+    html = client.get("/reports").text
+    assert '<a href="reports" class="on">Reports</a>' in html
+    assert '<a href="reports" class="">Reports</a>' in client.get("/assets").text
+    assert html.count('<tr id="spent-') == 12
+    row = html.split(f'id="spent-{today:%Y-%m}"')[1].split("</tr>")[0]
+    assert "$1.500,00" in row and "+$500,00" in row and "+50,0%" in row and "width: 100.0%" in row
+    boni, general = html.split('id="report-boni"')[1].split('id="report-none"')
+    assert "$2.250,00" in boni and "<details" in boni and "Luz" in boni
+    assert "General" in general and "$250,00" in general and "One-off bills" in general
+
+
+def test_reports_page_without_bills(client):
+    html = client.get("/reports").text
+    assert html.count('<tr id="spent-') == 12 and "width: 0%" in html

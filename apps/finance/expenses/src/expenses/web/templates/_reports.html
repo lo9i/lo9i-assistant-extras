@@ -1,0 +1,69 @@
+{% from "_macros.html" import schedule %}
+<section id="reports">
+  <h2 class="month-head"><span>Monthly spending</span><span class="month-total">{{ total | money }} <span class="small">in 12 months</span></span></h2>
+  <div class="card">
+    <table class="report" id="monthly">
+      <thead><tr><th>Month</th><th class="num">Total</th><th class="num">vs previous</th><th class="num">%</th><th class="bar-cell"></th></tr></thead>
+      <tbody>
+      {% for m in monthly %}
+      <tr id="spent-{{ m.month }}">
+        <td>{{ m.month | month_short }}</td>
+        <td class="num amount">{{ m.total | money }}</td>
+        <td class="num muted">{{ m.change | money_change }}</td>
+        <td class="num muted">{% if m.ratio is none %}—{% else %}{{ m.ratio | percent_change }}{% endif %}</td>
+        <td class="bar-cell"><div class="bar" style="width: {{ (100 * m.total / highest) | round(1) if highest else 0 }}%"></div></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted small">Each bill counts in the month it's for, paid or not; estimated amounts included.</p>
+
+  {# A card per asset, as on the Assets page: its months, and its obligations' on expand. #}
+  <h2 class="month-head"><span>By asset</span></h2>
+  <div class="asset-cards">
+  {% for g in groups %}
+  <article class="card group" id="report-{{ g.asset.id if g.asset else 'none' }}">
+    <div class="group-head">
+      <div class="main">
+        <div class="title">{% if g.asset %}{{ g.asset.name }} <span class="tag">{{ g.asset.kind }}</span>{% else %}General{% endif %}</div>
+        {% if not g.asset %}<div class="muted small">Not tied to an asset</div>{% endif %}
+      </div>
+      <div class="card-total"><strong>{{ g.total | money }}</strong><span class="muted small">12 months</span></div>
+    </div>
+    <div>
+      <table class="report">
+        {% for month, amount in g.months.items() %}
+        <tr><td class="muted">{{ month | month_short }}</td><td class="num">{% if amount %}{{ amount | money }}{% else %}<span class="muted">—</span>{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% if g.lines %}
+    <details class="sub">
+      <summary>Obligations</summary>
+      <div class="list">
+        {% for l in g.lines %}
+        <div class="row">
+          <div class="main">
+            {% if l.obligation %}
+            <div class="title">{{ l.obligation.name }} <span class="tag">{{ l.obligation.category }}</span></div>
+            <div class="muted small">{{ schedule(l.obligation) }}</div>
+            {% else %}
+            <div class="title">One-off bills</div>
+            {% endif %}
+          </div>
+          <div class="amount">{{ l.total | money }}</div>
+          {% if l.months %}
+          <table class="report small muted">
+            {% for month, amount in l.months.items() %}<tr><td>{{ month | month_short }}</td><td class="num">{{ amount | money }}</td></tr>{% endfor %}
+          </table>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </article>
+  {% endfor %}
+  </div>
+</section>

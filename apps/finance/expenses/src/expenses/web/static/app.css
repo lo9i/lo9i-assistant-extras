@@ -309,3 +309,21 @@ dialog.popup h3 { margin: 0 0 12px; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; }
 .icon-btn:hover { background: var(--color-tint); color: var(--color-text-primary); }
 .icon-btn.danger:hover { color: var(--color-danger); }
+
+/* The Reports page: its months in plain tables, and its asset cards, as the Assets page's, with the year's total
+   where those have their buttons. */
+.report { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.report th { padding: 2px 0 6px; font-size: var(--font-size-xs); font-weight: 500; text-align: left; color: var(--color-text-muted); }
+.report td { padding: 4px 0; border-top: 1px solid var(--color-divider); white-space: nowrap; }
+.report .num { padding-left: 12px; text-align: right; }
+.report .bar-cell { width: 45%; padding-left: 20px; }
+.bar { height: 6px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-accent) 60%, transparent); }
+#reports .month-head { margin-top: 12px; }
+#reports .group-head { flex-wrap: nowrap; padding-right: 16px; }
+#reports .group td { padding: 2px 0; }
+#reports .group tr:first-child td, #reports .row td { border-top: 0; }
+#reports details.sub > summary::before { content: "▸ "; }
+#reports details.sub[open] > summary::before { content: "▾ "; }
+#reports details.sub .list { margin: 0; }
+#reports .row .main { flex-basis: 90px; }
+@media (max-width: 520px) { .report .bar-cell { display: none; } }

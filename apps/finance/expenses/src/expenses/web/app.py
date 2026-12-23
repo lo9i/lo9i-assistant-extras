@@ -32,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 
-from .. import currency, db, recurring, service
+from .. import currency, db, recurring, reports, service
 from ..models import Asset, Bill, Obligation
 from ..service import ExpensesError, ValidationError
 
@@ -150,6 +150,20 @@ def money(ctx: Any, amount: float) -> str:
 templates.env.filters["num"] = input_number
 templates.env.filters["money"] = money
 
+
+@pass_context
+def money_change(ctx: Any, amount: float) -> str:
+    return ctx["request"].state.currency.format_change(amount)
+
+
+@pass_context
+def percent_change(ctx: Any, ratio: float) -> str:
+    return ctx["request"].state.currency.percent_change(ratio)
+
+
+templates.env.filters["money_change"] = money_change
+templates.env.filters["percent_change"] = percent_change
+
 MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July",
                "August", "September", "October", "November", "December"]
 
@@ -164,6 +178,14 @@ def month_name(ym: str) -> str:
 
 
 templates.env.filters["month_name"] = month_name
+
+
+def month_short(ym: str) -> str:
+    """'2026-11' -> 'Nov 2026'."""
+    return f"{MONTHS[int(ym[5:7]) - 1]} {ym[:4]}"
+
+
+templates.env.filters["month_short"] = month_short
 
 
 def _render(request: Request, template: str, **ctx: Any) -> HTMLResponse:
@@ -514,6 +536,24 @@ def _asset_routes(app: FastAPI) -> None:
         return _render(request, "_assets.html", **_assets_ctx(conn))
 
 
+# --- Reports ---
+
+
+def _report_routes(app: FastAPI) -> None:
+    @app.get("/reports", response_class=HTMLResponse)
+    async def reports_page(request: Request, conn: Conn) -> HTMLResponse:
+        today = date.today()
+        bills = service.list_bills(conn)
+        monthly = reports.monthly(bills, today)
+        ctx = {
+            "monthly": monthly,
+            "total": round(sum(m.total for m in monthly), 2),
+            "highest": max(m.total for m in monthly),
+            "groups": reports.by_asset(conn, bills, today),
+        }
+        return _page(request, "reports.html", "_reports.html", **ctx)
+
+
 # --- Categories ---
 
 
@@ -637,6 +677,7 @@ def create_app() -> FastAPI:
     app.add_middleware(ForwardedPrefix)
     _month_routes(app)
     _asset_routes(app)
+    _report_routes(app)
     _category_routes(app)
     _settings_routes(app)
     return app

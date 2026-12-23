@@ -19,6 +19,7 @@ from babel.numbers import (
     NumberFormatError,
     format_currency,
     format_decimal,
+    format_percent,
     get_territory_currencies,
     list_currencies,
     parse_decimal,
@@ -37,6 +38,15 @@ class Currency:
     def format(self, amount: float) -> str:
         """With the currency's symbol: "$ 45.230,50" for ARS in es_AR."""
         return format_currency(amount, self.code, locale=self.locale)
+
+    def format_change(self, amount: float) -> str:
+        """As `format`, with a plus sign when it's more: "+$ 45.230,50"."""
+        return ("+" if amount > 0 else "") + self.format(amount)
+
+    def percent_change(self, ratio: float) -> str:
+        """0.125 as "+12,5%" in es_AR."""
+        text = format_percent(ratio, format="#,##0.0%", locale=self.locale)
+        return ("+" if ratio > 0 else "") + text
 
     def plain(self, amount: float) -> str:
         """For an input field: no symbol or grouping, "45230,5" in es_AR."""
