@@ -314,21 +314,25 @@ def test_reports_page(client):
     html = client.get("/reports").text
     assert '<a href="reports" class="on">Reports</a>' in html
     assert '<a href="reports" class="">Reports</a>' in client.get("/assets").text
-    ids = re.findall(r'<g class="mark" id="spent-([\d-]+)"', html)
+    ids = re.findall(r'<div class="zone" id="spent-([\d-]+)"', html)
     assert len(ids) == 12 and ids == sorted(ids) and ids[-1] == f"{today:%Y-%m}"
 
     def spent(day):
-        return html.split(f'id="spent-{day:%Y-%m}"')[1].split("</g>")[0]
+        return html.split(f'id="spent-{day:%Y-%m}"')[1].split('class="zone"')[0]
 
-    assert f"{today:%b %Y}: $1.500,00\n+$500,00 (+50,0%) vs" in spent(today) and "<circle" in spent(today)
+    for text in (f"{today:%b %Y}", "$1.500,00", "+$500,00 (+50,0%) vs previous"):
+        assert text in spent(today)
     # Nothing spent the month before that one: no percentage.
-    assert f"{before:%b %Y}: $1.000,00\n+$1.000,00 (—) vs" in spent(before)
-    assert html.count('class="line"') == 11 and 'id="monthly"' not in html
+    assert "+$1.000,00 (—) vs previous" in spent(before)
+    # The tips are the page's own, not the browser's, which come late.
+    assert "<title>" not in html.split("<main")[1]
+    assert html.count('class="dot"') == 12 and html.count('class="line"') == 11 and 'id="monthly"' not in html
     boni, general = html.split('id="report-boni"')[1].split('id="report-none"')
     assert "$2.250,00" in boni and "<details" in boni and "Luz" in boni
     for card, bars in ((boni, 2), (general, 1)):
-        assert card.count('<g class="mark"') == 12 and card.count('class="column"') == bars
-    assert f"<title>{today:%b %Y}: $1.250,00</title>" in boni and f"<title>{today:%b %Y}: $250,00</title>" in general
+        assert card.count('class="tip"') == 12 and card.count('class="column"') == bars
+    month = f'<span class="muted">{today:%b %Y}</span>'
+    assert f"{month} <strong>$1.250,00</strong>" in boni and f"{month} <strong>$250,00</strong>" in general
     assert "General" in general and "$250,00" in general and "One-off bills" in general
 
 

@@ -316,19 +316,27 @@ dialog.popup h3 { margin: 0 0 12px; }
 .report td { padding: 4px 0; border-top: 1px solid var(--color-divider); white-space: nowrap; }
 .report .num { padding-left: 12px; text-align: right; }
 .chart svg { display: block; width: 100%; overflow: visible; }
-.chart text { font-size: 11px; fill: var(--color-text-muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+.chart text { font-size: 11px; fill: var(--color-text-muted); font-variant-numeric: tabular-nums; }
 .chart .month-label, .chart .peak { text-anchor: middle; }
 .chart .peak.start { text-anchor: start; }
 .chart .peak.end, .chart .tick { text-anchor: end; }
 .chart .grid-line { stroke: var(--color-divider); }
 .chart .grid-line.base { stroke: var(--color-border); }
 .chart .line { stroke: var(--color-accent); stroke-width: 2; stroke-linecap: round; }
-.chart .dot { fill: var(--color-accent); transition: r 0.12s ease; }
+.chart .dot { fill: var(--color-accent); }
 .chart .column { fill: color-mix(in srgb, var(--color-accent) 60%, transparent); }
-.chart .hit { fill: transparent; }
-.chart .mark:hover .hit { fill: var(--color-tint); }
-.chart .mark:hover .dot { r: 6px; }
-.chart .mark:hover .column { fill: var(--color-accent); }
+.chart .plot { position: relative; }
+.chart .zones { position: absolute; inset: 0 0 auto; display: flex; }
+/* Not positioned: its dot and tip are placed in the whole plot. */
+.chart .zone { flex: 1 1 0; min-width: 0; outline: none; }
+.chart .zone:hover, .chart .zone:focus { background: var(--color-tint); }
+.chart .tip, .chart .zone-dot { position: absolute; opacity: 0; pointer-events: none; }
+.chart .zone:hover > *, .chart .zone:focus > * { opacity: 1; }
+/* A tapped month's tip gives way to the one hovered. */
+.chart .zones:hover .zone:focus:not(:hover) > * { opacity: 0; }
+.chart .zone-dot { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--color-accent); }
+.chart .tip { z-index: 2; width: max-content; max-width: 100%; padding: 4px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: #232225; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+:root[data-theme="light"] .chart .tip { background: #ffffff; }
 /* Room for the y axis' amounts. */
 .line-chart { padding-left: 64px; }
 /* Every other month is named where all don't fit. */
