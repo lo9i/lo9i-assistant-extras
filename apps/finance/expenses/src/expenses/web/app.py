@@ -35,6 +35,7 @@ from jinja2 import pass_context
 from .. import currency, db, recurring, reports, service
 from ..models import Asset, Bill, Obligation
 from ..service import ExpensesError, ValidationError
+from .charts import chart
 
 HERE = Path(__file__).parent
 # What the daemon may send as X-Forwarded-Prefix: path segments, like /expenses.
@@ -161,7 +162,14 @@ def percent_change(ctx: Any, ratio: float) -> str:
     return ctx["request"].state.currency.percent_change(ratio)
 
 
+
+@pass_context
+def money_compact(ctx: Any, amount: float) -> str:
+    return ctx["request"].state.currency.format_compact(amount)
+
+
 templates.env.filters["money_change"] = money_change
+templates.env.filters["money_compact"] = money_compact
 templates.env.filters["percent_change"] = percent_change
 
 MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July",
@@ -544,12 +552,18 @@ def _report_routes(app: FastAPI) -> None:
     async def reports_page(request: Request, conn: Conn) -> HTMLResponse:
         today = date.today()
         bills = service.list_bills(conn)
-        monthly = reports.monthly(bills, today)
+        # The charts go left to right, the oldest month first.
+        monthly = reports.monthly(bills, today)[::-1]
+        cards = []
+        for group in reports.by_asset(conn, bills, today):
+            months = sorted(group.months.items())
+            bars = chart([amount for _, amount in months], top=20, base=100, axis=False)
+            cards.append({"group": group, "months": months, "bars": bars})
         ctx = {
             "monthly": monthly,
             "total": round(sum(m.total for m in monthly), 2),
-            "highest": max(m.total for m in monthly),
-            "groups": reports.by_asset(conn, bills, today),
+            "line": chart([m.total for m in monthly], top=12, base=200),
+            "cards": cards,
         }
         return _page(request, "reports.html", "_reports.html", **ctx)
 

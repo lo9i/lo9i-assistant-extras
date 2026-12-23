@@ -1,3 +1,4 @@
+import re
 import tempfile
 from datetime import date, timedelta
 from pathlib import Path
@@ -313,14 +314,25 @@ def test_reports_page(client):
     html = client.get("/reports").text
     assert '<a href="reports" class="on">Reports</a>' in html
     assert '<a href="reports" class="">Reports</a>' in client.get("/assets").text
-    assert html.count('<tr id="spent-') == 12
-    row = html.split(f'id="spent-{today:%Y-%m}"')[1].split("</tr>")[0]
-    assert "$1.500,00" in row and "+$500,00" in row and "+50,0%" in row and "width: 100.0%" in row
+    ids = re.findall(r'<g class="mark" id="spent-([\d-]+)"', html)
+    assert len(ids) == 12 and ids == sorted(ids) and ids[-1] == f"{today:%Y-%m}"
+
+    def spent(day):
+        return html.split(f'id="spent-{day:%Y-%m}"')[1].split("</g>")[0]
+
+    assert f"{today:%b %Y}: $1.500,00\n+$500,00 (+50,0%) vs" in spent(today) and "<circle" in spent(today)
+    # Nothing spent the month before that one: no percentage.
+    assert f"{before:%b %Y}: $1.000,00\n+$1.000,00 (—) vs" in spent(before)
+    assert html.count('class="line"') == 11 and 'id="monthly"' not in html
     boni, general = html.split('id="report-boni"')[1].split('id="report-none"')
     assert "$2.250,00" in boni and "<details" in boni and "Luz" in boni
+    for card, bars in ((boni, 2), (general, 1)):
+        assert card.count('<g class="mark"') == 12 and card.count('class="column"') == bars
+    assert f"<title>{today:%b %Y}: $1.250,00</title>" in boni and f"<title>{today:%b %Y}: $250,00</title>" in general
     assert "General" in general and "$250,00" in general and "One-off bills" in general
 
 
 def test_reports_page_without_bills(client):
     html = client.get("/reports").text
-    assert html.count('<tr id="spent-') == 12 and "width: 0%" in html
+    assert html.count('id="spent-') == 12 and html.count("$0,00 (—) vs") == 12
+    assert 'class="column"' not in html and "nan" not in html

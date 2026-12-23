@@ -310,20 +310,34 @@ dialog.popup h3 { margin: 0 0 12px; }
 .icon-btn:hover { background: var(--color-tint); color: var(--color-text-primary); }
 .icon-btn.danger:hover { color: var(--color-danger); }
 
-/* The Reports page: its months in plain tables, and its asset cards, as the Assets page's, with the year's total
+/* The Reports page: its months in charts, an obligation's in a plain table, and its asset cards, as the Assets page's, with the year's total
    where those have their buttons. */
 .report { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.report th { padding: 2px 0 6px; font-size: var(--font-size-xs); font-weight: 500; text-align: left; color: var(--color-text-muted); }
 .report td { padding: 4px 0; border-top: 1px solid var(--color-divider); white-space: nowrap; }
 .report .num { padding-left: 12px; text-align: right; }
-.report .bar-cell { width: 45%; padding-left: 20px; }
-.bar { height: 6px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-accent) 60%, transparent); }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { font-size: 11px; fill: var(--color-text-muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+.chart .month-label, .chart .peak { text-anchor: middle; }
+.chart .peak.start { text-anchor: start; }
+.chart .peak.end, .chart .tick { text-anchor: end; }
+.chart .grid-line { stroke: var(--color-divider); }
+.chart .grid-line.base { stroke: var(--color-border); }
+.chart .line { stroke: var(--color-accent); stroke-width: 2; stroke-linecap: round; }
+.chart .dot { fill: var(--color-accent); transition: r 0.12s ease; }
+.chart .column { fill: color-mix(in srgb, var(--color-accent) 60%, transparent); }
+.chart .hit { fill: transparent; }
+.chart .mark:hover .hit { fill: var(--color-tint); }
+.chart .mark:hover .dot { r: 6px; }
+.chart .mark:hover .column { fill: var(--color-accent); }
+/* Room for the y axis' amounts. */
+.line-chart { padding-left: 64px; }
+/* Every other month is named where all don't fit. */
+.bar-chart .alt { display: none; }
 #reports .month-head { margin-top: 12px; }
 #reports .group-head { flex-wrap: nowrap; padding-right: 16px; }
-#reports .group td { padding: 2px 0; }
-#reports .group tr:first-child td, #reports .row td { border-top: 0; }
+#reports .group td { padding: 2px 0; border-top: 0; }
 #reports details.sub > summary::before { content: "▸ "; }
 #reports details.sub[open] > summary::before { content: "▾ "; }
 #reports details.sub .list { margin: 0; }
 #reports .row .main { flex-basis: 90px; }
-@media (max-width: 520px) { .report .bar-cell { display: none; } }
+@media (max-width: 520px) { .line-chart .alt { display: none; } }

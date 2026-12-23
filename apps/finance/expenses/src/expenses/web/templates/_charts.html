@@ -1,0 +1,59 @@
+{# Inline SVG charts, placed by charts.py: across in %, so they fit their card, down in pixels. Each month is a
+   group as tall as the plot, so its title shows on hovering anywhere over it. #}
+
+{% macro month_labels(c, months, y) -%}
+  {% for month in months %}
+  <text class="month-label{% if loop.revindex0 % 2 %} alt{% endif %}" x="{{ c.marks[loop.index0].center }}%" y="{{ y }}">{{ MONTHS[month[5:7] | int - 1] }}</text>
+  {% endfor %}
+{%- endmacro %}
+
+{# The months' totals (reports.Month) as a line, with a dot each. #}
+{% macro line_chart(c, months) -%}
+<div class="chart line-chart">
+  <svg height="{{ c.base + 28 }}" role="group" aria-label="Monthly spending, last {{ months | length }} months">
+    {% for amount, y in c.ticks %}
+    <line class="grid-line{% if not amount %} base{% endif %}" x1="0" x2="100%" y1="{{ y }}" y2="{{ y }}"/>
+    <text class="tick" x="-8" y="{{ y + 4 }}">{{ amount | money_compact }}</text>
+    {% endfor %}
+    {% for m in c.marks[1:] %}
+    {% set before = c.marks[loop.index0] %}
+    <line class="line" x1="{{ before.center }}%" y1="{{ before.y }}" x2="{{ m.center }}%" y2="{{ m.y }}"/>
+    {% endfor %}
+    {% for month in months %}
+    {% set m = c.marks[loop.index0] %}
+    <g class="mark" id="spent-{{ month.month }}" role="img">
+      <title>{{ month.month | month_short }}: {{ month.total | money }}
+{{ month.change | money_change }} ({% if month.ratio is none %}—{% else %}{{ month.ratio | percent_change }}{% endif %}) vs previous month</title>
+      <rect class="hit" x="{{ m.left }}%" y="0" width="{{ c.slot }}%" height="{{ c.base + 8 }}"/>
+      <circle class="dot" cx="{{ m.center }}%" cy="{{ m.y }}" r="4"/>
+    </g>
+    {% endfor %}
+    {{ month_labels(c, months | map(attribute="month") | list, c.base + 22) }}
+  </svg>
+</div>
+{%- endmacro %}
+
+{# `months`, (YYYY-MM, amount) each, as bars, the highest one's amount written over it. #}
+{% macro bar_chart(c, months, label) -%}
+<div class="chart bar-chart">
+  <svg height="{{ c.base + 20 }}" role="group" aria-label="{{ label }}, last {{ months | length }} months">
+    {% for month, amount in months %}
+    {% set m = c.marks[loop.index0] %}
+    <g class="mark" role="img">
+      <title>{{ month | month_short }}: {{ amount | money }}</title>
+      <rect class="hit" x="{{ m.left }}%" y="0" width="{{ c.slot }}%" height="{{ c.base }}"/>
+      {% if amount %}
+      {% set height = [c.base - m.y, 2] | max %}
+      <rect class="column" x="{{ (m.left + c.slot * 0.15) | round(3) }}%" y="{{ c.base - height }}" width="{{ (c.slot * 0.7) | round(3) }}%" height="{{ height }}" rx="2"/>
+      {% endif %}
+    </g>
+    {% endfor %}
+    <line class="grid-line base" x1="0" x2="100%" y1="{{ c.base }}" y2="{{ c.base }}"/>
+    {% if c.peak %}
+    {% set side = "start" if c.peak.center < 15 else "end" if c.peak.center > 85 else "middle" %}
+    <text class="peak {{ side }}" x="{{ {'start': 0, 'end': 100}.get(side, c.peak.center) }}%" y="{{ c.peak.y - 5 }}">{{ c.peak.value | money_compact }}</text>
+    {% endif %}
+    {{ month_labels(c, months | map(attribute=0) | list, c.base + 15) }}
+  </svg>
+</div>
+{%- endmacro %}

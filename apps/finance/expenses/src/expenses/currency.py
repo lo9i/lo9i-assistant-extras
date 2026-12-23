@@ -17,6 +17,7 @@ from babel import Locale, UnknownLocaleError, localedata
 from babel.core import get_global
 from babel.numbers import (
     NumberFormatError,
+    format_compact_currency,
     format_currency,
     format_decimal,
     format_percent,
@@ -38,6 +39,10 @@ class Currency:
     def format(self, amount: float) -> str:
         """With the currency's symbol: "$ 45.230,50" for ARS in es_AR."""
         return format_currency(amount, self.code, locale=self.locale)
+
+    def format_compact(self, amount: float) -> str:
+        """Shortened, for a chart: "$1,5 M" for 1500000 ARS in es_AR."""
+        return format_compact_currency(amount, self.code, locale=self.locale, fraction_digits=1)
 
     def format_change(self, amount: float) -> str:
         """As `format`, with a plus sign when it's more: "+$ 45.230,50"."""
