@@ -329,14 +329,44 @@ def test_reports_page(client):
     assert html.count('class="dot"') == 12 and html.count('class="line"') == 11 and 'id="monthly"' not in html
     boni, general = html.split('id="report-boni"')[1].split('id="report-none"')
     assert "$2.250,00" in boni and "<details" in boni and "Luz" in boni
-    for card, bars in ((boni, 2), (general, 1)):
-        assert card.count('class="tip"') == 12 and card.count('class="column"') == bars
-    month = f'<span class="muted">{today:%b %Y}</span>'
-    assert f"{month} <strong>$1.250,00</strong>" in boni and f"{month} <strong>$250,00</strong>" in general
+    assert "<svg" not in boni + general
     assert "General" in general and "$250,00" in general and "One-off bills" in general
+
+
+def test_reports_compare_the_assets_in_one_chart(client, path):
+    conn = db.connect(path)
+    service.add_asset(conn, "Auto", "car")
+    conn.close()
+    today = date.today().replace(day=15)
+    for asset, amount in (("boni", "1250"), ("auto", "500"), ("", "250")):
+        client.post("/bills", headers=HX, data={"asset_id": asset, "amount": amount, "due_date": today.isoformat(), "category": "tax"})
+
+    html = client.get("/reports").text
+    chart = html.split('id="by-asset"')[1].split('class="asset-cards"')[0]
+    # A color each, General's its own, the same in the legend and the bars.
+    colors = re.findall(r'<li><span class="swatch ([\w-]+)"></span>([^<]+)</li>', chart)
+    assert colors == [("series-1", "Auto"), ("series-2", "Boni"), ("series-none", "General")]
+    assert re.findall(r'<rect class="column ([\w-]+)"', chart) == [color for color, _ in colors]
+    # A tip per asset and month, the latest month's last.
+    tips = [re.sub(r"<[^>]+>|\s+", " ", t).split() for t in chart.split('class="tip"')[1:]]
+    assert len(tips) == 3 * 12
+    month = f"{today:%b %Y}"
+    for tip, text in zip(tips[-3:], (f"Auto · {month} $500,00", f"Boni · {month} $1.250,00", f"General · {month} $250,00"), strict=True):
+        assert text in " ".join(tip)
+    assert "<title>" not in chart and "<script" not in chart
+
+
+def test_reports_tell_more_assets_than_colors_apart(client, path):
+    conn = db.connect(path)
+    for i in range(9):
+        service.add_asset(conn, f"Car {i}", "car")
+    conn.close()
+    legend = client.get("/reports").text.split('class="legend"')[1].split("</ul>")[0]
+    colors = re.findall(r'class="swatch ([^"]+)"', legend)
+    assert len(colors) == len(set(colors)) == 11
 
 
 def test_reports_page_without_bills(client):
     html = client.get("/reports").text
     assert html.count('id="spent-') == 12 and html.count("$0,00 (—) vs") == 12
-    assert 'class="column"' not in html and "nan" not in html
+    assert 'class="column' not in html and "nan" not in html

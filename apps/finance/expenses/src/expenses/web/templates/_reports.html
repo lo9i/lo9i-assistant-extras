@@ -1,5 +1,5 @@
 {% from "_macros.html" import schedule %}
-{% from "_charts.html" import bar_chart, line_chart with context %}
+{% from "_charts.html" import grouped_chart, line_chart with context %}
 <section id="reports">
   <h2 class="month-head"><span>Monthly spending</span><span class="month-total">{{ total | money }} <span class="small">in 12 months</span></span></h2>
   <div class="card">
@@ -7,10 +7,14 @@
   </div>
   <p class="muted small">Each bill counts in the month it's for, paid or not; estimated amounts included.</p>
 
-  {# A card per asset, as on the Assets page: its months, and its obligations' on expand. #}
   <h2 class="month-head"><span>By asset</span></h2>
+  <div class="card" id="by-asset">
+    {{ grouped_chart(bars, monthly | map(attribute="month") | list, groups) }}
+  </div>
+
+  {# A card per asset, as on the Assets page: its total, and its obligations' months on expand. #}
   <div class="asset-cards">
-  {% for c in cards %}{% set g = c.group %}
+  {% for g in groups %}
   <article class="card group" id="report-{{ g.asset.id if g.asset else 'none' }}">
     <div class="group-head">
       <div class="main">
@@ -19,7 +23,6 @@
       </div>
       <div class="card-total"><strong>{{ g.total | money }}</strong><span class="muted small">12 months</span></div>
     </div>
-    {{ bar_chart(c.bars, c.months, g.asset.name if g.asset else "General") }}
     {% if g.lines %}
     <details class="sub">
       <summary>Obligations</summary>

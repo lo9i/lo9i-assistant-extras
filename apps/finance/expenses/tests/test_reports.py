@@ -94,9 +94,12 @@ def test_a_charts_marks_and_its_round_amounts():
     c = chart([0, 1500, 750], top=10, base=110)
     assert [t for t, _ in c.ticks] == [0, 500, 1000, 1500]
     assert [m.y for m in c.marks] == [110, 10, 60]
-    assert [round(m.center) for m in c.marks] == [17, 50, 83] and c.peak == c.marks[1]
-    # Without an axis, the highest value reaches the top.
-    assert [m.y for m in chart([0, 1300], top=10, base=110, axis=False).marks] == [110, 10]
+    assert [round(m.center) for m in c.marks] == [17, 50, 83]
+
+
+def test_a_months_bars_share_its_slot():
+    c = chart([1, 2, 3, 4], top=0, base=100, per_month=2)
+    assert [(m.left, m.center) for m in c.marks] == [(4, 14.5), (25, 35.5), (54, 64.5), (75, 85.5)] and c.slot == 21
 
 
 @pytest.mark.parametrize("highest", [0.01, 0.3, 1, 7, 99.99, 100, 1234.5, 8_000_000])
@@ -105,7 +108,6 @@ def test_the_axis_reaches_the_highest_amount(highest):
     assert 2 <= len(c.ticks) <= 6 and c.ticks[-1][0] >= highest and c.marks[0].y >= 0
 
 
-@pytest.mark.parametrize("axis", [True, False])
-def test_a_chart_of_nothing_spent_is_flat(axis):
-    c = chart([0.0] * 12, top=10, base=110, axis=axis)
-    assert {m.y for m in c.marks} == {110} and c.ticks == [(0, 110)] and c.peak is None
+def test_a_chart_of_nothing_spent_is_flat():
+    c = chart([0.0] * 12, top=10, base=110)
+    assert {m.y for m in c.marks} == {110} and c.ticks == [(0, 110)]

@@ -317,14 +317,13 @@ dialog.popup h3 { margin: 0 0 12px; }
 .report .num { padding-left: 12px; text-align: right; }
 .chart svg { display: block; width: 100%; overflow: visible; }
 .chart text { font-size: 11px; fill: var(--color-text-muted); font-variant-numeric: tabular-nums; }
-.chart .month-label, .chart .peak { text-anchor: middle; }
-.chart .peak.start { text-anchor: start; }
-.chart .peak.end, .chart .tick { text-anchor: end; }
+.chart .month-label { text-anchor: middle; }
+.chart .tick { text-anchor: end; }
 .chart .grid-line { stroke: var(--color-divider); }
 .chart .grid-line.base { stroke: var(--color-border); }
 .chart .line { stroke: var(--color-accent); stroke-width: 2; stroke-linecap: round; }
 .chart .dot { fill: var(--color-accent); }
-.chart .column { fill: color-mix(in srgb, var(--color-accent) 60%, transparent); }
+.chart .column { fill: var(--series); }
 .chart .plot { position: relative; }
 .chart .zones { position: absolute; inset: 0 0 auto; display: flex; }
 /* Not positioned: its dot and tip are placed in the whole plot. */
@@ -339,8 +338,34 @@ dialog.popup h3 { margin: 0 0 12px; }
 :root[data-theme="light"] .chart .tip { background: #ffffff; }
 /* Room for the y axis' amounts. */
 .line-chart { padding-left: 64px; }
-/* Every other month is named where all don't fit. */
-.bar-chart .alt { display: none; }
+/* The spending by asset: its amounts stay in place, under the plot, which scrolls over them where its bars don't fit. */
+.grouped-chart { position: relative; isolation: isolate; }
+/* Behind the bars, which it would keep from being hovered. */
+.grouped-chart .axis { position: absolute; inset: 0; z-index: -1; }
+.grouped-chart .scroll { margin-left: 64px; overflow-x: auto; overflow-y: hidden; direction: rtl; /* Starts at the latest month. */ }
+.grouped-chart .plot { direction: ltr; }
+.grouped-chart .month-zones { flex: 1 1 0; min-width: 0; display: flex; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 12px; padding: 0; list-style: none; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: var(--series); }
+/* The assets' colors, the page's green first: told apart beside each other, also by the color-blind. No red. */
+.series-1 { --series: #25a848; } .series-2 { --series: #338ced; } .series-3 { --series: #d28e05; } .series-4 { --series: #8468f0; }
+.series-5 { --series: #18a5b5; } .series-6 { --series: #b44fcb; } .series-7 { --series: #96651c; } .series-8 { --series: #d976af; }
+.series-none { --series: #84878f; }
+:root[data-theme="light"] {
+  .series-1 { --series: #16a34a; } .series-2 { --series: #257de0; } .series-3 { --series: #d99100; } .series-4 { --series: #6a4ce2; }
+  .series-5 { --series: #10a8b8; } .series-6 { --series: #a23fb8; } .series-7 { --series: #8f5f1a; } .series-8 { --series: #e58abf; }
+}
+.swatch.again { background: color-mix(in srgb, var(--series) 50%, var(--color-text-primary)); }
+.chart .column.again { fill: color-mix(in srgb, var(--series) 50%, var(--color-text-primary)); }
+/* Where the plot may scroll, a tip is placed in the chart instead of the plot, which would cut it: above, in the middle. */
+@media (max-width: 900px) {
+  .grouped-chart { padding-top: 48px; }
+  .grouped-chart .axis { top: 48px; }
+  .grouped-chart .plot { position: static; display: grid; }
+  .grouped-chart .plot > * { grid-area: 1 / 1; }
+  .grouped-chart .zones { position: static; }
+  .grouped-chart .tip { top: 0 !important; left: 50% !important; transform: translateX(-50%) !important; }
+}
 #reports .month-head { margin-top: 12px; }
 #reports .group-head { flex-wrap: nowrap; padding-right: 16px; }
 #reports .group td { padding: 2px 0; border-top: 0; }

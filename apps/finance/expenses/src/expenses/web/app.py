@@ -554,16 +554,15 @@ def _report_routes(app: FastAPI) -> None:
         bills = service.list_bills(conn)
         # The charts go left to right, the oldest month first.
         monthly = reports.monthly(bills, today)[::-1]
-        cards = []
-        for group in reports.by_asset(conn, bills, today):
-            months = sorted(group.months.items())
-            bars = chart([amount for _, amount in months], top=20, base=100, axis=False)
-            cards.append({"group": group, "months": months, "bars": bars})
+        groups = reports.by_asset(conn, bills, today)
+        # Month by month, a bar per group.
+        spent = [group.months[m.month] for m in monthly for group in groups]
         ctx = {
             "monthly": monthly,
             "total": round(sum(m.total for m in monthly), 2),
             "line": chart([m.total for m in monthly], top=12, base=200),
-            "cards": cards,
+            "bars": chart(spent, top=12, base=200, per_month=len(groups)),
+            "groups": groups,
         }
         return _page(request, "reports.html", "_reports.html", **ctx)
 
