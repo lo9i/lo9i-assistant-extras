@@ -596,6 +596,13 @@ def test_a_projects_page_lists_its_open_pull_requests_below_its_tickets(client, 
     assert 'id="prs"' not in client.get("/details", params={"p": "App"}).text
 
 
+def test_a_long_list_of_tickets_leaves_the_pull_requests_their_half(client):
+    """Cards in a flex column shrink in proportion to their content, which left the pull requests without a row."""
+    css = client.get("/static/app.css").text
+    stack = re.search(r"^\.stack \{(.*?)\}", css, re.S | re.M)[1]
+    assert "display: grid" in stack and "grid-auto-rows: minmax(0, max-content)" in stack
+
+
 def test_the_projects_table_has_a_search_box_as_the_hosts_one(client, db, repo, tmp_path):
     # As the hosts plugin's: in the table's header beside the count, filtering the rows as it's typed in the page.
     client.post("/new", data={"name": "App", "path": str(repo), "description": "the shop", "github_repo": "me/app"})

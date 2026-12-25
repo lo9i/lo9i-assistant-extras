@@ -236,17 +236,20 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
   overflow: hidden;
   padding: 0;
 }
-/* A project's page: its tickets and, below them, its pull requests, sharing the table's width and the screen's height. */
+/* A project's page: its tickets and, below them, its pull requests, sharing the table's width and the screen's height:
+   half each when both are longer, and what one doesn't need goes to the other. Not a flex column, whose cards shrink in
+   proportion to their content: a long list of tickets left the pull requests no room for a single row. */
 .stack {
   flex: 3 1 0;
   min-width: 0;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, max-content);
   gap: 16px;
 }
 .stack > * + * { margin-top: 0; }
-.stack > .table-card { flex: 0 1 auto; min-height: 0; }
+.stack > .table-card { min-height: 0; }
 a.row-button { text-decoration: none; }
 /* A project's tickets: a tracker that couldn't be read, above the rows (not an error of the page's: not red); each
    row's tracker beside its key. */
@@ -352,7 +355,8 @@ a.row-button { text-decoration: none; }
 /* Stacked on a narrow screen, the page scrolls: each part takes its own height. */
 @media (max-width: 900px) {
   .screen { flex-direction: column; align-items: stretch; height: auto; }
-  .table-card, .column, .stack, .stack > .table-card { flex: none; max-height: none; }
+  .table-card, .column, .stack { flex: none; max-height: none; }
+  .stack { height: auto; }
   .hide-narrow { display: none; }
 }
 
