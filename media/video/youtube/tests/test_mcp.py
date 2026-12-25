@@ -1,5 +1,7 @@
 import asyncio
 import json
+import subprocess
+import sys
 import threading
 from types import SimpleNamespace
 from typing import Any
@@ -22,6 +24,14 @@ async def _call(tool, /, **args):
 
 def _read_only(tool):
     return bool(tool.annotations and tool.annotations.read_only_hint)
+
+
+def test_the_server_starts_without_the_heavy_libraries():
+    # In its own process: here other tests have loaded them.
+    heavy = {"yt_dlp", "imageio_ffmpeg", "requests", "youtube_transcript_api"}
+    code = f"import sys, lo9i_youtube.mcp_server; print(sorted({heavy!r} & set(sys.modules)))"
+    ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert ran.stdout.strip() == "[]"
 
 
 async def test_only_reading_a_transcript_is_read_only(monkeypatch):

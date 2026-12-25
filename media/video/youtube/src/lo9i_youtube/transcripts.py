@@ -1,20 +1,18 @@
 """A YouTube video's transcript (its captions) with youtube-transcript-api, as text: in sections of a few
-minutes, each starting with its time, so a model can summarize a long video section by section."""
+minutes, each starting with its time, so a model can summarize a long video section by section.
+The library and requests are imported where they're used: loaded, they'd take memory while the server is idle."""
+
+from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 from pathlib import Path
-
-import requests
-from youtube_transcript_api import (
-    CouldNotRetrieveTranscript,
-    NoTranscriptFound,
-    Transcript,
-    TranscriptList,
-    YouTubeTranscriptApi,
-)
+from typing import TYPE_CHECKING
 
 from lo9i_youtube import downloads
+
+if TYPE_CHECKING:
+    from youtube_transcript_api import Transcript, TranscriptList
 
 
 class TranscriptError(Exception):
@@ -100,6 +98,8 @@ def save(url: str, languages: list[str] | None = None, timestamps: bool = False)
 
 def about(vid: str) -> tuple[str, str]:
     """The video's title and channel from YouTube's oEmbed, which answers quickly; empty if it doesn't."""
+    import requests
+
     try:
         response = requests.get(
             "https://www.youtube.com/oembed",
@@ -115,6 +115,8 @@ def about(vid: str) -> tuple[str, str]:
 
 def _captions(vid: str, languages: list[str] | None) -> tuple[Transcript, list[tuple[float, str, float]]]:
     """The transcript picked (see fetch) and its captions as (start, text, end), cleaned (see _clean)."""
+    from youtube_transcript_api import CouldNotRetrieveTranscript, NoTranscriptFound, YouTubeTranscriptApi
+
     try:
         found = YouTubeTranscriptApi().list(vid)
         transcript = _pick(found, languages)

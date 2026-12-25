@@ -1,14 +1,11 @@
-"""Downloading a YouTube video, or its audio as MP3, with yt-dlp, into the download folder."""
+"""Downloading a YouTube video, or its audio as MP3, with yt-dlp, into the download folder.
+yt-dlp and imageio-ffmpeg are imported where they're used: loaded, they'd take memory while the server is idle."""
 
 import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-
-import imageio_ffmpeg
-from yt_dlp import YoutubeDL
-from yt_dlp.utils import YoutubeDLError
 
 
 class DownloadError(Exception):
@@ -32,7 +29,11 @@ def folder() -> Path:
 
 def ffmpeg() -> str:
     """The system's ffmpeg, or else the one imageio-ffmpeg brings, so nothing has to be installed."""
-    return shutil.which("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe()
+    if found := shutil.which("ffmpeg"):
+        return found
+    import imageio_ffmpeg
+
+    return imageio_ffmpeg.get_ffmpeg_exe()
 
 
 def video(url: str, max_height: int = 1080) -> Download:
@@ -78,6 +79,9 @@ def _download(url: str, **options: Any) -> Download:
         "ffmpeg_location": ffmpeg(),
         **options,
     }
+    from yt_dlp import YoutubeDL
+    from yt_dlp.utils import YoutubeDLError
+
     try:
         with YoutubeDL(opts) as ydl:
             # Unprocessed, a playlist is only its URL's page, not every video in it.

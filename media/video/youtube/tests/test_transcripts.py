@@ -56,7 +56,7 @@ def listing(monkeypatch):
                     raise TranscriptsDisabled(vid)
                 return FakeList(*found)
 
-        monkeypatch.setattr(transcripts, "YouTubeTranscriptApi", Api)
+        monkeypatch.setattr("youtube_transcript_api.YouTubeTranscriptApi", Api)
 
     return use
 

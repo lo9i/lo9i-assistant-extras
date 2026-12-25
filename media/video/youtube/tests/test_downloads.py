@@ -36,7 +36,7 @@ class FakeYoutubeDL:
 @pytest.fixture(autouse=True)
 def fake_ytdlp(monkeypatch, tmp_path):
     monkeypatch.setenv("YOUTUBE_DIR", str(tmp_path / "videos"))
-    monkeypatch.setattr(downloads, "YoutubeDL", FakeYoutubeDL)
+    monkeypatch.setattr("yt_dlp.YoutubeDL", FakeYoutubeDL)
     FakeYoutubeDL.info = {"id": "abc", "title": "Zoo"}
 
 
