@@ -3,6 +3,7 @@ yt-dlp and imageio-ffmpeg are imported where they're used: loaded, they'd take m
 
 import os
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,10 @@ class Download:
     title: str
     path: str
     megabytes: float
+
+
+def _untold(title: str) -> None:
+    """Nobody waits for the title."""
 
 
 def folder() -> Path:
@@ -36,21 +41,24 @@ def ffmpeg() -> str:
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
-def video(url: str, max_height: int = 1080) -> Download:
+def video(url: str, max_height: int = 1080, titled: Callable[[str], None] = _untold) -> Download:
     """The video as MP4, at the highest resolution up to `max_height`. H.264 when YouTube has it at that
-    resolution, which every device plays; above 1080p it usually only has VP9 or AV1."""
+    resolution, which every device plays; above 1080p it usually only has VP9 or AV1. `titled` gets its title as soon as
+    it's known, before the download."""
     return _download(
         url,
+        titled,
         format="bv*+ba/b",
         format_sort=[f"res:{max_height}", "vcodec:h264", "acodec:aac"],
         merge_output_format="mp4",
     )
 
 
-def audio(url: str) -> Download:
-    """The audio as MP3, with the title, channel and thumbnail as its tags and cover."""
+def audio(url: str, titled: Callable[[str], None] = _untold) -> Download:
+    """The audio as MP3, with the title, channel and thumbnail as its tags and cover. `titled` as video's."""
     return _download(
         url,
+        titled,
         format="bestaudio/best",
         writethumbnail=True,
         postprocessors=[
@@ -61,7 +69,7 @@ def audio(url: str) -> Download:
     )
 
 
-def _download(url: str, **options: Any) -> Download:
+def _download(url: str, titled: Callable[[str], None], **options: Any) -> Download:
     opts = {
         "outtmpl": str(folder() / "%(title)s [%(id)s].%(ext)s"),
         "noplaylist": True,
@@ -89,6 +97,8 @@ def _download(url: str, **options: Any) -> Download:
             # A playlist URL without a video in it would download every video in the playlist.
             if info.get("_type") == "playlist":
                 raise DownloadError(f"{url} is a playlist, not a video: give the URL of one of its videos.")
+            if title := info.get("title"):
+                titled(title)
             info = ydl.process_ie_result(info, download=True)
     except YoutubeDLError as e:
         raise DownloadError(str(e).removeprefix("ERROR: ")) from None

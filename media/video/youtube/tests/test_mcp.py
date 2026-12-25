@@ -55,7 +55,7 @@ async def test_only_reading_a_transcript_is_read_only(monkeypatch):
 
 
 async def test_downloads_give_the_path(monkeypatch, tmp_path):
-    def audio(url):
+    def audio(url, titled):
         return downloads.Download("Zoo", str(tmp_path / "Zoo [abc].mp3"), 1.5)
 
     monkeypatch.setattr(downloads, "audio", audio)
@@ -82,7 +82,7 @@ async def test_download_transcript_gives_the_path_not_the_text(monkeypatch, tmp_
 
 
 async def test_errors_reach_the_agent(monkeypatch):
-    def video(url, max_height):
+    def video(url, max_height, titled):
         raise downloads.DownloadError("[youtube] abc: Video unavailable")
 
     monkeypatch.setattr(downloads, "video", video)
@@ -126,11 +126,12 @@ async def test_downloads_from_lo9i_run_in_the_background_several_at_once(monkeyp
     # Each download waits until the other is running too: done one at a time, neither would end.
     both = threading.Barrier(2, timeout=5)
 
-    def video(url, max_height):
+    def video(url, max_height, titled):
         both.wait()
+        titled("Zoo")
         return downloads.Download("Zoo", str(tmp_path / "Zoo [abc].mp4"), 12.3)
 
-    def audio(url):
+    def audio(url, titled):
         both.wait()
         return downloads.Download("Zoo", str(tmp_path / "Zoo [abc].mp3"), 1.5)
 
@@ -150,7 +151,11 @@ async def test_downloads_from_lo9i_run_in_the_background_several_at_once(monkeyp
     assert all(s["started"] and s["folder"] == str(tmp_path) for s in started)
     works = {s["work"] for s in started}
     assert len(works) == 2
-    assert {p["work"] for m, p in lo9i.told if m == background.STARTED} == works
+    begun = [p for m, p in lo9i.told if m == background.STARTED]
+    assert {p["work"] for p in begun} == works and all(p["origin"] == ORIGIN for p in begun)
+    # By its URL, then by its title once it's known.
+    video_work = next(w for w in works if w.startswith("video"))
+    assert [p["title"] for p in begun if p["work"] == video_work] == ["abc", "Zoo"]
     finished = {p["work"]: p for m, p in lo9i.told if m == background.FINISHED}
     assert set(finished) == works
     assert all(p["origin"] == ORIGIN and p["ok"] for p in finished.values())
@@ -163,7 +168,7 @@ async def test_downloads_from_lo9i_run_in_the_background_several_at_once(monkeyp
 async def test_a_background_download_that_fails_tells_why(monkeypatch, tmp_path):
     monkeypatch.setenv("YOUTUBE_DIR", str(tmp_path))
 
-    def video(url, max_height):
+    def video(url, max_height, titled):
         raise downloads.DownloadError("[youtube] abc: Video unavailable")
 
     monkeypatch.setattr(downloads, "video", video)

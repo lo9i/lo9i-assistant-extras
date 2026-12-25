@@ -1,6 +1,7 @@
 """Downloads as lo9i's background work (its docs/background-work.md), so several run at once and none holds
 the conversation for minutes: the tool returns as soon as one starts (work_started, which keeps lo9i from
-stopping this server as idle meanwhile), and its end is told to the conversation it was asked in
+stopping this server as idle meanwhile, and lists it in the conversation it was asked in, by its URL until the
+video's title is known), and its end is told to the conversation it was asked in
 (work_finished, with the call's `_meta["lo9i/origin"]`). A call without that origin isn't from lo9i, so there's
 nobody to tell: it waits for the download instead."""
 
@@ -41,19 +42,30 @@ _numbers = itertools.count(1)
 _running: set[asyncio.Task] = set()
 
 
-async def start(session: Any, origin: dict, what: str, url: str, download: Callable[[], downloads.Download]) -> str:
+# A download, which calls what it's given with the video's title once it knows it.
+Titled = Callable[[Callable[[str], None]], downloads.Download]
+
+
+async def start(session: Any, origin: dict, what: str, url: str, download: Titled) -> str:
     """Starts `download` (blocking, so in a thread) and returns the work's name; its end is told on `session`."""
     work = f"{what}-{next(_numbers)}"
-    await _send(session, STARTED, {"work": work})
+    await _send(session, STARTED, {"work": work, "origin": origin, "title": url})
     task = asyncio.create_task(_run(session, origin, work, url, download))
     _running.add(task)
     task.add_done_callback(_running.discard)
     return work
 
 
-async def _run(session: Any, origin: dict, work: str, url: str, download: Callable[[], downloads.Download]) -> None:
+async def _run(session: Any, origin: dict, work: str, url: str, download: Titled) -> None:
+    loop = asyncio.get_running_loop()
+
+    def titled(title: str) -> None:
+        """Called in the download's thread. Sent before its end, which is sent once the thread is done."""
+        said = {"work": work, "origin": origin, "title": title}
+        asyncio.run_coroutine_threadsafe(_send(session, STARTED, said), loop)
+
     try:
-        done = await asyncio.to_thread(download)
+        done = await asyncio.to_thread(download, titled)
     except downloads.DownloadError as e:
         ok, text = False, f"Couldn't download {url}: {e}"
     except Exception as e:  # whatever went wrong, the work has to end

@@ -2,7 +2,6 @@
 (see server.yaml)."""
 
 import asyncio
-import functools
 from dataclasses import asdict
 
 from mcp.server.mcpserver import Context, MCPServer
@@ -31,14 +30,14 @@ async def download_video(ctx: Context, url: str, max_height: int = 1080) -> dict
     """Download a YouTube video as MP4 into the user's download folder, at the best resolution up to
     `max_height` (720, 1080, 2160…). In the background: returns `started` and the folder at once, and the
     user is told when it's done, with its path. Otherwise, when done: its title, path and size in MB."""
-    return await _download(ctx, "video", url, functools.partial(downloads.video, url, max_height))
+    return await _download(ctx, "video", url, lambda titled: downloads.video(url, max_height, titled))
 
 
 @mcp.tool()
 async def download_audio(ctx: Context, url: str) -> dict:
     """Download a YouTube video's audio as MP3 into the user's download folder, tagged with its title and
     channel and with its thumbnail as the cover. Returns as download_video does."""
-    return await _download(ctx, "audio", url, functools.partial(downloads.audio, url))
+    return await _download(ctx, "audio", url, lambda titled: downloads.audio(url, titled))
 
 
 async def _download(ctx: Context, what: str, url: str, download) -> dict:
@@ -47,7 +46,7 @@ async def _download(ctx: Context, what: str, url: str, download) -> dict:
         work = await background.start(ctx.session, origin, what, url, download)
         return {"started": True, "work": work, "folder": str(downloads.folder())}
     try:
-        done = await asyncio.to_thread(download)
+        done = await asyncio.to_thread(download, lambda title: None)
     except downloads.DownloadError as e:
         raise ToolError(str(e)) from None
     return asdict(done)

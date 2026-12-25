@@ -57,7 +57,9 @@ def test_audio_is_an_mp3_with_tags_and_cover(tmp_path):
 
 
 def test_video_prefers_h264_up_to_the_height_asked():
-    downloads.video("https://youtu.be/abc", max_height=720)
+    titles = []
+    downloads.video("https://youtu.be/abc", max_height=720, titled=titles.append)
+    assert titles == ["Zoo"]
     assert FakeYoutubeDL.seen["format_sort"][:2] == ["res:720", "vcodec:h264"]
     assert FakeYoutubeDL.seen["merge_output_format"] == "mp4"
 
