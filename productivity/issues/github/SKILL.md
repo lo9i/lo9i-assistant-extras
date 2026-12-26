@@ -3,7 +3,7 @@ name: github
 description: GitHub (the github MCP server) - the user's GitHub issues and pull requests - which issues are assigned to them, their own PRs, PRs waiting for their review, what one says, its comments, reviews and checks, and changing them - closing, reopening, commenting, assigning. Use it when the user mentions GitHub, an issue or PR (owner/repo#123 or a github.com link), a review they owe, or whether a PR's checks pass or it can be merged.
 ---
 
-The tools are `mcp__github__my_issues`, `mcp__github__my_prs`, `mcp__github__open_prs`, `mcp__github__review_requests`,
+The tools are `mcp__github__my_issues`, `mcp__github__my_prs`, `mcp__github__open_prs`, `mcp__github__pr_feedback`, `mcp__github__review_requests`,
 `mcp__github__get_issue`, `mcp__github__get_pr`, `mcp__github__search` (reading) and `mcp__github__close`,
 `mcp__github__reopen`, `mcp__github__add_comment`, `mcp__github__assign` (changing; lo9i asks the user before each one).
 They act as the user's own GitHub account: the GitHub CLI's login on this computer, or a token entered in the plugin's
@@ -21,6 +21,8 @@ An issue or pull request is `owner/repo#123`, or its github.com link.
 - **What's owner/repo#123 about**: `get_issue`, or `get_pr` for a pull request. Summarize the body and the latest
   comments; don't paste them whole unless asked. For a PR, say its review decision, failing or pending checks by name,
   and whether it can be merged.
+- **What's left to address in a PR**: `pr_feedback` gives its unresolved review comments with file and line, who asked for
+  changes and the failed checks.
 - **Anything else** (a repository's open bugs, issues mentioning something, someone else's PRs): `search` with a GitHub
   search query, which must hold `is:issue` or `is:pr`, such as `is:issue is:open repo:owner/repo label:bug` or
   `is:pr is:open author:octocat`.

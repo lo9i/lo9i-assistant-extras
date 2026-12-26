@@ -79,8 +79,17 @@ async def my_prs(repo: str = "", state: str = "open", limit: int = 20) -> list[d
 async def open_prs(repo: str, mine: bool = False, limit: int = 20) -> list[dict]:
     """A repository's (owner/repo) open pull requests, most recently updated first, with where each stands: `review`
     (approved, changes requested, review required or no reviews), `checks` (passing, failing, pending or none) and
-    `failed_checks`, their names. `mine` keeps those the user opened; `limit` is at most 100."""
+    `failed_checks`, their names, and
+    how many review comments aren't resolved. `mine` keeps those the user opened; `limit` is at most 100."""
     return await _run(lambda g: g.open_prs(repo, mine, limit))
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def pr_feedback(ref: str) -> dict:
+    """What there is to address in a pull request (owner/repo#123, or its link): who asked for changes, the review
+    comments not resolved with their file and line, what people wrote besides, the failed checks with their links, and
+    its branch."""
+    return await _run(lambda g: g.feedback(ref))
 
 
 @mcp.tool(annotations=READ_ONLY)

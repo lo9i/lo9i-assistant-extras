@@ -8,7 +8,17 @@ from mcp import Client
 from lo9i_github import github, mcp_server
 
 WRITES = {"close", "reopen", "add_comment", "assign"}
-READS = {"my_issues", "my_prs", "open_prs", "review_requests", "get_issue", "get_pr", "search", "check_account"}
+READS = {
+    "my_issues",
+    "my_prs",
+    "open_prs",
+    "pr_feedback",
+    "review_requests",
+    "get_issue",
+    "get_pr",
+    "search",
+    "check_account",
+}
 
 
 @pytest.fixture(autouse=True)

@@ -324,6 +324,22 @@ def _detail_routes(app: FastAPI) -> None:
         return JSONResponse({"text": text[:TICKET_TEXT_MAX]})
 
 
+def _feedback_route(app: FastAPI) -> None:
+    @app.get("/details/pr-feedback")
+    def pr_feedback(request: Request, conn: Conn, p: str, ref: str) -> Response:
+        """What there is to address in one of the project's pull requests, for the brief: what the page asks lo9i's web
+        app to have the agent address (base.html's addressPr)."""
+        if not tickets.belongs(store.get(conn, p), tickets.GITHUB, ref):
+            return Response(_words(request)("gone"), status_code=404, media_type="text/plain")
+        try:
+            text = tickets.pr_feedback(ref)
+        except tickets.TicketsError as e:
+            return Response(
+                _tickets_error(_words(request), e, tickets.GITHUB), status_code=502, media_type="text/plain"
+            )
+        return JSONResponse({"text": text[:TICKET_TEXT_MAX]})
+
+
 def _routes(app: FastAPI) -> None:
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, conn: Conn, p: str = "") -> HTMLResponse:
@@ -523,6 +539,7 @@ def create_app() -> FastAPI:
     app.add_middleware(ForwardedPrefix)
     _routes(app)
     _detail_routes(app)
+    _feedback_route(app)
     return app
 
 

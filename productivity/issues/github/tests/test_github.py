@@ -169,6 +169,7 @@ def _open_pr(number: int, review: str | None, checks: str | None, opinions: tupl
         "author": {"login": "ana"},
         "repository": {"nameWithOwner": REPO},
         "latestOpinionatedReviews": {"nodes": [{"state": state} for state in opinions]},
+        "reviewThreads": {"nodes": [{"isResolved": True}, {"isResolved": False}]},
         "commits": {"nodes": [{"commit": {"statusCheckRollup": rollup}}]},
     }
 
@@ -203,6 +204,7 @@ async def test_open_pull_requests_with_their_reviews_and_checks_in_two_requests(
         ("no reviews", "none", []),
     ]
     assert found[0]["ref"] == f"{REPO}#1" and found[0]["author"] == "ana"
+    assert found[0]["unresolved_comments"] == 1
     assert [r[1] for r in fake.requests] == ["/graphql", "/graphql"]
     assert fake.requests[1][3]["variables"] == {"ids": ["R1", "R2"]}
 
@@ -218,3 +220,59 @@ async def test_open_pull_requests_github_gives_nothing_for_say_why(client, fake)
     fake.open_prs, fake.graphql_errors = None, [{"message": "API rate limit exceeded"}]
     with pytest.raises(GitHubError, match="rate limit"):
         await client.open_prs(REPO)
+
+
+async def test_a_pull_requests_feedback_in_one_request(client, fake):
+    ana, bot = {"__typename": "User", "login": "ana"}, {"__typename": "Bot", "login": "rabbit"}
+    folded = "<picture><img src='b.svg'></picture> Defer it.<!-- id --><details>a<details>b</details>c</details>"
+    fake.feedback = {
+        "title": "Fix login",
+        "url": f"https://github.com/{REPO}/pull/2",
+        "headRefName": "fix-login",
+        "baseRefName": "main",
+        "reviewDecision": "CHANGES_REQUESTED",
+        "latestOpinionatedReviews": {"nodes": [{"state": "CHANGES_REQUESTED", "author": bot}]},
+        "reviews": {"nodes": [{"body": "A summary", "author": bot}, {"body": "", "author": ana}]},
+        "comments": {"nodes": [{"body": "Add a test", "author": ana}, {"body": "Scan passed", "author": bot}]},
+        "reviewThreads": {
+            "nodes": [
+                {"isResolved": True, "path": "old.py", "line": 1, "comments": {"nodes": []}},
+                {
+                    "isResolved": False,
+                    "isOutdated": False,
+                    "path": "app.py",
+                    "line": 42,
+                    "comments": {"nodes": [{"body": folded, "author": bot}, {"body": "x" * 4000, "author": ana}]},
+                },
+            ]
+        },
+        "commits": {
+            "nodes": [
+                {
+                    "commit": {
+                        "statusCheckRollup": {
+                            "contexts": {
+                                "nodes": [
+                                    {"name": "lint", "conclusion": "FAILURE", "detailsUrl": "https://ci/1"},
+                                    {"name": "build", "conclusion": "SUCCESS", "detailsUrl": "https://ci/2"},
+                                ]
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+    }
+    found = await client.feedback(f"{REPO}#2")
+    assert (found["branch"], found["base"], found["changes_requested_by"]) == ("fix-login", "main", ["rabbit"])
+    [thread] = found["review_comments"]
+    assert (thread["path"], thread["line"]) == ("app.py", 42)
+    # Without what's hidden or folded, and cut when it's long.
+    assert thread["comments"][0] == {"author": "rabbit", "body": "Defer it."}
+    assert len(thread["comments"][1]["body"]) == 3001
+    assert found["comments"] == [{"author": "ana", "body": "Add a test"}]
+    assert found["failed_checks"] == [{"name": "lint", "link": "https://ci/1"}]
+    assert len(fake.requests) == 1
+    fake.feedback = None
+    with pytest.raises(NotFoundError):
+        await client.feedback(f"{REPO}#2")

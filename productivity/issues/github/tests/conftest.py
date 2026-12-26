@@ -73,6 +73,7 @@ class FakeGitHub:
         self.open_prs: list[dict] = []
         self.rollups: dict[str, list[dict]] = {}
         self.graphql_errors: list[dict] = []
+        self.feedback: dict | None = None
         self.mergeable: bool | None = True
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -86,7 +87,9 @@ class FakeGitHub:
         if route == ("GET", "/user"):
             return httpx.Response(200, json=ME)
         if route == ("POST", "/graphql"):
-            if "search(" in body["query"]:
+            if "pullRequest(" in body["query"]:
+                data = {"repository": {"pullRequest": self.feedback}}
+            elif "search(" in body["query"]:
                 data = {"search": {"nodes": self.open_prs}} if self.open_prs is not None else None
             else:
                 ids = body["variables"]["ids"]

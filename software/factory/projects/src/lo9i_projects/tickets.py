@@ -78,6 +78,14 @@ class PullRequest:
     # passing, failing, pending or none; the names of the failed ones.
     checks: str = ""
     failed_checks: tuple[str, ...] = ()
+    # owner/repo#12, as the github plugin takes it.
+    ref: str = ""
+    unresolved_comments: int = 0
+
+    @property
+    def to_address(self) -> bool:
+        """Whether something waits for its author: changes asked for, review comments not resolved, failing checks."""
+        return self.review == "changes requested" or self.checks == "failing" or self.unresolved_comments > 0
 
 
 def trackers(project: Mapping[str, Any]) -> list[str]:
@@ -184,6 +192,27 @@ def open_prs(project: Mapping[str, Any], mine: bool = False, env: Mapping[str, s
     return [_pull_request(item) for item in _items(found)]
 
 
+def pr_feedback(ref: str, env: Mapping[str, str] | None = None) -> str:
+    """What there is to address in a pull request, as the text of the agent's brief: its branch, failed checks and
+    comments, the shortest first. Raises TicketsError."""
+    found = _one(_call(GITHUB, "pr_feedback", {"ref": ref}, env))
+    parts = [f"Branch: {found.get('branch')} (into {found.get('base')})"]
+    if by := found.get("changes_requested_by"):
+        parts.append(f"Changes requested by: {', '.join(by)}")
+    if checks := found.get("failed_checks"):
+        parts.append("\n".join(["Failing checks:", *(f"- {c['name']} {c['link']}".rstrip() for c in checks)]))
+    parts += [_review_comment(thread) for thread in found.get("review_comments") or []]
+    parts += [f"Comment by {c['author']}:\n{c['body']}" for c in found.get("comments") or []]
+    return "\n\n".join(parts)
+
+
+def _review_comment(thread: Mapping[str, Any]) -> str:
+    line = f":{thread['line']}" if thread.get("line") else ""
+    outdated = " (the code changed since)" if thread.get("outdated") else ""
+    said = [f"{c['author']}: {c['body']}" for c in thread.get("comments") or []]
+    return "\n".join([f"Review comment on {thread.get('path')}{line}{outdated}:", *said])
+
+
 def ticket_text(tracker: str, ref: str, env: Mapping[str, str] | None = None) -> str:
     """A ticket's text: GitHub's body, Jira's description. Raises TicketsError."""
     if tracker == GITHUB:
@@ -272,6 +301,8 @@ def _pull_request(item: Mapping[str, Any]) -> PullRequest:
         review=str(item.get("review") or ""),
         checks=str(item.get("checks") or ""),
         failed_checks=tuple(str(name) for name in item.get("failed_checks") or []),
+        ref=ref,
+        unresolved_comments=int(item.get("unresolved_comments") or 0),
     )
 
 

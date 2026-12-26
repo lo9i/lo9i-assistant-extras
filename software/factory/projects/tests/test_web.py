@@ -578,8 +578,10 @@ def test_a_projects_page_lists_its_open_pull_requests_below_its_tickets(client, 
     assert 'aria-selected="true" class="active"' in mine and '"scope": "all"' in mine
     # A click opens it on GitHub, in a new tab; what GitHub says is escaped.
     link = '<a class="row-button" href="https://github.com/me/app/pull/31" target="_blank" rel="noopener noreferrer">'
-    assert link + "Fix &lt;login&gt;</a>" in mine and ">Draft</span>" in mine and ">ana<" in mine and ">#31<" in mine
-    client.get("/details/prs", params={"p": "App", "scope": "all"})
+    assert link + "Fix &lt;login&gt;</a>" in mine and ">Draft</span>" in mine and ">#31<" in mine
+    # Whose it is, only among everyone's.
+    assert ">ana<" not in mine
+    assert ">ana<" in client.get("/details/prs", params={"p": "App", "scope": "all"}).text
     assert asked == [True, False]
     monkeypatch.setattr(tickets, "open_prs", lambda project, mine: [])
     assert "No open pull requests of yours." in client.get("/details/prs", params={"p": "App"}).text
@@ -614,6 +616,25 @@ def test_each_pull_request_says_its_review_and_its_checks(client, repo, monkeypa
     assert 'pill pill--danger">Changes requested<' in changes and 'pill pill--ok">Passing<' in changes
     assert 'pill">Review required<' in required and 'pill">Pending<' in required
     assert "pill" not in none
+    # Address only where something waits for its author.
+    assert [">Address<" in row for row in (approved, changes, required, none)] == [True, True, False, False]
+    commented = tickets.PullRequest("#9", "T", "ana", False, "", "u", "approved", "passing", (), "me/app#9", 2)
+    monkeypatch.setattr(tickets, "open_prs", lambda project, mine: [commented])
+    assert 'data-ref="me/app#9"' in client.get("/details/prs", params={"p": "App"}).text
+
+
+def test_a_pull_requests_feedback_is_read_only_for_the_projects_own(client, repo, monkeypatch):
+    _linked(client, repo)
+    monkeypatch.setattr(tickets, "pr_feedback", lambda ref: "Failing checks: " + "x" * 30000)
+    found = client.get("/details/pr-feedback", params={"p": "App", "ref": "me/app#31"})
+    assert found.json()["text"].startswith("Failing checks") and len(found.json()["text"]) == 20000
+    assert client.get("/details/pr-feedback", params={"p": "App", "ref": "you/app#31"}).status_code == 404
+
+    def fails(ref):
+        raise tickets.TicketsError("no", "unavailable")
+
+    monkeypatch.setattr(tickets, "pr_feedback", fails)
+    assert client.get("/details/pr-feedback", params={"p": "App", "ref": "me/app#31"}).status_code == 502
 
 
 def test_a_long_list_of_tickets_leaves_the_pull_requests_their_half(client):

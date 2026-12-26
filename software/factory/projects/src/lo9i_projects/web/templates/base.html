@@ -54,6 +54,25 @@
         delete row.dataset.busy;
       }
     }
+    // Address, on a pull request with something to address (_prs.html): as workOnTicket, with its review comments and
+    // failing checks as the text; the web app offers to go on in the conversation that already works on it.
+    async function addressPr(button) {
+      if (window.parent === window) return toast({{ t('work_outside') | tojson }});
+      const { project, folder } = button.closest("#prs").dataset;
+      const { ref, title, url } = button.dataset;
+      button.disabled = true;
+      try {
+        const answer = await fetch(`details/pr-feedback?${new URLSearchParams({ p: project, ref })}`);
+        if (!answer.ok) return toast((await answer.text()) || {{ t('error') | tojson }});
+        const { text } = await answer.json();
+        const ticket = { tracker: "GitHub", key: ref, title, url, text };
+        window.parent.postMessage({ type: "lo9i:hand-to-agent", command: "claude", folder, ticket, feedback: true }, "*");
+      } catch {
+        toast({{ t('error') | tojson }});
+      } finally {
+        button.disabled = false;
+      }
+    }
     // Details (projects.html): the picked project's own page.
     function openDetails() {
       const row = document.querySelector("#projects tr.selected");

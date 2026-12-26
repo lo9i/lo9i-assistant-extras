@@ -110,7 +110,7 @@ def test_github_lists_the_repos_open_pull_requests_through_lo9i(lo9i):
     found = tickets.open_prs(PROJECT, env=ENV)
     assert found == [tickets.PullRequest("#31", "Fix login", "ana", True, "2026-12-01T10:00:00Z",
                                          "https://github.com/me/app/pull/31", "approved", "failing",
-                                         ("lint",))]  # fmt: skip
+                                         ("lint",), "me/app#31")]  # fmt: skip
     assert calls[0]["body"]["plugin"] == "github" and calls[0]["body"]["tool"] == "open_prs"
     assert calls[0]["body"]["arguments"] == {"repo": "me/app", "mine": False, "limit": tickets.LIMIT}
     # The user's own: those opened by whoever the github plugin is signed in as.
@@ -178,3 +178,27 @@ def test_a_projects_board_lists_its_jira_tickets_narrowed_the_same_way(lo9i):
     # A board may show other projects' tickets: they're the project's to work on.
     assert tickets.belongs(boarded, "jira", "WEB-3") and not tickets.belongs(PROJECT, "jira", "WEB-3")
     assert not tickets.belongs(boarded, "jira", "WEB 3") and tickets.belongs(PROJECT, "jira", "APP-3")
+
+
+def test_a_pull_requests_feedback_as_the_briefs_text(lo9i):
+    calls, answers = lo9i
+    found = {
+        "branch": "fix-login",
+        "base": "main",
+        "changes_requested_by": ["rabbit"],
+        "failed_checks": [{"name": "lint", "link": "https://ci/1"}, {"name": "legacy", "link": ""}],
+        "review_comments": [
+            {"path": "app.py", "line": 42, "outdated": False, "comments": [{"author": "rabbit", "body": "Defer it."}]},
+            {"path": "old.py", "line": None, "outdated": True, "comments": [{"author": "ana", "body": "Why?"}]},
+        ],
+        "comments": [{"author": "ana", "body": "Add a test"}],
+    }
+    answers["pr_feedback"] = _answer(found)
+    assert tickets.pr_feedback("me/app#31", ENV) == (
+        "Branch: fix-login (into main)\n\nChanges requested by: rabbit\n\n"
+        "Failing checks:\n- lint https://ci/1\n- legacy\n\n"
+        "Review comment on app.py:42:\nrabbit: Defer it.\n\n"
+        "Review comment on old.py (the code changed since):\nana: Why?\n\n"
+        "Comment by ana:\nAdd a test"
+    )
+    assert calls[0]["body"]["arguments"] == {"ref": "me/app#31"}

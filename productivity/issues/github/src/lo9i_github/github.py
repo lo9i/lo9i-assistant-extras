@@ -39,6 +39,7 @@ query($search: String!, $limit: Int!) {
         author { login }
         repository { nameWithOwner }
         latestOpinionatedReviews(first: 20) { nodes { state } }
+        reviewThreads(first: 100) { nodes { isResolved } }
         commits(last: 1) { nodes { commit { statusCheckRollup { id state } } } }
       }
     }
@@ -56,6 +57,29 @@ query($ids: [ID!]!) {
     }
   }
 }"""
+# What there is to address in one pull request: its reviews, its comments and its latest commit's checks.
+_FEEDBACK = """
+query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      title url headRefName baseRefName reviewDecision
+      latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
+      reviews(last: 30) { nodes { body author { __typename login } } }
+      comments(last: 20) { nodes { body author { __typename login } } }
+      reviewThreads(first: 100) {
+        nodes {
+          isResolved isOutdated path line
+          comments(first: 20) { nodes { body author { __typename login } } }
+        }
+      }
+      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) {
+        nodes { ... on CheckRun { name conclusion detailsUrl } ... on StatusContext { context state targetUrl } }
+      } } } } }
+    }
+  }
+}"""
+# The most of one comment's text: past it, it's on GitHub.
+_COMMENT_MAX = 3000
 _CHECK_STATES = {
     "SUCCESS": "passing",
     "FAILURE": "failing",
@@ -178,6 +202,33 @@ class GitHub:
         except GitHubError:
             return {}
         return {r["id"]: _failed(r) for r in data.get("nodes") or [] if r}
+
+    async def feedback(self, ref: str) -> dict:
+        """What there is to address in a pull request, in one request: who asked for changes, the review comments not
+        resolved, what people wrote besides, and the failed checks."""
+        owner, repo, number = parse_ref(ref)
+        data = await self._graphql(_FEEDBACK, owner=owner, repo=repo, number=number)
+        pr = (data.get("repository") or {}).get("pullRequest")
+        if not pr:
+            raise NotFoundError(f"GitHub found no pull request at {_ref(owner, repo, number)}.")
+        threads = [t for t in (pr.get("reviewThreads") or {}).get("nodes") or [] if t and not t.get("isResolved")]
+        opinions = (pr.get("latestOpinionatedReviews") or {}).get("nodes") or []
+        return {
+            "ref": _ref(owner, repo, number),
+            "title": pr.get("title") or "",
+            "link": pr.get("url") or "",
+            "branch": pr.get("headRefName") or "",
+            "base": pr.get("baseRefName") or "",
+            "review": _decision(pr),
+            "changes_requested_by": [_login(r.get("author")) for r in opinions if r["state"] == "CHANGES_REQUESTED"],
+            "review_comments": [_thread(t) for t in threads],
+            "comments": _by_people(pr.get("reviews")) + _by_people(pr.get("comments")),
+            "failed_checks": [
+                {"name": str(c.get("name") or c.get("context") or ""),
+                 "link": str(c.get("detailsUrl") or c.get("targetUrl") or "")}
+                for c in _failed_contexts(_rollup(pr))
+            ],
+        }  # fmt: skip
 
     async def issue(self, ref: str) -> dict:
         """An issue (or a pull request, read as an issue) with its body and latest comments."""
@@ -403,12 +454,47 @@ def _rollup(pr: dict) -> dict:
     return ((commits[-1] or {}).get("commit") or {}).get("statusCheckRollup") or {} if commits else {}
 
 
+def _failed_contexts(rollup: dict) -> list[dict]:
+    checks = [check for check in (rollup.get("contexts") or {}).get("nodes") or [] if check]
+    return [c for c in checks if str(c.get("conclusion") or c.get("state") or "") not in _PASSED | _UNFINISHED]
+
+
+def _thread(thread: dict) -> dict:
+    """A review comment on the code and its answers, oldest first."""
+    said = (thread.get("comments") or {}).get("nodes") or []
+    return {
+        "path": thread.get("path") or "",
+        "line": thread.get("line"),
+        "outdated": bool(thread.get("isOutdated")),
+        "comments": [{"author": _login(c.get("author")), "body": _words(c)} for c in said if c],
+    }
+
+
+def _by_people(found: dict | None) -> list[dict]:
+    """What people wrote; bots' summaries are left out, as what they found is in their review comments."""
+    said = [c for c in (found or {}).get("nodes") or [] if c and not _is_bot(c)]
+    return [{"author": _login(c.get("author")), "body": _words(c)} for c in said if _words(c)]
+
+
+def _is_bot(comment: dict) -> bool:
+    return (comment.get("author") or {}).get("__typename") == "Bot"
+
+
+def _words(comment: dict) -> str:
+    """A comment's text without its hidden HTML comments, and a bot's without its folded parts (its settings, its
+    prompts for other agents) and its badges' images."""
+    text = re.sub(r"<!--.*?-->", "", str(comment.get("body") or ""), flags=re.S)
+    if _is_bot(comment):
+        inner, folds = re.compile(r"<details>(?:(?!<details>).)*?</details>", re.S), 1
+        while folds:
+            text, folds = inner.subn("", text)
+        text = re.sub(r"<picture>.*?</picture>\s*|<img [^>]*>\s*", "", text, flags=re.S)
+    text = re.sub(r"\n\s*\n\s*", "\n\n", text).strip()
+    return text if len(text) <= _COMMENT_MAX else text[:_COMMENT_MAX].rstrip() + "…"
+
+
 def _failed(rollup: dict) -> list[str]:
-    names = []
-    for check in (rollup.get("contexts") or {}).get("nodes") or []:
-        said = str((check or {}).get("conclusion") or (check or {}).get("state") or "")
-        if said not in _PASSED | _UNFINISHED:
-            names.append(str(check.get("name") or check.get("context") or ""))
+    names = [str(check.get("name") or check.get("context") or "") for check in _failed_contexts(rollup)]
     return list(dict.fromkeys(name for name in names if name))
 
 
@@ -432,6 +518,9 @@ def _open_pr(pr: dict, failed: dict[str, list[str]]) -> dict:
         "review": _decision(pr),
         "checks": _CHECK_STATES.get(rollup.get("state") or "", "none"),
         "failed_checks": failed.get(rollup.get("id") or "", []),
+        "unresolved_comments": sum(
+            not t.get("isResolved") for t in (pr.get("reviewThreads") or {}).get("nodes") or [] if t
+        ),
         "created": pr.get("createdAt") or "",
         "updated": pr.get("updatedAt") or "",
         "link": pr.get("url") or "",
