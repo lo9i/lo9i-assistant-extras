@@ -614,7 +614,7 @@ def test_each_pull_request_says_its_review_and_its_checks(client, repo, monkeypa
     found = [tickets.PullRequest(f"#{n}", "T", "ana", False, "", "u", *each) for n, each in enumerate(given)]
     monkeypatch.setattr(tickets, "open_prs", lambda project, mine: found)
     page = client.get("/details/prs", params={"p": "App"}).text
-    approved, changes, required, none = page.split("<tbody>")[1].split("<tr ")[1:]
+    approved, changes, required, none = page.split("<tbody>")[1].split("<tr ")[1:-1]
     # Red only for what's wrong; the failed checks are named, escaped.
     assert 'pill pill--ok">Approved<' in approved and 'pill pill--danger" title="lint &lt;x&gt;\nTest' in approved
     assert ">Failing<" in approved and ">lint &lt;x&gt;, Test Python 2<" in approved
@@ -636,7 +636,7 @@ def test_each_pull_request_says_the_branch_it_goes_into(client, repo, monkeypatc
     ]
     monkeypatch.setattr(tickets, "open_prs", lambda project, mine: found)
     page = client.get("/details/prs", params={"p": "App"}).text
-    dev, hotfix, unknown = page.split("<tbody>")[1].split("<tr ")[1:]
+    dev, hotfix, unknown = page.split("<tbody>")[1].split("<tr ")[1:-1]
     assert ">dev</span>" in dev and "Hotfix" not in dev and "Hotfix" not in unknown
     # Into any branch but the main one it's a hotfix, never in red.
     assert ">major-&lt;1&gt;</span>" in hotfix and ">Hotfix</span>" in hotfix
@@ -654,6 +654,29 @@ def test_the_main_branch_is_edited_in_the_form_and_shown_in_the_card(client, db,
     assert "a branch&#39;s name" in client.post("/edit", data=data | {"main_branch": "a b"}).text
     client.post("/edit", data=data | {"main_branch": ""})
     assert projects(db)["App"]["main_branch"] is None
+
+
+def test_the_open_pull_requests_filters_match_what_each_row_says(client, repo, monkeypatch):
+    _linked(client, repo)
+    assert 'name="review"' not in client.get("/details", params={"p": "App"}).text  # not before they're read
+    given = {"base": "major-1", "main": "dev", "branch": "hotfix/DA-7"}
+    found = [
+        tickets.PullRequest("#1", "Fix <it>", "ana", False, "", "u", "approved", "failing", **given),
+        tickets.PullRequest("#2", "T", "ana", False, "", "u", "review required", "pending", base="dev", main="dev"),
+    ]
+    monkeypatch.setattr(tickets, "open_prs", lambda project, mine: found)
+    page = client.get("/details/prs", params={"p": "App"}).text
+    rows = re.findall(r'<tr data-search="([^"]*)" data-review="([^"]*)" data-checks="([^"]*)"( data-hotfix)?', page)
+    assert rows == [
+        ("#1 Fix &lt;it&gt; hotfix/DA-7 major-1 ana", "approved", "failing", " data-hotfix"),
+        ("#2 T  dev ana", "review required", "pending", ""),
+    ]
+    # The choices are the rows' own words.
+    options = re.findall(r'<option value="([^"]+)"', page)
+    assert options == ["review required", "approved", "changes requested", "passing", "failing", "pending"]
+    assert 'data-of="{n} of {all}"' in page and '<tr hidden class="no-match">' in page
+    # The switch's request brings only the card: its filters are set again from the browser's.
+    assert "savedPrFilters()" in client.get("/details", params={"p": "App"}).text
 
 
 def test_a_pull_requests_feedback_is_read_only_for_the_projects_own(client, repo, monkeypatch):

@@ -79,8 +79,8 @@ async def my_prs(repo: str = "", state: str = "open", limit: int = 20) -> list[d
 async def open_prs(repo: str, mine: bool = False, limit: int = 20) -> list[dict]:
     """A repository's (owner/repo) open pull requests, most recently updated first, with where each stands: `review`
     (approved, changes requested, review required or no reviews), `checks` (passing, failing, pending or none) and
-    `failed_checks`, their names, how many review comments aren't resolved, `base`, the branch it goes into, and
-    `default_branch`, the repository's. `mine` keeps those the user opened; `limit` is at most 100."""
+    `failed_checks`, their names, how many review comments aren't resolved, its `branch`, `base`, the one it goes
+    into, and `default_branch`, the repository's. `mine` keeps those the user opened; `limit` is at most 100."""
     return await _run(lambda g: g.open_prs(repo, mine, limit))
 
 

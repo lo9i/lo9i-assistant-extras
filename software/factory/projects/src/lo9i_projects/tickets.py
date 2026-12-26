@@ -85,6 +85,8 @@ class PullRequest:
     base: str = ""
     # The branch the project's work goes into: its own main_branch, else the repository's default one.
     main: str = ""
+    # Its own branch, which the page's search matches.
+    branch: str = ""
 
     @property
     def hotfix(self) -> bool:
@@ -314,6 +316,7 @@ def _pull_request(item: Mapping[str, Any], main: str = "") -> PullRequest:
         unresolved_comments=int(item.get("unresolved_comments") or 0),
         base=str(item.get("base") or ""),
         main=main or str(item.get("default_branch") or ""),
+        branch=str(item.get("branch") or ""),
     )
 
 

@@ -6,7 +6,9 @@
    project's main branch (its own, else the repository's default one; amber: a kind of pull request, not a problem), its review and its checks: red only for changes asked for and failing
    checks, whose names show when pointed at; the author only among everyone's. One with either, or with review comments not resolved, has Address
    (base.html's addressPr), which asks lo9i's web app to have the agent work on them. A click on one opens it on GitHub, in a new tab. What GitHub says was written by
-   others: it's only shown, escaped. #}
+   others: it's only shown, escaped.
+   Beside the switch, the filters (base.html's filterPrs): a search, only those marked Hotfix, a review and checks. They
+   hide rows already here, each row saying in its data-* what they match, and are kept per project in the browser. #}
 {% set reviews = {'approved': ' pill--ok', 'changes requested': ' pill--danger', 'review required': ''} %}
 {% set checks = {'passing': ' pill--ok', 'failing': ' pill--danger', 'pending': ''} %}
 <section class="table-card card" id="prs" data-project="{{ project.name }}" data-folder="{{ project.path }}"
@@ -17,13 +19,27 @@
       <p class="text-meta">{{ t('prs_hint') }}</p>
     </div>
     <div class="buttons">
+      {% if loaded and not error %}
+      <input class="search" type="search" name="q" placeholder="{{ t('prs_search') }}" aria-label="{{ t('prs_search') }}"
+        title="{{ t('prs_search_hint') }}" autocomplete="off" spellcheck="false" maxlength="200" oninput="filterPrs(true)">
+      <select class="small" name="review" aria-label="{{ t('review') }}" title="{{ t('review') }}" onchange="filterPrs(true)">
+        <option value="">{{ t('review') }}</option>
+        {% for each in ('review required', 'approved', 'changes requested') %}<option value="{{ each }}">{{ t('review_' + each | replace(' ', '_')) }}</option>{% endfor %}
+      </select>
+      <select class="small" name="checks" aria-label="{{ t('checks') }}" title="{{ t('checks') }}" onchange="filterPrs(true)">
+        <option value="">{{ t('checks') }}</option>
+        {% for each in ('passing', 'failing', 'pending') %}<option value="{{ each }}">{{ t('checks_' + each) }}</option>{% endfor %}
+      </select>
+      <div class="tabs"><button type="button" name="hotfix" aria-pressed="false" title="{{ t('hotfix_only') }}" onclick="toggleHotfix(this)">{{ t('hotfix') }}</button></div>
+      <button type="button" class="ghost small" name="clear" title="{{ t('filters_clear_hint') }}" onclick="clearPrFilters()" hidden>{{ t('filters_clear') }}</button>
+      {% endif %}
       <div class="tabs" role="tablist" aria-label="{{ t('prs_scope') }}">
         {% for each in ('mine', 'all') %}
         <button role="tab" aria-selected="{{ 'true' if each == scope else 'false' }}" class="{{ 'active' if each == scope }}"
           hx-get="details/prs" hx-vals='{{ {"p": project.name, "scope": each} | tojson }}' hx-target="#prs" hx-swap="outerHTML">{{ t('scope_' + each) }}</button>
         {% endfor %}
       </div>
-      <span>{% if loaded and not error %}<span class="pill" title="{{ t.count('prs_count', prs | length) }}">{{ prs | length }}</span>{% endif %}</span>
+      <span>{% if loaded and not error %}<span class="pill" id="prs-count" data-of="{{ t('count_of', n='{n}', all='{all}') }}" title="{{ t.count('prs_count', prs | length) }}">{{ prs | length }}</span>{% endif %}</span>
     </div>
   </header>
   <div class="scroll">
@@ -38,7 +54,7 @@
           <th>{{ t('base') }}</th>
           <th>{{ t('review') }}</th>
           <th>{{ t('checks') }}</th>
-          {% if scope != 'mine' %}<th class="hide-narrow">{{ t('author') }}</th>{% endif %}
+          {% if scope != 'mine' %}<th class="hide-narrow author">{{ t('author') }}</th>{% endif %}
           <th class="hide-narrow updated">{{ t('updated') }}</th>
           <th></th>
         </tr>
@@ -48,19 +64,22 @@
         <tr><td class="empty muted" colspan="{{ 7 if scope == 'mine' else 8 }}">{{ t('prs_loading') }}</td></tr>
         {% else %}
         {% for x in prs %}
-        <tr onclick="if (!event.target.closest('a, button')) this.querySelector('a').click()">
+        <tr data-search="{{ [x.key, x.title, x.branch, x.base, x.author] | join(' ') }}" data-review="{{ x.review }}" data-checks="{{ x.checks }}"{% if x.hotfix %} data-hotfix{% endif %}
+          onclick="if (!event.target.closest('a, button')) this.querySelector('a').click()">
           <td class="nowrap"><span class="mono small">{{ x.key }}</span></td>
-          <td class="pr-title"><div title="{{ x.title }}"><a class="row-button" href="{{ x.url }}" target="_blank" rel="noopener noreferrer">{{ x.title }}</a>{% if x.draft %} <span class="pill">{{ t('draft') }}</span>{% endif %}</div></td>
+          <td class="pr-title"><div title="{{ x.title }}{% if x.branch %}
+{{ x.branch }}{% endif %}"><a class="row-button" href="{{ x.url }}" target="_blank" rel="noopener noreferrer">{{ x.title }}</a>{% if x.draft %} <span class="pill">{{ t('draft') }}</span>{% endif %}</div></td>
           <td class="status nowrap">{% if x.base %}<span class="base mono" title="{{ x.base }}">{{ x.base }}</span>{% if x.hotfix %} <span class="pill pill--warn" title="{{ t('hotfix_hint', main=x.main) }}">{{ t('hotfix') }}</span>{% endif %}{% else %}<span class="muted small">—</span>{% endif %}</td>
           <td class="status nowrap">{% if x.review in reviews %}<span class="pill{{ reviews[x.review] }}">{{ t('review_' + x.review | replace(' ', '_')) }}</span>{% else %}<span class="muted small">—</span>{% endif %}</td>
           <td class="status nowrap">{% if x.checks in checks %}<span class="pill{{ checks[x.checks] }}"{% if x.failed_checks %} title="{{ x.failed_checks | join('\n') }}"{% endif %}>{{ t('checks_' + x.checks) }}</span>{% if x.failed_checks %} <span class="failed text-meta" title="{{ x.failed_checks | join('\n') }}">{{ x.failed_checks | join(', ') }}</span>{% endif %}{% else %}<span class="muted small">—</span>{% endif %}</td>
-          {% if scope != 'mine' %}<td class="hide-narrow text-label">{{ x.author or '—' }}</td>{% endif %}
+          {% if scope != 'mine' %}<td class="hide-narrow author text-label" title="{{ x.author }}">{{ x.author or '—' }}</td>{% endif %}
           <td class="hide-narrow updated nowrap text-meta">{{ t.ago(x.updated) if x.updated else '—' }}</td>
           <td class="address nowrap">{% if x.to_address %}<button class="small" data-ref="{{ x.ref }}" data-title="{{ x.title }}" data-url="{{ x.url }}" title="{{ t('address_hint') }}" onclick="addressPr(this)">{{ t('address') }}</button>{% endif %}</td>
         </tr>
         {% else %}
         <tr><td class="empty muted" colspan="{{ 7 if scope == 'mine' else 8 }}">{{ t('prs_empty_mine' if scope == 'mine' else 'prs_empty') }}</td></tr>
         {% endfor %}
+        {% if prs %}<tr hidden class="no-match"><td class="empty muted" colspan="{{ 7 if scope == 'mine' else 8 }}">{{ t('prs_no_match') }}</td></tr>{% endif %}
         {% endif %}
       </tbody>
     </table>

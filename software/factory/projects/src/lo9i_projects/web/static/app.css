@@ -391,11 +391,21 @@ a.row-button { text-decoration: none; }
 #prs th:last-child, #prs td:last-child { padding-right: 24px; }
 #prs td.address { padding-top: 6px; padding-bottom: 6px; text-align: right; }
 .address button.small { min-height: 28px; padding: 2px 10px; }
-/* As the card narrows, the title keeps its room: first Updated goes (they're in its order), then the failed checks'
-   names, which still show when Failing is pointed at. */
+/* As the card narrows, the title keeps its room: first Updated goes (they're in its order), then the author and
+   the failed checks' names, which still show when Failing is pointed at. */
 #prs { container-type: inline-size; }
 @container (max-width: 1000px) { #prs .updated { display: none; } }
-@container (max-width: 800px) { #prs .failed { display: none; } }
+@container (max-width: 800px) { #prs .failed, #prs .author { display: none; } }
+#prs td.author { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Its filters keep to the switch's row: the title and the search give way first, then the hint. */
+#prs .toolbar { flex-wrap: nowrap; }
+#prs .toolbar > div:first-child { flex: 1 1 0; min-width: max-content; }
+#prs .toolbar .buttons { min-width: 0; }
+#prs .toolbar input.search { flex: 0 1 180px; min-width: 90px; }
+#prs .toolbar select { flex: none; width: auto; min-height: 32px; padding: 6px 8px; font-size: var(--font-size-xs); text-overflow: ellipsis; }
+@container (max-width: 1000px) { #prs .toolbar p { display: none; } }
+@container (max-width: 800px) { #prs .toolbar select { width: 86px; } #prs .toolbar .buttons { gap: 6px; } }
+@container (max-width: 640px) { #prs .toolbar, #prs .toolbar .buttons { flex-wrap: wrap; } }
 /* Mine | All, until GitHub answers. */
 #prs:has(.htmx-request) .scroll { opacity: 0.5; }
 /* The tickets' search, beside the tabs and as compact as they are. */

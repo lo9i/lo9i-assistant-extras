@@ -35,7 +35,7 @@ query($search: String!, $limit: Int!) {
   search(query: $search, type: ISSUE, first: $limit) {
     nodes {
       ... on PullRequest {
-        number title url isDraft createdAt updatedAt baseRefName reviewDecision
+        number title url isDraft createdAt updatedAt headRefName baseRefName reviewDecision
         author { login }
         repository { nameWithOwner defaultBranchRef { name } }
         latestOpinionatedReviews(first: 20) { nodes { state } }
@@ -516,6 +516,7 @@ def _open_pr(pr: dict, failed: dict[str, list[str]]) -> dict:
         "title": pr.get("title") or "",
         "author": _login(pr.get("author")),
         "draft": bool(pr.get("isDraft")),
+        "branch": pr.get("headRefName") or "",
         "base": pr.get("baseRefName") or "",
         "default_branch": (repository.get("defaultBranchRef") or {}).get("name") or "",
         "review": _decision(pr),

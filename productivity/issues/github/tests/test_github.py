@@ -165,6 +165,7 @@ def _open_pr(number: int, review: str | None, checks: str | None, opinions: tupl
         "isDraft": False,
         "createdAt": "2026-12-01T10:00:00Z",
         "updatedAt": "2026-12-14T10:00:00Z",
+        "headRefName": "fix-login",
         "baseRefName": "dev",
         "reviewDecision": review,
         "author": {"login": "ana"},
@@ -206,7 +207,7 @@ async def test_open_pull_requests_with_their_reviews_and_checks_in_two_requests(
     ]
     assert found[0]["ref"] == f"{REPO}#1" and found[0]["author"] == "ana"
     assert found[0]["unresolved_comments"] == 1 and found[0]["base"] == "dev"
-    assert found[0]["default_branch"] == "main"
+    assert found[0]["default_branch"] == "main" and found[0]["branch"] == "fix-login"
     assert [r[1] for r in fake.requests] == ["/graphql", "/graphql"]
     assert fake.requests[1][3]["variables"] == {"ids": ["R1", "R2"]}
 

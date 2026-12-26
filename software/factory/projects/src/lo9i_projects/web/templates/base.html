@@ -73,6 +73,74 @@
         button.disabled = false;
       }
     }
+    // The open pull requests' filters (_prs.html): rows already read are shown or hidden, all the filters at once, and
+    // what's set is kept per project in this browser, for the next time the card is drawn (a reload, Mine | All).
+    const prFields = () => document.querySelector("#prs .toolbar");
+    const prFiltersKey = () => `projects:pr-filters:${document.getElementById("prs").dataset.project}`;
+    function savedPrFilters() {
+      try {
+        return JSON.parse(localStorage.getItem(prFiltersKey())) || {};
+      } catch {
+        return {};
+      }
+    }
+    function savePrFilters(filters, any) {
+      try {
+        if (any) localStorage.setItem(prFiltersKey(), JSON.stringify(filters));
+        else localStorage.removeItem(prFiltersKey());
+      } catch {} // No storage: they last while the page does.
+    }
+    function setPrFilters({ q = "", review = "", checks = "", hotfix = false }) {
+      const fields = prFields();
+      fields.querySelector("[name=q]").value = q;
+      for (const [name, value] of Object.entries({ review, checks })) {
+        const select = fields.querySelector(`[name=${name}]`);
+        select.value = value;
+        if (select.selectedIndex < 0) select.value = "";
+      }
+      const button = fields.querySelector("[name=hotfix]");
+      button.setAttribute("aria-pressed", hotfix === true);
+      button.classList.toggle("active", hotfix === true);
+    }
+    function filterPrs(save) {
+      const fields = prFields();
+      const [q, review, checks] = ["q", "review", "checks"].map((name) => fields.querySelector(`[name=${name}]`).value);
+      const hotfix = fields.querySelector("[name=hotfix]").classList.contains("active");
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const any = Boolean(words.length || review || checks || hotfix);
+      const rows = [...document.querySelectorAll("#prs tr[data-search]")];
+      for (const row of rows) {
+        const { search, review: reviewed, checks: checked } = row.dataset;
+        const text = search.toLowerCase();
+        row.hidden = !(
+          words.every((word) => text.includes(word)) &&
+          (!review || reviewed === review) &&
+          (!checks || checked === checks) &&
+          (!hotfix || "hotfix" in row.dataset)
+        );
+      }
+      const shown = rows.filter((row) => !row.hidden).length;
+      const none = document.querySelector("#prs .no-match");
+      if (none) none.hidden = shown > 0;
+      const count = document.getElementById("prs-count");
+      count.textContent = any ? count.dataset.of.replace("{n}", shown).replace("{all}", rows.length) : rows.length;
+      fields.querySelector("[name=clear]").hidden = !any;
+      if (save) savePrFilters({ q, review, checks, hotfix }, any);
+    }
+    function toggleHotfix(button) {
+      button.setAttribute("aria-pressed", button.classList.toggle("active"));
+      filterPrs(true);
+    }
+    function clearPrFilters() {
+      setPrFilters({});
+      filterPrs(true);
+      prFields().querySelector("[name=q]").focus();
+    }
+    document.body.addEventListener("htmx:load", (e) => {
+      if (e.detail.elt.id !== "prs" || !prFields().querySelector("[name=q]")) return;
+      setPrFilters(savedPrFilters());
+      filterPrs(false);
+    });
     // Details (projects.html): the picked project's own page.
     function openDetails() {
       const row = document.querySelector("#projects tr.selected");
