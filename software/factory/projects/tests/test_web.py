@@ -596,6 +596,26 @@ def test_a_projects_page_lists_its_open_pull_requests_below_its_tickets(client, 
     assert 'id="prs"' not in client.get("/details", params={"p": "App"}).text
 
 
+def test_each_pull_request_says_its_review_and_its_checks(client, repo, monkeypatch):
+    _linked(client, repo)
+    given = [
+        ("approved", "failing", ("lint <x>", "Test Python 2")),
+        ("changes requested", "passing", ()),
+        ("review required", "pending", ()),
+        ("no reviews", "none", ()),
+    ]
+    found = [tickets.PullRequest(f"#{n}", "T", "ana", False, "", "u", *each) for n, each in enumerate(given)]
+    monkeypatch.setattr(tickets, "open_prs", lambda project, mine: found)
+    page = client.get("/details/prs", params={"p": "App"}).text
+    approved, changes, required, none = page.split("<tbody>")[1].split("<tr ")[1:]
+    # Red only for what's wrong; the failed checks are named, escaped.
+    assert 'pill pill--ok">Approved<' in approved and 'pill pill--danger" title="lint &lt;x&gt;\nTest' in approved
+    assert ">Failing<" in approved and ">lint &lt;x&gt;, Test Python 2<" in approved
+    assert 'pill pill--danger">Changes requested<' in changes and 'pill pill--ok">Passing<' in changes
+    assert 'pill">Review required<' in required and 'pill">Pending<' in required
+    assert "pill" not in none
+
+
 def test_a_long_list_of_tickets_leaves_the_pull_requests_their_half(client):
     """Cards in a flex column shrink in proportion to their content, which left the pull requests without a row."""
     css = client.get("/static/app.css").text

@@ -154,3 +154,67 @@ async def test_someone_who_cant_be_assigned_changes_nothing(client, fake):
         await client.assign(f"{REPO}#1", [" "], [])
     with pytest.raises(GitHubError, match="isn't a GitHub login"):
         await client.assign(f"{REPO}#1", ["Ana García"], [])
+
+
+def _open_pr(number: int, review: str | None, checks: str | None, opinions: tuple[str, ...] = ()) -> dict:
+    rollup = {"id": f"R{number}", "state": checks} if checks else None
+    return {
+        "number": number,
+        "title": f"PR {number}",
+        "url": f"https://github.com/{REPO}/pull/{number}",
+        "isDraft": False,
+        "createdAt": "2026-12-01T10:00:00Z",
+        "updatedAt": "2026-12-14T10:00:00Z",
+        "reviewDecision": review,
+        "author": {"login": "ana"},
+        "repository": {"nameWithOwner": REPO},
+        "latestOpinionatedReviews": {"nodes": [{"state": state} for state in opinions]},
+        "commits": {"nodes": [{"commit": {"statusCheckRollup": rollup}}]},
+    }
+
+
+async def test_open_pull_requests_with_their_reviews_and_checks_in_two_requests(client, fake):
+    fake.open_prs = [
+        _open_pr(1, "APPROVED", "FAILURE"),
+        _open_pr(2, "CHANGES_REQUESTED", "ERROR"),
+        _open_pr(3, "REVIEW_REQUIRED", "PENDING"),
+        _open_pr(4, None, "SUCCESS", ("APPROVED",)),
+        _open_pr(5, None, None, ("APPROVED", "CHANGES_REQUESTED")),
+        _open_pr(6, None, None),
+    ]
+    fake.rollups = {
+        "R1": [
+            {"name": "build", "conclusion": "SUCCESS"},
+            {"name": "docs", "conclusion": "SKIPPED"},
+            {"name": "e2e", "conclusion": None},
+            {"name": "lint", "conclusion": "FAILURE"},
+            {"name": "lint", "conclusion": "FAILURE"},
+            {"name": "slow", "conclusion": "TIMED_OUT"},
+        ],
+        "R2": [{"context": "ci/legacy", "state": "ERROR"}, {"context": "ci/new", "state": "PENDING"}],
+    }
+    found = await client.open_prs(REPO, limit=50)
+    assert [(pr["review"], pr["checks"], pr["failed_checks"]) for pr in found] == [
+        ("approved", "failing", ["lint", "slow"]),
+        ("changes requested", "failing", ["ci/legacy"]),
+        ("review required", "pending", []),
+        ("approved", "passing", []),
+        ("changes requested", "none", []),
+        ("no reviews", "none", []),
+    ]
+    assert found[0]["ref"] == f"{REPO}#1" and found[0]["author"] == "ana"
+    assert [r[1] for r in fake.requests] == ["/graphql", "/graphql"]
+    assert fake.requests[1][3]["variables"] == {"ids": ["R1", "R2"]}
+
+
+async def test_open_pull_requests_with_none_failing_take_one_request(client, fake):
+    fake.open_prs = [_open_pr(1, "APPROVED", "SUCCESS")]
+    # Part of it refused: what came is still listed.
+    fake.graphql_errors = [{"message": "Resource not accessible"}]
+    assert len(await client.open_prs(REPO)) == 1 and len(fake.requests) == 1
+
+
+async def test_open_pull_requests_github_gives_nothing_for_say_why(client, fake):
+    fake.open_prs, fake.graphql_errors = None, [{"message": "API rate limit exceeded"}]
+    with pytest.raises(GitHubError, match="rate limit"):
+        await client.open_prs(REPO)

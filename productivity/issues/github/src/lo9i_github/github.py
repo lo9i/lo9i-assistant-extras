@@ -28,6 +28,43 @@ _REF = re.compile(rf"^({_NAME})/({_REPO_NAME})\s*#\s*(\d+)$")
 _URL = re.compile(
     rf"^(?:https?://)?(?:www\.)?github\.com/({_NAME})/({_REPO_NAME})/(?:issues|pull|pulls)/(\d+)(?:[/?#].*)?$"
 )
+# Every open pull request with its review decision and its checks' overall state, in one request. The checks themselves
+# are left out: fifty pull requests with fifty checks each take GitHub close to its own time limit.
+_OPEN_PRS = """
+query($search: String!, $limit: Int!) {
+  search(query: $search, type: ISSUE, first: $limit) {
+    nodes {
+      ... on PullRequest {
+        number title url isDraft createdAt updatedAt reviewDecision
+        author { login }
+        repository { nameWithOwner }
+        latestOpinionatedReviews(first: 20) { nodes { state } }
+        commits(last: 1) { nodes { commit { statusCheckRollup { id state } } } }
+      }
+    }
+  }
+}"""
+# The checks of the pull requests that have a failing one, also in one request, to name those that failed.
+_CHECKS = """
+query($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on StatusCheckRollup {
+      id
+      contexts(first: 100) {
+        nodes { ... on CheckRun { name conclusion } ... on StatusContext { context state } }
+      }
+    }
+  }
+}"""
+_CHECK_STATES = {
+    "SUCCESS": "passing",
+    "FAILURE": "failing",
+    "ERROR": "failing",
+    "PENDING": "pending",
+    "EXPECTED": "pending",
+}
+_PASSED = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+_UNFINISHED = {"", "PENDING", "EXPECTED"}
 _LOGIN = re.compile(rf"^{_NAME}(?:\[bot\])?$")
 
 
@@ -108,6 +145,39 @@ class GitHub:
             params |= {"sort": sort, "order": "desc"}
         found = await self._request("GET", "/search/issues", params=params)
         return [_brief(i) for i in found.get("items") or []][: params["per_page"]]
+
+    async def _graphql(self, query: str, **variables) -> dict:
+        found = await self._request("POST", "/graphql", json={"query": query, "variables": variables})
+        data, errors = found.get("data"), found.get("errors") or []
+        # With some of it refused (a check the token can't read), the rest still comes: only no data at all fails.
+        if not data:
+            said = " ".join(str(e.get("message") or "") for e in errors).strip()
+            raise GitHubError(said or "GitHub answered without any data; try again later.")
+        return data
+
+    async def open_prs(self, repo: str, mine: bool = False, limit: int = 20) -> list[dict]:
+        """The repository's open pull requests, most recently updated first (with `mine`, those the user opened), each
+        with its review decision and its checks. At most two requests, however many there are."""
+        authored = " author:@me" if mine else ""
+        search = f"is:pr is:open repo:{repo_name(repo)}{authored} sort:updated-desc"
+        data = await self._graphql(_OPEN_PRS, search=search, limit=max(1, min(limit, MAX_RESULTS)))
+        found = [pr for pr in (data.get("search") or {}).get("nodes") or [] if pr]
+        failing = [r["id"] for r in map(_rollup, found) if _CHECK_STATES.get(r.get("state") or "") == "failing"]
+        names = await self._failed_checks(failing)
+        return [_open_pr(pr, names) for pr in found]
+
+    async def _failed_checks(self, rollups: list[str]) -> dict[str, list[str]]:
+        """The names of the failed checks of each rollup; none when GitHub doesn't give them, since that they fail is
+        known already."""
+        if not rollups:
+            return {}
+        try:
+            data = await self._graphql(_CHECKS, ids=rollups)
+        except RefusedError:
+            raise
+        except GitHubError:
+            return {}
+        return {r["id"]: _failed(r) for r in data.get("nodes") or [] if r}
 
     async def issue(self, ref: str) -> dict:
         """An issue (or a pull request, read as an issue) with its body and latest comments."""
@@ -325,6 +395,47 @@ def _brief(item: dict) -> dict:
     if pr:
         brief["draft"] = bool(item.get("draft"))
     return brief
+
+
+def _rollup(pr: dict) -> dict:
+    """The latest commit's checks summed up by GitHub; empty when it has none."""
+    commits = (pr.get("commits") or {}).get("nodes") or []
+    return ((commits[-1] or {}).get("commit") or {}).get("statusCheckRollup") or {} if commits else {}
+
+
+def _failed(rollup: dict) -> list[str]:
+    names = []
+    for check in (rollup.get("contexts") or {}).get("nodes") or []:
+        said = str((check or {}).get("conclusion") or (check or {}).get("state") or "")
+        if said not in _PASSED | _UNFINISHED:
+            names.append(str(check.get("name") or check.get("context") or ""))
+    return list(dict.fromkeys(name for name in names if name))
+
+
+def _decision(pr: dict) -> str:
+    """GitHub's review decision; it gives none where the branch needs no review, so then what the reviews say."""
+    if pr.get("reviewDecision"):
+        return str(pr["reviewDecision"]).lower().replace("_", " ")
+    said = {r.get("state") for r in (pr.get("latestOpinionatedReviews") or {}).get("nodes") or [] if r}
+    if "CHANGES_REQUESTED" in said:
+        return "changes requested"
+    return "approved" if "APPROVED" in said else "no reviews"
+
+
+def _open_pr(pr: dict, failed: dict[str, list[str]]) -> dict:
+    repo, rollup = (pr.get("repository") or {}).get("nameWithOwner") or "", _rollup(pr)
+    return {
+        "ref": f"{repo}#{pr.get('number')}",
+        "title": pr.get("title") or "",
+        "author": _login(pr.get("author")),
+        "draft": bool(pr.get("isDraft")),
+        "review": _decision(pr),
+        "checks": _CHECK_STATES.get(rollup.get("state") or "", "none"),
+        "failed_checks": failed.get(rollup.get("id") or "", []),
+        "created": pr.get("createdAt") or "",
+        "updated": pr.get("updatedAt") or "",
+        "link": pr.get("url") or "",
+    }
 
 
 def _review_status(reviews: list[dict], pr: dict) -> dict:

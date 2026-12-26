@@ -8,7 +8,7 @@ from mcp import Client
 from lo9i_github import github, mcp_server
 
 WRITES = {"close", "reopen", "add_comment", "assign"}
-READS = {"my_issues", "my_prs", "review_requests", "get_issue", "get_pr", "search", "check_account"}
+READS = {"my_issues", "my_prs", "open_prs", "review_requests", "get_issue", "get_pr", "search", "check_account"}
 
 
 @pytest.fixture(autouse=True)
@@ -51,6 +51,14 @@ async def test_the_lists_build_their_queries(fake):
     assert fake.requests[-1][2]["q"] == "is:pr review-requested:@me archived:false is:open"
     await _call("search", query=" is:issue label:bug ")
     assert fake.requests[-1][2]["q"] == "is:issue label:bug" and "sort" not in fake.requests[-1][2]
+
+
+async def test_open_prs_of_a_repository(fake):
+    _, result = await _call("open_prs", repo=REPO, mine=True)
+    assert not result.is_error
+    assert fake.requests[-1][3]["variables"]["search"].startswith(f"is:pr is:open repo:{REPO} author:@me")
+    _, result = await _call("open_prs", repo="acme/app is:closed")
+    assert result.is_error and "isn't a repository" in result.content[0].text
 
 
 async def test_bad_filters_are_refused_before_asking_github(fake):

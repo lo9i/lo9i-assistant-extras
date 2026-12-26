@@ -73,6 +73,11 @@ class PullRequest:
     draft: bool
     updated: str
     url: str
+    # The github plugin's words: approved, changes requested, review required or no reviews.
+    review: str = ""
+    # passing, failing, pending or none; the names of the failed ones.
+    checks: str = ""
+    failed_checks: tuple[str, ...] = ()
 
 
 def trackers(project: Mapping[str, Any]) -> list[str]:
@@ -173,10 +178,9 @@ def open_tickets(
 
 def open_prs(project: Mapping[str, Any], mine: bool = False, env: Mapping[str, str] | None = None) -> list[PullRequest]:
     """The open pull requests of the project's GitHub repository, the most recently updated first; with `mine`, only
-    those the user opened (GitHub's `author:@me`, as the github plugin is signed in). Raises TicketsError."""
-    authored = " author:@me" if mine else ""
-    query = f"is:pr is:open repo:{project['github_repo']}{authored} sort:updated-desc"
-    found = _call(GITHUB, "search", {"query": query, "limit": LIMIT}, env)
+    those the user opened (as the github plugin is signed in); each with its review decision and its checks. Raises
+    TicketsError."""
+    found = _call(GITHUB, "open_prs", {"repo": project["github_repo"], "mine": mine, "limit": LIMIT}, env)
     return [_pull_request(item) for item in _items(found)]
 
 
@@ -265,6 +269,9 @@ def _pull_request(item: Mapping[str, Any]) -> PullRequest:
         draft=bool(item.get("draft")),
         updated=str(item.get("updated") or ""),
         url=str(item.get("link") or ""),
+        review=str(item.get("review") or ""),
+        checks=str(item.get("checks") or ""),
+        failed_checks=tuple(str(name) for name in item.get("failed_checks") or []),
     )
 
 

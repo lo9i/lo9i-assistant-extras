@@ -69,6 +69,10 @@ class FakeGitHub:
         ]
         self.statuses = [{"context": "ci/legacy", "state": "success"}]
         self.checks_status = 200
+        # What GraphQL answers: the open pull requests, then the checks of those failing, by their rollup's id.
+        self.open_prs: list[dict] = []
+        self.rollups: dict[str, list[dict]] = {}
+        self.graphql_errors: list[dict] = []
         self.mergeable: bool | None = True
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -81,6 +85,13 @@ class FakeGitHub:
         route = (request.method, path)
         if route == ("GET", "/user"):
             return httpx.Response(200, json=ME)
+        if route == ("POST", "/graphql"):
+            if "search(" in body["query"]:
+                data = {"search": {"nodes": self.open_prs}} if self.open_prs is not None else None
+            else:
+                ids = body["variables"]["ids"]
+                data = {"nodes": [{"id": i, "contexts": {"nodes": self.rollups[i]}} for i in ids if i in self.rollups]}
+            return httpx.Response(200, json={"data": data, "errors": self.graphql_errors})
         if route == ("GET", "/search/issues"):
             if "bad:" in params["q"]:
                 return httpx.Response(422, json={"message": "Validation Failed", "errors": [{"message": "bad: no"}]})

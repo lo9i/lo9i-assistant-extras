@@ -378,6 +378,17 @@ a.row-button { text-decoration: none; }
 .table-card .empty.pad { padding: 32px 24px; text-align: center; }
 .data-table .labels { display: flex; flex-wrap: wrap; gap: 4px; }
 .data-table .labels .pill { margin-left: 0; }
+/* A pull request's failed checks, beside Failing: on its line, cut to fit (whole when pointed at). */
+.data-table .failed { display: inline-block; max-width: 140px; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+/* One line each: the title takes the room the rest leaves, cut to fit (whole when pointed at). */
+.pr-title { width: 100%; max-width: 0; }
+.pr-title > div { display: flex; align-items: center; }
+.pr-title .row-button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-title .pill { flex: none; }
+#prs th, #prs td { padding-right: 12px; }
+#prs th:last-child, #prs td:last-child { padding-right: 24px; }
+/* Mine | All, until GitHub answers. */
+#prs:has(.htmx-request) .scroll { opacity: 0.5; }
 /* The tickets' search, beside the tabs and as compact as they are. */
 .toolbar input.search { width: 200px; min-height: 32px; padding: 6px 10px; font-size: var(--font-size-xs); }
 
