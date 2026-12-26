@@ -22,6 +22,13 @@ from claude_code_tasks import runner
 from claude_code_tasks.task_folder import Context, Inbox, Step, Task, Usage, note
 
 
+@pytest.fixture(autouse=True)
+def _no_login_of_the_shells(monkeypatch):
+    """A worker's environment has none but its project's; the tests' may, run inside Claude Code."""
+    for name in runner.OWN_LOGIN:
+        monkeypatch.delenv(name, raising=False)
+
+
 def _task(follow_up_of=""):
     return Task("t1", "/repo", "fix the tests", "6f1c8e2a-0000-4000-8000-000000000000", follow_up_of, "2026-10-04")
 
@@ -320,6 +327,18 @@ async def test_an_answer_stands_when_claude_code_cant_say_how_full_its_context_i
     outcome = await runner.run(_task(), lambda _: None, inbox, _unmeasured)
     assert outcome.ok and outcome.text == "Fixed 2 tests." and outcome.context is None
     assert "Couldn't read Claude Code's context use" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("name", "value"), [("CLAUDE_CONFIG_DIR", "/work"), ("CLAUDE_CODE_USE_BEDROCK", "1")])
+async def test_a_projects_own_login_is_used_instead_of_the_plugins(monkeypatch, inbox, name, value):
+    seen = _fake(monkeypatch, lambda text: [_result()])
+    monkeypatch.setenv(runner.COPILOT_ENV, "ghu_x")
+    monkeypatch.setenv(name, value)
+    steps = []
+    outcome = await runner.run(_task(), steps.append, inbox, _unmeasured)
+    assert outcome.ok and seen["options"].env == {} and os.environ[name] == value
+    assert "this project's own setup" in steps[0].text
+    assert runner.TOKEN_ENV not in os.environ and runner.COPILOT_ENV not in os.environ
 
 
 async def test_an_error_result_fails_the_task_and_no_token_is_refused(monkeypatch, inbox):

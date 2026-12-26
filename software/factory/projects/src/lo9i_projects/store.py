@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS projects (
     jira_project TEXT,
     jira_board TEXT,
     jira_site TEXT,
-    main_branch TEXT
+    main_branch TEXT,
+    environment TEXT
 );
 """
 # Columns added after the table was first made, added to an older database when it's opened (its projects kept).
@@ -33,9 +34,23 @@ ADDED = {
     "jira_board": "TEXT",
     "jira_site": "TEXT",
     "main_branch": "TEXT",
+    "environment": "TEXT",
 }
-FIELDS = ("name", "path", "remote", "description", "host", "github_repo", "jira_project", "jira_board", "main_branch")
-CLEARABLE = {"remote", "description", "host", "github_repo", "jira_project", "jira_board", "main_branch"}
+FIELDS = (
+    "name",
+    "path",
+    "remote",
+    "description",
+    "host",
+    "github_repo",
+    "jira_project",
+    "jira_board",
+    "main_branch",
+    "environment",
+)
+CLEARABLE = {"remote", "description", "host", "github_repo", "jira_project", "jira_board", "main_branch", "environment"}
+# A variable's name; those starting with LO9I_ are lo9i's own, which it gives its agents.
+VARIABLE = re.compile(r"^(?!LO9I_)[A-Za-z_][A-Za-z0-9_]*$")
 # A Jira project's key: a letter, then letters, digits or _ (BACK, WEB2).
 JIRA_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
 # What git takes in no branch's name (git check-ref-format), nor at its start or end.
@@ -101,6 +116,26 @@ def main_branch(value: str | None) -> str | None:
     if NOT_A_BRANCH.search(value):
         raise ProjectError(f"{value!r} isn't a branch's name, such as main or dev")
     return value
+
+
+def environment(value: str | None) -> str | None:
+    """The variables coding tasks in the project run with, a NAME=value line each: without blank lines and the spaces
+    around a name or a value; None for empty."""
+    lines = [line for line in (raw.strip() for raw in (value or "").splitlines()) if line]
+    return "\n".join(f"{name}={given}" for name, given in map(_variable, lines)) or None
+
+
+def _variable(line: str) -> tuple[str, str]:
+    name, equals, value = line.partition("=")
+    if not equals or not VARIABLE.match(name.strip()):
+        raise ProjectError(f"{line!r} isn't a variable: give each on a line as NAME=value (LO9I_ names are lo9i's)")
+    return name.strip(), value.strip()
+
+
+def variables(project: dict) -> dict[str, str]:
+    """The project's environment by name, a ~/ that starts a value (no shell reads it) as the home folder."""
+    found = dict(map(_variable, (project["environment"] or "").splitlines()))
+    return {name: str(Path(v).expanduser()) if v.startswith("~/") else v for name, v in found.items()}
 
 
 def jira_key_from_link(value: str) -> str | None:
@@ -205,6 +240,17 @@ def get(conn: sqlite3.Connection, name: str) -> dict:
     return _linked(conn, dict(row))
 
 
+def owning(conn: sqlite3.Connection, folder: str) -> dict | None:
+    """The project a folder belongs to: its own folder or one inside it (the innermost, when a project is inside
+    another), or a git worktree of its repository kept elsewhere; None for any other."""
+    projects = list_all(conn)
+    for place in (Path(folder).expanduser().resolve(), git.main_worktree(folder)):
+        holding = [p for p in projects if place and place.is_relative_to(Path(p["path"]).resolve())]
+        if holding:
+            return max(holding, key=lambda p: len(Path(p["path"]).resolve().parts))
+    return None
+
+
 def list_all(conn: sqlite3.Connection) -> list[dict]:
     return [_linked(conn, dict(r)) for r in conn.execute("SELECT * FROM projects ORDER BY name")]
 
@@ -220,18 +266,32 @@ def add(
     jira=None,
     jira_board=None,
     main=None,
+    env=None,
 ) -> dict:
     """A new project. Without a remote, origin's is read; without a GitHub repository, it's read from the remote
     when that's on github.com. A board's link as `jira` gives the board too."""
-    name, path, main = _name(name), _folder(path), main_branch(main)
+    name, path, main, env = _name(name), _folder(path), main_branch(main), environment(env)
     github, linked = github_repo(github), _jira(jira, jira_board)
     now = _now()
     try:
         with conn:
             conn.execute(
                 "INSERT INTO projects (name, path, remote, description, host, github_repo, jira_project, jira_board,"
-                " jira_site, main_branch, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (name, path, remote or git.remote(path), description, host, github, *linked.values(), main, now, now),
+                " jira_site, main_branch, environment, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    name,
+                    path,
+                    remote or git.remote(path),
+                    description,
+                    host,
+                    github,
+                    *linked.values(),
+                    main,
+                    env,
+                    now,
+                    now,
+                ),
             )
     except sqlite3.IntegrityError:
         raise ProjectError(f"there's already a project named {name!r}") from None
@@ -250,6 +310,8 @@ def update(conn: sqlite3.Connection, name: str, changes: dict) -> dict:
         changes["github_repo"] = github_repo(changes["github_repo"])
     if "main_branch" in changes:
         changes["main_branch"] = main_branch(changes["main_branch"])
+    if "environment" in changes:
+        changes["environment"] = environment(changes["environment"])
     if "jira_project" in changes or "jira_board" in changes:
         linked = _jira(changes.pop("jira_project", _KEEP), changes.pop("jira_board", _KEEP), current)
         changes |= {k: v for k, v in linked.items() if v != current.get(k)}

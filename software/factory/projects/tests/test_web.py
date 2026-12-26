@@ -119,6 +119,7 @@ def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, hom
         "Descripción",
         "Repo de GitHub",
         "Rama principal",
+        "Entorno",
         "Proyecto de Jira",
         "Tablero de Jira",
     ]
@@ -131,6 +132,7 @@ def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, hom
         "Descripción",
         "Repo de GitHub",
         "Rama principal",
+        "Entorno",
         "Proyecto de Jira",
         "Tablero de Jira",
     ]
@@ -138,7 +140,16 @@ def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, hom
     assert ">Crear<" in create and 'name="host"' not in create
     assert "Agregar un proyecto" in client.get("/new").text
     edit = client.get("/edit", params={"name": "App", "lang": "en"}).text
-    assert labels(edit) == ["Folder", "Name", "Git remote", "Description", "GitHub repo", "Main branch", *JIRA]
+    assert labels(edit) == [
+        "Folder",
+        "Name",
+        "Git remote",
+        "Description",
+        "GitHub repo",
+        "Main branch",
+        "Environment",
+        *JIRA,
+    ]
     assert "(optional)" in edit and ">Change<" in edit and ">Save<" in edit
     # No English left on the Spanish page and its forms.
     for path in ("/?lang=es", "/new", "/new/create", f"/new/pick?path={repo}", "/edit?name=App"):
@@ -677,6 +688,21 @@ def test_the_open_pull_requests_filters_match_what_each_row_says(client, repo, m
     assert 'data-of="{n} of {all}"' in page and '<tr hidden class="no-match">' in page
     # The switch's request brings only the card: its filters are set again from the browser's.
     assert "savedPrFilters()" in client.get("/details", params={"p": "App"}).text
+
+
+def test_the_environment_is_edited_in_the_form_and_shown_in_the_card(client, db, repo):
+    _linked(client, repo)
+    data = {"original": "App", "name": "App", "path": str(repo), "environment": "A=1\r\n\r\n B = <x> \r\n"}
+    assert client.post("/edit", data=data).headers["HX-Redirect"]
+    assert projects(db)["App"]["environment"] == "A=1\nB=<x>"
+    assert "A=1\nB=&lt;x&gt;</textarea>" in client.get("/edit", params={"name": "App"}).text
+    card = client.get("/project", params={"name": "App"}).text
+    assert re.findall(r"<div>(.*?)</div>", card.split("Environment</dt>")[1])[:2] == [
+        '<span class="seg">A=1</span>',
+        '<span class="seg">B=&lt;x&gt;</span>',
+    ]
+    bad = client.post("/edit", data=data | {"environment": "export A"}).text
+    assert "Give each variable on its own line" in bad and "export A</textarea>" in bad
 
 
 def test_a_pull_requests_feedback_is_read_only_for_the_projects_own(client, repo, monkeypatch):

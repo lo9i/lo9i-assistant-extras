@@ -11,6 +11,7 @@ A project has a unique `name`, its local folder (`path`, which must exist), and 
 
 - `github_repo`: `owner/repo`, read from the remote when that's on github.com (https or ssh); the user can set another.
 - `main_branch`: the branch its work goes into, such as `dev`; empty, the GitHub repository's default one. The page marks a pull request into any other as Hotfix.
+- `environment`: the variables coding tasks in its folder run with, a `NAME=value` line each, such as a company's Claude Code setup (`CLAUDE_CONFIG_DIR=/Users/me/.claude-work`). lo9i adds them when a task starts there, so never put them in a brief. They're shown as they are: no secrets.
 - `jira_project`: a Jira project key, such as `BACK`.
 
 A project's issues and tickets come from its linked trackers: `github_repo`'s through the github plugin (`mcp__github__*`, its `repo` set to it, or `search` with `repo:owner/repo`), `jira_project`'s through the jira plugin (`mcp__jira__*`, `project = BACK` in JQL). Its pull requests always come from GitHub (`github_repo`). Linked to neither, say so and offer to link it (`update_project`). When a tracker's plugin isn't on, say the user turns it on in Plugins.

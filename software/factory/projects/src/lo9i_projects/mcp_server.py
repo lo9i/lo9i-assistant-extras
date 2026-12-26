@@ -20,8 +20,9 @@ project's issues or tickets come from its linked trackers: github_repo's through
 repo set to it), jira_project's through the jira plugin (mcp__jira__*, `project = KEY` in JQL; with a jira_board,
 mcp__jira__board_issues with that board instead). Its pull requests
 always come from GitHub (github_repo); main_branch is the branch its work goes into, and one into any other is a hotfix
-(empty, the repository's default branch). Removing a project only forgets it; its folder stays. project_status reads its
-git state. Errors say what to correct.
+(empty, the repository's default branch). environment holds the variables coding tasks in its folder run with, a
+NAME=value line each, not secret; lo9i adds them itself when a task starts there. Removing a project only forgets it;
+its folder stays. project_status reads its git state. Errors say what to correct.
 """
 
 mcp = MCPServer("projects", instructions=INSTRUCTIONS)
@@ -40,6 +41,11 @@ BOARD = "The Jira board its tickets are listed from, by its id (2542) or link (â
 MAIN = (
     "The branch its work goes into, such as dev: a pull request into any other is marked Hotfix; empty, the GitHub "
     "repository's default branch"
+)
+
+ENVIRONMENT = (
+    "The environment variables coding agents' tasks in its folder run with, a NAME=value line each, such as "
+    "CLAUDE_CONFIG_DIR=/Users/me/.claude-work; shown as they are, so no secrets"
 )
 
 
@@ -68,19 +74,20 @@ def add_project(
     jira_project: Annotated[str | None, Field(description=JIRA)] = None,
     jira_board: Annotated[str | None, Field(description=BOARD)] = None,
     main_branch: Annotated[str | None, Field(description=MAIN)] = None,
+    environment: Annotated[str | None, Field(description=ENVIRONMENT)] = None,
 ) -> dict:
     """Add a project to the user's list, linked to its GitHub repository (issues and PRs) and its Jira project
     (tickets) when it has them."""
     with _db() as conn:
         return store.add(
-            conn, name, path, remote, description, host, github_repo, jira_project, jira_board, main_branch
+            conn, name, path, remote, description, host, github_repo, jira_project, jira_board, main_branch, environment
         )
 
 
 @mcp.tool(annotations=READ_ONLY)
 def list_projects() -> list[dict]:
-    """Every project, by name, with its folder, remote, description, host, github_repo, jira_project, jira_board and
-    main_branch."""
+    """Every project, by name, with its folder, remote, description, host, github_repo, jira_project, jira_board,
+    main_branch and environment."""
     with _db() as conn:
         return store.list_all(conn)
 
@@ -114,6 +121,9 @@ def update_project(
     jira_project: Annotated[str | None, Field(description=JIRA + "; absent leaves it as it is")] = None,
     jira_board: Annotated[str | None, Field(description=BOARD + "; absent leaves it as it is")] = None,
     main_branch: Annotated[str | None, Field(description=MAIN + "; absent leaves it as it is")] = None,
+    environment: Annotated[
+        str | None, Field(description=ENVIRONMENT + "; given, it replaces them all; absent leaves them")
+    ] = None,
     clear: Annotated[
         list[str] | None,
         Field(description="Fields to empty: " + ", ".join(sorted(store.CLEARABLE)) + " (jira_project its board too)"),
@@ -130,6 +140,7 @@ def update_project(
         "jira_project": jira_project,
         "jira_board": jira_board,
         "main_branch": main_branch,
+        "environment": environment,
     }
     changes = {k: v for k, v in given.items() if v is not None}
     for field in clear or []:
@@ -154,6 +165,14 @@ def project_status(name: str) -> dict:
     with _db() as conn:
         project = store.get(conn, name)
         return {"name": project["name"], "path": project["path"]} | git.status(project["path"])
+
+
+@mcp.tool(annotations=READ_ONLY)
+def task_environment(folder: str) -> dict:
+    """The variables coding tasks in a folder run with, by name: its project's. lo9i asks as a task starts."""
+    with _db() as conn:
+        project = store.owning(conn, folder)
+        return {"env": store.variables(project) if project else {}}
 
 
 def main() -> None:

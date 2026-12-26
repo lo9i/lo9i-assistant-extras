@@ -160,6 +160,7 @@ def _form_values(
     jira_project: str,
     jira_board: str = "",
     main_branch: str = "",
+    environment: str = "",
 ) -> dict:
     """The page's form: no host, which the assistant sets and saving here leaves as it is."""
     given = {
@@ -171,12 +172,13 @@ def _form_values(
         "jira_project": jira_project,
         "jira_board": jira_board,
         "main_branch": main_branch,
+        "environment": environment,
     }
     return {k: v.strip() for k, v in given.items()}
 
 
 def _links_problem(t: Words, values: dict) -> str | None:
-    """A GitHub repository, branch or Jira key that isn't one, in the page's language."""
+    """A GitHub repository, branch, variable or Jira key that isn't one, in the page's language."""
     try:
         store.github_repo(values.get("github_repo"))
     except store.ProjectError:
@@ -185,6 +187,10 @@ def _links_problem(t: Words, values: dict) -> str | None:
         store.main_branch(values.get("main_branch"))
     except store.ProjectError:
         return t("bad_branch", value=values["main_branch"])
+    try:
+        store.environment(values.get("environment"))
+    except store.ProjectError:
+        return t("bad_environment")
     try:
         store.jira_project(values.get("jira_project"))
     except store.ProjectError:
@@ -402,11 +408,12 @@ def _routes(app: FastAPI) -> None:
         jira_project: Text = "",
         jira_board: Text = "",
         main_branch: Text = "",
+        environment: Text = "",
     ) -> Response:
         """Makes <parent>/<name>, runs git init in it and adds it. Local only: no remote."""
         t = _words(request)
         given = {"name": name, "description": description, "github_repo": github_repo, "jira_project": jira_project}
-        given |= {"jira_board": jira_board, "main_branch": main_branch}
+        given |= {"jira_board": jira_board, "main_branch": main_branch, "environment": environment}
         values = {k: v.strip() for k, v in given.items()}
         name = values["name"]
         if not name:
@@ -432,6 +439,7 @@ def _routes(app: FastAPI) -> None:
             jira=values["jira_project"] or None,
             jira_board=values["jira_board"] or None,
             main=values["main_branch"] or None,
+            env=values["environment"] or None,
         )
         return _show(request, name)
 
@@ -447,8 +455,11 @@ def _routes(app: FastAPI) -> None:
         jira_project: Text = "",
         jira_board: Text = "",
         main_branch: Text = "",
+        environment: Text = "",
     ) -> Response:
-        values = _form_values(name, path, remote, description, github_repo, jira_project, jira_board, main_branch)
+        values = _form_values(
+            name, path, remote, description, github_repo, jira_project, jira_board, main_branch, environment
+        )
         if error := _problem(conn, _words(request), values):
             return _edit_form(request, values, error)
         try:
@@ -462,6 +473,7 @@ def _routes(app: FastAPI) -> None:
                 jira=values["jira_project"] or None,
                 jira_board=values["jira_board"] or None,
                 main=values["main_branch"] or None,
+                env=values["environment"] or None,
             )
         except store.ProjectError as e:
             return _edit_form(request, values, str(e))
@@ -488,9 +500,12 @@ def _routes(app: FastAPI) -> None:
         jira_project: Text = "",
         jira_board: Text = "",
         main_branch: Text = "",
+        environment: Text = "",
         back: Text = "",
     ) -> Response:
-        values = _form_values(name, path, remote, description, github_repo, jira_project, jira_board, main_branch)
+        values = _form_values(
+            name, path, remote, description, github_repo, jira_project, jira_board, main_branch, environment
+        )
         back = _back(back)
         if error := _problem(conn, _words(request), values, current=original):
             return _edit_form(request, values, error, original, back)

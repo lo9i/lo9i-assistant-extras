@@ -2,6 +2,7 @@
 
 import re
 import subprocess
+from pathlib import Path
 
 # owner/repo on GitHub: a login (letters, digits, -) and a repository name (letters, digits, - _ .).
 GITHUB_REPO = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$")
@@ -34,6 +35,15 @@ def remote(path: str) -> str | None:
         return _git(path, "remote", "get-url", "origin").strip() or None
     except GitError:
         return None
+
+
+def main_worktree(path: str) -> Path | None:
+    """The folder of the repository a worktree at `path` belongs to; None outside a repository."""
+    try:
+        common = Path(_git(path, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    except GitError:
+        return None
+    return common.parent.resolve() if common.name == ".git" else None
 
 
 def github_repo(remote: str | None) -> str | None:

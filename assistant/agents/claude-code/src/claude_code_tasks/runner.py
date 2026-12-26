@@ -27,7 +27,7 @@ from claude_agent_sdk import (
 )
 from claude_agent_sdk.types import TERMINAL_TASK_STATUSES, ThinkingConfig
 
-from claude_code_tasks import claude_cli
+from claude_code_tasks import claude_cli, sessions
 from claude_code_tasks.relay import Relay
 from claude_code_tasks.task_folder import (
     Context,
@@ -50,6 +50,18 @@ TOKEN_ENV = "CLAUDE_TOKEN"
 # a Claude token, Claude Code runs on the user's Copilot plan through a relay (relay.py).
 COPILOT_ENV = "LO9I_COPILOT_GITHUB_TOKEN"
 OAUTH_PREFIX = "sk-ant-oat"
+# What a project's own variables may bring a login of their own with (lo9i's docs/task-environments.md): a
+# configuration folder (a company's, on Bedrock say), a cloud provider or a key. None is in a worker's environment
+# otherwise.
+OWN_LOGIN = (
+    sessions.CONFIG_ENV,
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+)
 # Tool inputs that say what a step is about, in the order they're looked for.
 _DETAILS = ("command", "file_path", "path", "pattern", "url", "query", "description")
 # The whole command or path, up to a safety cap.
@@ -92,9 +104,17 @@ def _uncounted(usage: Usage) -> None:
 async def run(
     task: Task, progress: Progress, inbox: Inbox, measured: Measured, counted: Counted = _uncounted
 ) -> Outcome:
-    """With the Claude token when there is one, else on the user's Copilot plan."""
+    """With the login the task's project brings, else the Claude token when there is one, else on the user's Copilot
+    plan."""
     token, github_token = _take(TOKEN_ENV), _take(COPILOT_ENV)
     tally = Tally(counted)
+    if own := next((name for name in OWN_LOGIN if os.environ.get(name)), ""):
+        # Claude Code inherits it from the worker.
+        folder = os.environ.get(sessions.CONFIG_ENV)
+        progress(note(f"Using Claude with this project's own setup ({folder or own})"))
+        if task.follow_up_of:
+            await asyncio.to_thread(sessions.bring, task.session)
+        return await _run(task, progress, inbox, measured, tally, options(task, {}))
     if token:
         return await _run(task, progress, inbox, measured, tally, options(task, auth_env(token)))
     if not github_token:

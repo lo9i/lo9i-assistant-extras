@@ -1,7 +1,9 @@
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
+from conftest import run
 from mcp import Client
 
 from lo9i_projects.mcp_server import mcp
@@ -33,7 +35,7 @@ def test_the_tools_and_which_only_read():
             return (await client.list_tools()).tools
 
     read_only = {t.name for t in asyncio.run(tools()) if t.annotations and t.annotations.read_only_hint}
-    assert read_only == {"list_projects", "get_project", "find_project", "project_status"}
+    assert read_only == {"list_projects", "get_project", "find_project", "project_status", "task_environment"}
 
 
 def test_a_project_from_adding_to_removing(repo):
@@ -104,6 +106,26 @@ def test_a_projects_main_branch(repo):
     )
     assert [payload(r)["main_branch"] for r in (added, kept, updated, cleared)] == ["dev", "dev", "release/2", None]
     assert bad.is_error and "isn't a branch's name" in bad.content[0].text
+
+
+def test_a_projects_environment_goes_to_tasks_in_its_folder_and_no_other(repo, tmp_path):
+    inside, worktree = repo / "src", tmp_path / "app-fix"
+    inside.mkdir()
+    run(repo, "worktree", "add", "-q", str(worktree))
+    given = "CLAUDE_CONFIG_DIR=~/.claude-work\nFLAGS=a=b"
+    added, kept, own, within, beside, other, cleared, none, bad = call(
+        ("add_project", {"name": "App", "path": str(repo), "environment": given}),
+        ("update_project", {"name": "App", "description": "d"}),
+        *(("task_environment", {"folder": str(f)}) for f in (repo, inside, worktree, tmp_path)),
+        ("update_project", {"name": "App", "clear": ["environment"]}),
+        ("task_environment", {"folder": str(repo)}),
+        ("update_project", {"name": "App", "environment": "LO9I_URL=x"}),
+    )
+    assert payload(added)["environment"] == payload(kept)["environment"] == given
+    env = {"CLAUDE_CONFIG_DIR": str(Path.home() / ".claude-work"), "FLAGS": "a=b"}
+    assert [payload(r)["env"] for r in (own, within, beside, other)] == [env, env, env, {}]
+    assert payload(cleared)["environment"] is None and payload(none)["env"] == {}
+    assert bad.is_error and "isn't a variable" in bad.content[0].text
 
 
 def test_a_jira_board_from_its_link_or_its_own_field(repo):
