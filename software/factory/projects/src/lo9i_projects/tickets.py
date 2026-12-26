@@ -64,10 +64,6 @@ class Found:
     failed: dict[str, "TicketsError"] = field(default_factory=dict)
 
 
-# The branch work goes into: a pull request into any other is a hotfix.
-DEV_BRANCH = "dev"
-
-
 @dataclass(frozen=True)
 class PullRequest:
     # #12 (its repository is the project's).
@@ -87,10 +83,13 @@ class PullRequest:
     unresolved_comments: int = 0
     # The branch it goes into; empty when the github plugin doesn't say.
     base: str = ""
+    # The branch the project's work goes into: its own main_branch, else the repository's default one.
+    main: str = ""
 
     @property
     def hotfix(self) -> bool:
-        return self.base not in ("", DEV_BRANCH)
+        """Whether it goes into another branch than the project's work does; not when either isn't known."""
+        return bool(self.base and self.main) and self.base != self.main
 
     @property
     def to_address(self) -> bool:
@@ -199,7 +198,7 @@ def open_prs(project: Mapping[str, Any], mine: bool = False, env: Mapping[str, s
     those the user opened (as the github plugin is signed in); each with its review decision and its checks. Raises
     TicketsError."""
     found = _call(GITHUB, "open_prs", {"repo": project["github_repo"], "mine": mine, "limit": LIMIT}, env)
-    return [_pull_request(item) for item in _items(found)]
+    return [_pull_request(item, project.get("main_branch") or "") for item in _items(found)]
 
 
 def pr_feedback(ref: str, env: Mapping[str, str] | None = None) -> str:
@@ -299,7 +298,7 @@ def _github(item: Mapping[str, Any]) -> Ticket:
     )
 
 
-def _pull_request(item: Mapping[str, Any]) -> PullRequest:
+def _pull_request(item: Mapping[str, Any], main: str = "") -> PullRequest:
     ref = str(item.get("ref") or "")
     return PullRequest(
         key="#" + ref.rpartition("#")[2] if "#" in ref else ref,
@@ -314,6 +313,7 @@ def _pull_request(item: Mapping[str, Any]) -> PullRequest:
         ref=ref,
         unresolved_comments=int(item.get("unresolved_comments") or 0),
         base=str(item.get("base") or ""),
+        main=main or str(item.get("default_branch") or ""),
     )
 
 

@@ -22,15 +22,24 @@ CREATE TABLE IF NOT EXISTS projects (
     github_repo TEXT,
     jira_project TEXT,
     jira_board TEXT,
-    jira_site TEXT
+    jira_site TEXT,
+    main_branch TEXT
 );
 """
 # Columns added after the table was first made, added to an older database when it's opened (its projects kept).
-ADDED = {"github_repo": "TEXT", "jira_project": "TEXT", "jira_board": "TEXT", "jira_site": "TEXT"}
-FIELDS = ("name", "path", "remote", "description", "host", "github_repo", "jira_project", "jira_board")
-CLEARABLE = {"remote", "description", "host", "github_repo", "jira_project", "jira_board"}
+ADDED = {
+    "github_repo": "TEXT",
+    "jira_project": "TEXT",
+    "jira_board": "TEXT",
+    "jira_site": "TEXT",
+    "main_branch": "TEXT",
+}
+FIELDS = ("name", "path", "remote", "description", "host", "github_repo", "jira_project", "jira_board", "main_branch")
+CLEARABLE = {"remote", "description", "host", "github_repo", "jira_project", "jira_board", "main_branch"}
 # A Jira project's key: a letter, then letters, digits or _ (BACK, WEB2).
 JIRA_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
+# What git takes in no branch's name (git check-ref-format), nor at its start or end.
+NOT_A_BRANCH = re.compile(r"[\s\x00-\x1f\x7f~^:?*\[\\]|\.\.|@\{|//|^[-/.]|[/.]$|^@$")
 
 
 class ProjectError(ValueError):
@@ -83,6 +92,15 @@ def github_repo(value: str | None) -> str | None:
     if not repo:
         raise ProjectError(f"{value!r} isn't a GitHub repository; give it as owner/repo")
     return repo
+
+
+def main_branch(value: str | None) -> str | None:
+    """The branch a project's work goes into (dev), without origin/ before it; None for empty."""
+    if not (value := (value or "").strip().removeprefix("origin/")):
+        return None
+    if NOT_A_BRANCH.search(value):
+        raise ProjectError(f"{value!r} isn't a branch's name, such as main or dev")
+    return value
 
 
 def jira_key_from_link(value: str) -> str | None:
@@ -201,18 +219,19 @@ def add(
     github=None,
     jira=None,
     jira_board=None,
+    main=None,
 ) -> dict:
     """A new project. Without a remote, origin's is read; without a GitHub repository, it's read from the remote
     when that's on github.com. A board's link as `jira` gives the board too."""
-    name, path = _name(name), _folder(path)
+    name, path, main = _name(name), _folder(path), main_branch(main)
     github, linked = github_repo(github), _jira(jira, jira_board)
     now = _now()
     try:
         with conn:
             conn.execute(
                 "INSERT INTO projects (name, path, remote, description, host, github_repo, jira_project, jira_board,"
-                " jira_site, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (name, path, remote or git.remote(path), description, host, github, *linked.values(), now, now),
+                " jira_site, main_branch, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (name, path, remote or git.remote(path), description, host, github, *linked.values(), main, now, now),
             )
     except sqlite3.IntegrityError:
         raise ProjectError(f"there's already a project named {name!r}") from None
@@ -229,6 +248,8 @@ def update(conn: sqlite3.Connection, name: str, changes: dict) -> dict:
         changes["name"] = _name(changes["name"])
     if "github_repo" in changes:
         changes["github_repo"] = github_repo(changes["github_repo"])
+    if "main_branch" in changes:
+        changes["main_branch"] = main_branch(changes["main_branch"])
     if "jira_project" in changes or "jira_board" in changes:
         linked = _jira(changes.pop("jira_project", _KEEP), changes.pop("jira_board", _KEEP), current)
         changes |= {k: v for k, v in linked.items() if v != current.get(k)}

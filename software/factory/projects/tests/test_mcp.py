@@ -94,6 +94,18 @@ def test_the_tools_say_where_issues_and_prs_come_from():
         assert {"github_repo", "jira_project", "jira_board"} <= set(found[name].input_schema["properties"])
 
 
+def test_a_projects_main_branch(repo):
+    added, kept, updated, cleared, bad = call(
+        ("add_project", {"name": "App", "path": str(repo), "main_branch": "origin/dev"}),
+        ("update_project", {"name": "App", "description": "d"}),
+        ("update_project", {"name": "App", "main_branch": "release/2"}),
+        ("update_project", {"name": "App", "clear": ["main_branch"]}),
+        ("update_project", {"name": "App", "main_branch": "not one"}),
+    )
+    assert [payload(r)["main_branch"] for r in (added, kept, updated, cleared)] == ["dev", "dev", "release/2", None]
+    assert bad.is_error and "isn't a branch's name" in bad.content[0].text
+
+
 def test_a_jira_board_from_its_link_or_its_own_field(repo):
     link = "https://acme.atlassian.net/jira/software/projects/DA/boards/2542"
     added, boarded, cleared, bad = call(

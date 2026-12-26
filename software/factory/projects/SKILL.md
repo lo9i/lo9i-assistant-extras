@@ -10,6 +10,7 @@ The list lives in the `projects` MCP server; its tools are named `mcp__projects_
 A project has a unique `name`, its local folder (`path`, which must exist), and optionally a git `remote` (read from `origin` when not given), a `description`, the `host` it deploys to (a name from the hosts plugin, when installed), and the trackers it's linked to:
 
 - `github_repo`: `owner/repo`, read from the remote when that's on github.com (https or ssh); the user can set another.
+- `main_branch`: the branch its work goes into, such as `dev`; empty, the GitHub repository's default one. The page marks a pull request into any other as Hotfix.
 - `jira_project`: a Jira project key, such as `BACK`.
 
 A project's issues and tickets come from its linked trackers: `github_repo`'s through the github plugin (`mcp__github__*`, its `repo` set to it, or `search` with `repo:owner/repo`), `jira_project`'s through the jira plugin (`mcp__jira__*`, `project = BACK` in JQL). Its pull requests always come from GitHub (`github_repo`). Linked to neither, say so and offer to link it (`update_project`). When a tracker's plugin isn't on, say the user turns it on in Plugins.

@@ -1,10 +1,13 @@
-{# The optional fields both forms end with: its description and the trackers it's linked to. The host isn't on the
+{# The optional fields both forms end with: its description, its GitHub repository with the
+   branch its work goes into, and its Jira project. The host isn't on the
    page: the assistant sets it, and saving here leaves it as it is. A board's link pasted as the Jira project gives
    its board too (store.py). #}
 <label for="f-description"><span>{{ t('description') }}</span><small class="hint">{{ t('optional') }}</small></label>
 <input id="f-description" name="description" value="{{ p.description or '' }}">
 <label for="f-github"><span>{{ t('github_repo') }}</span><small class="hint">{{ t('github_hint') }}</small></label>
 <input class="mono" id="f-github" name="github_repo" value="{{ p.github_repo or '' }}" placeholder="owner/repo" autocomplete="off" spellcheck="false">
+<label for="f-main"><span>{{ t('main_branch') }}</span><small class="hint">{{ t('main_branch_hint') }}</small></label>
+<input class="mono" id="f-main" name="main_branch" value="{{ p.main_branch or '' }}" placeholder="main" autocomplete="off" spellcheck="false">
 <label for="f-jira"><span>{{ t('jira_project') }}</span><small class="hint">{{ t('optional') }}</small></label>
 <input class="mono" id="f-jira" name="jira_project" value="{{ p.jira_project or '' }}" placeholder="BACK" autocomplete="off" spellcheck="false">
 <label for="f-board"><span>{{ t('board') }}</span><small class="hint">{{ t('board_hint') }}</small></label>

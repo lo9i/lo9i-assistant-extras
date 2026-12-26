@@ -105,13 +105,18 @@ def test_github_lists_the_repos_open_pull_requests_through_lo9i(lo9i):
     calls, answers = lo9i
     pr = {"ref": "me/app#31", "title": "Fix login", "type": "pr", "author": "ana", "draft": True,
           "updated": "2026-12-01T10:00:00Z", "link": "https://github.com/me/app/pull/31",
-          "review": "approved", "checks": "failing", "failed_checks": ["lint"], "base": "major-1"}  # fmt: skip
+          "review": "approved", "checks": "failing", "failed_checks": ["lint"], "base": "major-1",
+          "default_branch": "main"}  # fmt: skip
     answers["open_prs"] = _answer({"result": [pr]})
     found = tickets.open_prs(PROJECT, env=ENV)
     assert found == [tickets.PullRequest("#31", "Fix login", "ana", True, "2026-12-01T10:00:00Z",
                                          "https://github.com/me/app/pull/31", "approved", "failing",
-                                         ("lint",), "me/app#31", 0, "major-1")]  # fmt: skip
+                                         ("lint",), "me/app#31", 0, "major-1", "main")]  # fmt: skip
     assert calls[0]["body"]["plugin"] == "github" and calls[0]["body"]["tool"] == "open_prs"
+    assert found[0].hotfix
+    # The project's own main branch goes over the repository's default one.
+    assert not tickets.open_prs(PROJECT | {"main_branch": "major-1"}, env=ENV)[0].hotfix
+    calls.pop()
     assert calls[0]["body"]["arguments"] == {"repo": "me/app", "mine": False, "limit": tickets.LIMIT}
     # The user's own: those opened by whoever the github plugin is signed in as.
     tickets.open_prs(PROJECT, mine=True, env=ENV)

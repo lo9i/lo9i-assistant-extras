@@ -14,6 +14,9 @@
     <dd><a class="mono" href="https://github.com/{{ p.github_repo }}/issues" target="_blank" rel="noopener noreferrer"
            title="{{ t('github_issues', repo=p.github_repo) }}">{{ p.github_repo }}</a></dd>
     {% endif %}
+    {% if p.main_branch %}
+    <dt class="micro-label">{{ t('main_branch') }}</dt><dd class="mono" title="{{ t('main_branch_title') }}">{{ p.main_branch }}</dd>
+    {% endif %}
     {% if p.jira_project %}{% set jira = jira_link(p.jira_project, p.jira_site) %}
     <dt class="micro-label">{{ t('jira') }}</dt>
     <dd>{% if jira %}<a class="mono" href="{{ jira }}" target="_blank" rel="noopener noreferrer"

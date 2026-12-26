@@ -101,6 +101,9 @@ def test_editing_in_a_popup_leaves_the_host_as_it_is(client, db, repo, tmp_path)
     assert gone.status_code == 404 and "ya no está en la lista" in gone.text
 
 
+JIRA = ("Jira project", "Jira board")
+
+
 def labels(form: str) -> list[str]:
     """The form's labels in order, without their hints."""
     return re.findall(r"<label[^>]*><span>(.*?)</span>", form)
@@ -115,6 +118,7 @@ def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, hom
         "Remoto git",
         "Descripción",
         "Repo de GitHub",
+        "Rama principal",
         "Proyecto de Jira",
         "Tablero de Jira",
     ]
@@ -126,6 +130,7 @@ def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, hom
         "Carpeta padre",
         "Descripción",
         "Repo de GitHub",
+        "Rama principal",
         "Proyecto de Jira",
         "Tablero de Jira",
     ]
@@ -133,7 +138,7 @@ def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, hom
     assert ">Crear<" in create and 'name="host"' not in create
     assert "Agregar un proyecto" in client.get("/new").text
     edit = client.get("/edit", params={"name": "App", "lang": "en"}).text
-    assert labels(edit) == ["Folder", "Name", "Git remote", "Description", "GitHub repo", "Jira project", "Jira board"]
+    assert labels(edit) == ["Folder", "Name", "Git remote", "Description", "GitHub repo", "Main branch", *JIRA]
     assert "(optional)" in edit and ">Change<" in edit and ">Save<" in edit
     # No English left on the Spanish page and its forms.
     for path in ("/?lang=es", "/new", "/new/create", f"/new/pick?path={repo}", "/edit?name=App"):
@@ -625,14 +630,30 @@ def test_each_pull_request_says_its_review_and_its_checks(client, repo, monkeypa
 
 def test_each_pull_request_says_the_branch_it_goes_into(client, repo, monkeypatch):
     _linked(client, repo)
-    found = [tickets.PullRequest("#1", "T", "ana", False, "", "u", base=base) for base in ("dev", "major-<1>", "")]
+    found = [
+        tickets.PullRequest("#1", "T", "ana", False, "", "u", base=base, main="dev")
+        for base in ("dev", "major-<1>", "")
+    ]
     monkeypatch.setattr(tickets, "open_prs", lambda project, mine: found)
     page = client.get("/details/prs", params={"p": "App"}).text
     dev, hotfix, unknown = page.split("<tbody>")[1].split("<tr ")[1:]
     assert ">dev</span>" in dev and "Hotfix" not in dev and "Hotfix" not in unknown
-    # Into any branch but dev it's a hotfix, never in red.
+    # Into any branch but the main one it's a hotfix, never in red.
     assert ">major-&lt;1&gt;</span>" in hotfix and ">Hotfix</span>" in hotfix
     assert "pill--warn" in hotfix and "pill--danger" not in hotfix
+
+
+def test_the_main_branch_is_edited_in_the_form_and_shown_in_the_card(client, db, repo):
+    _linked(client, repo)
+    assert "Main branch" not in client.get("/project", params={"name": "App"}).text
+    data = {"original": "App", "name": "App", "path": str(repo), "main_branch": " dev "}
+    assert client.post("/edit", data=data).headers["HX-Redirect"]
+    assert projects(db)["App"]["main_branch"] == "dev"
+    assert 'name="main_branch" value="dev"' in client.get("/edit", params={"name": "App"}).text
+    assert ">dev</dd>" in client.get("/project", params={"name": "App"}).text
+    assert "a branch&#39;s name" in client.post("/edit", data=data | {"main_branch": "a b"}).text
+    client.post("/edit", data=data | {"main_branch": ""})
+    assert projects(db)["App"]["main_branch"] is None
 
 
 def test_a_pull_requests_feedback_is_read_only_for_the_projects_own(client, repo, monkeypatch):

@@ -114,7 +114,7 @@ def test_an_older_database_gets_the_new_fields_and_keeps_its_projects(tmp_path):
     try:
         app, local = store.list_all(conn)
         assert (app["name"], app["path"], app["description"], app["host"]) == ("App", "/srv/app", "d", "web1")
-        assert (app["github_repo"], app["jira_project"]) == ("octo/app", None)
+        assert (app["github_repo"], app["jira_project"], app["main_branch"]) == ("octo/app", None, None)
         assert (local["github_repo"], local["jira_project"]) == (None, None)
     finally:
         conn.close()

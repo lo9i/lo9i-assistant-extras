@@ -37,7 +37,7 @@ query($search: String!, $limit: Int!) {
       ... on PullRequest {
         number title url isDraft createdAt updatedAt baseRefName reviewDecision
         author { login }
-        repository { nameWithOwner }
+        repository { nameWithOwner defaultBranchRef { name } }
         latestOpinionatedReviews(first: 20) { nodes { state } }
         reviewThreads(first: 100) { nodes { isResolved } }
         commits(last: 1) { nodes { commit { statusCheckRollup { id state } } } }
@@ -509,13 +509,15 @@ def _decision(pr: dict) -> str:
 
 
 def _open_pr(pr: dict, failed: dict[str, list[str]]) -> dict:
-    repo, rollup = (pr.get("repository") or {}).get("nameWithOwner") or "", _rollup(pr)
+    repository, rollup = pr.get("repository") or {}, _rollup(pr)
+    repo = repository.get("nameWithOwner") or ""
     return {
         "ref": f"{repo}#{pr.get('number')}",
         "title": pr.get("title") or "",
         "author": _login(pr.get("author")),
         "draft": bool(pr.get("isDraft")),
         "base": pr.get("baseRefName") or "",
+        "default_branch": (repository.get("defaultBranchRef") or {}).get("name") or "",
         "review": _decision(pr),
         "checks": _CHECK_STATES.get(rollup.get("state") or "", "none"),
         "failed_checks": failed.get(rollup.get("id") or "", []),

@@ -19,7 +19,8 @@ optionally jira_board (a Jira board's id, such as 2542; a board's link …/board
 project's issues or tickets come from its linked trackers: github_repo's through the github plugin (mcp__github__*,
 repo set to it), jira_project's through the jira plugin (mcp__jira__*, `project = KEY` in JQL; with a jira_board,
 mcp__jira__board_issues with that board instead). Its pull requests
-always come from GitHub (github_repo). Removing a project only forgets it; its folder stays. project_status reads its
+always come from GitHub (github_repo); main_branch is the branch its work goes into, and one into any other is a hotfix
+(empty, the repository's default branch). Removing a project only forgets it; its folder stays. project_status reads its
 git state. Errors say what to correct.
 """
 
@@ -35,6 +36,11 @@ JIRA = (
     "a board's link, …/boards/2542, sets jira_board too)"
 )
 BOARD = "The Jira board its tickets are listed from, by its id (2542) or link (…/boards/2542); needs jira_project"
+
+MAIN = (
+    "The branch its work goes into, such as dev: a pull request into any other is marked Hotfix; empty, the GitHub "
+    "repository's default branch"
+)
 
 
 @contextmanager
@@ -61,16 +67,20 @@ def add_project(
     github_repo: Annotated[str | None, Field(description=GITHUB + "; absent reads it from there")] = None,
     jira_project: Annotated[str | None, Field(description=JIRA)] = None,
     jira_board: Annotated[str | None, Field(description=BOARD)] = None,
+    main_branch: Annotated[str | None, Field(description=MAIN)] = None,
 ) -> dict:
     """Add a project to the user's list, linked to its GitHub repository (issues and PRs) and its Jira project
     (tickets) when it has them."""
     with _db() as conn:
-        return store.add(conn, name, path, remote, description, host, github_repo, jira_project, jira_board)
+        return store.add(
+            conn, name, path, remote, description, host, github_repo, jira_project, jira_board, main_branch
+        )
 
 
 @mcp.tool(annotations=READ_ONLY)
 def list_projects() -> list[dict]:
-    """Every project, by name, with its folder, remote, description, host, github_repo, jira_project and jira_board."""
+    """Every project, by name, with its folder, remote, description, host, github_repo, jira_project, jira_board and
+    main_branch."""
     with _db() as conn:
         return store.list_all(conn)
 
@@ -103,6 +113,7 @@ def update_project(
     github_repo: Annotated[str | None, Field(description=GITHUB + " again when emptied; absent leaves it")] = None,
     jira_project: Annotated[str | None, Field(description=JIRA + "; absent leaves it as it is")] = None,
     jira_board: Annotated[str | None, Field(description=BOARD + "; absent leaves it as it is")] = None,
+    main_branch: Annotated[str | None, Field(description=MAIN + "; absent leaves it as it is")] = None,
     clear: Annotated[
         list[str] | None,
         Field(description="Fields to empty: " + ", ".join(sorted(store.CLEARABLE)) + " (jira_project its board too)"),
@@ -118,6 +129,7 @@ def update_project(
         "github_repo": github_repo,
         "jira_project": jira_project,
         "jira_board": jira_board,
+        "main_branch": main_branch,
     }
     changes = {k: v for k, v in given.items() if v is not None}
     for field in clear or []:
