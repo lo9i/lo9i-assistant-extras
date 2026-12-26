@@ -1,6 +1,6 @@
 [project]
 name = "lo9i-github"
-version = "0.3.0"
+version = "0.3.1"
 description = "The user's GitHub issues and pull requests, read and updated from chat, for lo9i"
 requires-python = ">=3.12"
 dependencies = ["httpx>=0.28", "mcp>=2.2.0"]

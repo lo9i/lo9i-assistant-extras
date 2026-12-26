@@ -64,6 +64,10 @@ class Found:
     failed: dict[str, "TicketsError"] = field(default_factory=dict)
 
 
+# The branch work goes into: a pull request into any other is a hotfix.
+DEV_BRANCH = "dev"
+
+
 @dataclass(frozen=True)
 class PullRequest:
     # #12 (its repository is the project's).
@@ -81,6 +85,12 @@ class PullRequest:
     # owner/repo#12, as the github plugin takes it.
     ref: str = ""
     unresolved_comments: int = 0
+    # The branch it goes into; empty when the github plugin doesn't say.
+    base: str = ""
+
+    @property
+    def hotfix(self) -> bool:
+        return self.base not in ("", DEV_BRANCH)
 
     @property
     def to_address(self) -> bool:
@@ -303,6 +313,7 @@ def _pull_request(item: Mapping[str, Any]) -> PullRequest:
         failed_checks=tuple(str(name) for name in item.get("failed_checks") or []),
         ref=ref,
         unresolved_comments=int(item.get("unresolved_comments") or 0),
+        base=str(item.get("base") or ""),
     )
 
 

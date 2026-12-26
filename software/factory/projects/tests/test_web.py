@@ -623,6 +623,18 @@ def test_each_pull_request_says_its_review_and_its_checks(client, repo, monkeypa
     assert 'data-ref="me/app#9"' in client.get("/details/prs", params={"p": "App"}).text
 
 
+def test_each_pull_request_says_the_branch_it_goes_into(client, repo, monkeypatch):
+    _linked(client, repo)
+    found = [tickets.PullRequest("#1", "T", "ana", False, "", "u", base=base) for base in ("dev", "major-<1>", "")]
+    monkeypatch.setattr(tickets, "open_prs", lambda project, mine: found)
+    page = client.get("/details/prs", params={"p": "App"}).text
+    dev, hotfix, unknown = page.split("<tbody>")[1].split("<tr ")[1:]
+    assert ">dev</span>" in dev and "Hotfix" not in dev and "Hotfix" not in unknown
+    # Into any branch but dev it's a hotfix, never in red.
+    assert ">major-&lt;1&gt;</span>" in hotfix and ">Hotfix</span>" in hotfix
+    assert "pill--warn" in hotfix and "pill--danger" not in hotfix
+
+
 def test_a_pull_requests_feedback_is_read_only_for_the_projects_own(client, repo, monkeypatch):
     _linked(client, repo)
     monkeypatch.setattr(tickets, "pr_feedback", lambda ref: "Failing checks: " + "x" * 30000)

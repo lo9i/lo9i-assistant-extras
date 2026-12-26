@@ -380,6 +380,8 @@ a.row-button { text-decoration: none; }
 .data-table .labels .pill { margin-left: 0; }
 /* A pull request's failed checks, beside Failing: on its line, cut to fit (whole when pointed at). */
 .data-table .failed { display: inline-block; max-width: 110px; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+/* The branch it goes into, cut to fit (whole when pointed at). */
+.data-table .base { display: inline-block; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; font-size: var(--font-size-xs); color: var(--color-text-muted); }
 /* One line each: the title takes the room the rest leaves, cut to fit (whole when pointed at). */
 .pr-title { width: 100%; max-width: 0; }
 .pr-title > div { display: flex; align-items: center; }
@@ -389,6 +391,11 @@ a.row-button { text-decoration: none; }
 #prs th:last-child, #prs td:last-child { padding-right: 24px; }
 #prs td.address { padding-top: 6px; padding-bottom: 6px; text-align: right; }
 .address button.small { min-height: 28px; padding: 2px 10px; }
+/* As the card narrows, the title keeps its room: first Updated goes (they're in its order), then the failed checks'
+   names, which still show when Failing is pointed at. */
+#prs { container-type: inline-size; }
+@container (max-width: 1000px) { #prs .updated { display: none; } }
+@container (max-width: 800px) { #prs .failed { display: none; } }
 /* Mine | All, until GitHub answers. */
 #prs:has(.htmx-request) .scroll { opacity: 0.5; }
 /* The tickets' search, beside the tabs and as compact as they are. */

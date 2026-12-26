@@ -35,7 +35,7 @@ query($search: String!, $limit: Int!) {
   search(query: $search, type: ISSUE, first: $limit) {
     nodes {
       ... on PullRequest {
-        number title url isDraft createdAt updatedAt reviewDecision
+        number title url isDraft createdAt updatedAt baseRefName reviewDecision
         author { login }
         repository { nameWithOwner }
         latestOpinionatedReviews(first: 20) { nodes { state } }
@@ -515,6 +515,7 @@ def _open_pr(pr: dict, failed: dict[str, list[str]]) -> dict:
         "title": pr.get("title") or "",
         "author": _login(pr.get("author")),
         "draft": bool(pr.get("isDraft")),
+        "base": pr.get("baseRefName") or "",
         "review": _decision(pr),
         "checks": _CHECK_STATES.get(rollup.get("state") or "", "none"),
         "failed_checks": failed.get(rollup.get("id") or "", []),

@@ -105,12 +105,12 @@ def test_github_lists_the_repos_open_pull_requests_through_lo9i(lo9i):
     calls, answers = lo9i
     pr = {"ref": "me/app#31", "title": "Fix login", "type": "pr", "author": "ana", "draft": True,
           "updated": "2026-12-01T10:00:00Z", "link": "https://github.com/me/app/pull/31",
-          "review": "approved", "checks": "failing", "failed_checks": ["lint"]}  # fmt: skip
+          "review": "approved", "checks": "failing", "failed_checks": ["lint"], "base": "major-1"}  # fmt: skip
     answers["open_prs"] = _answer({"result": [pr]})
     found = tickets.open_prs(PROJECT, env=ENV)
     assert found == [tickets.PullRequest("#31", "Fix login", "ana", True, "2026-12-01T10:00:00Z",
                                          "https://github.com/me/app/pull/31", "approved", "failing",
-                                         ("lint",), "me/app#31")]  # fmt: skip
+                                         ("lint",), "me/app#31", 0, "major-1")]  # fmt: skip
     assert calls[0]["body"]["plugin"] == "github" and calls[0]["body"]["tool"] == "open_prs"
     assert calls[0]["body"]["arguments"] == {"repo": "me/app", "mine": False, "limit": tickets.LIMIT}
     # The user's own: those opened by whoever the github plugin is signed in as.
