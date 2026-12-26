@@ -55,11 +55,13 @@
       }
     }
     // Address, on a pull request with something to address (_prs.html): as workOnTicket, with its review comments and
-    // failing checks as the text; the web app offers to go on in the conversation that already works on it.
+    // failing checks as the text. The web app is told of the press first, so it starts at once, without asking, in the
+    // conversation that already works on it, else in a new one.
     async function addressPr(button) {
       if (window.parent === window) return toast({{ t('work_outside') | tojson }});
       const { project, folder } = button.closest("#prs").dataset;
       const { ref, title, url } = button.dataset;
+      window.parent.postMessage({ type: "lo9i:pressed" }, "*");
       button.disabled = true;
       try {
         const answer = await fetch(`details/pr-feedback?${new URLSearchParams({ p: project, ref })}`);
