@@ -37,6 +37,9 @@
     await htmx.ajax("GET", url, { target: "#screen", select: "#screen", swap: "outerHTML" });
   }
 
+  // What a popup changed without drawing the page (a trip's link).
+  document.getElementById("dialog").addEventListener("close", () => look().catch(() => {}));
+
   (async () => {
     for (;;) {
       await new Promise((resolve) => setTimeout(resolve, EVERY_MS));

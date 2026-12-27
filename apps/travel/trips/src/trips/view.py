@@ -39,11 +39,14 @@ def get(conn: sqlite3.Connection, id: str) -> tuple[dict, dict]:
             planned = leave.plan(conn, trip, b) if b["checkin"]["state"] != "departed" else None
             b["leave"] = planned and planned | {"leave_at": planned["leave_at"].strftime("%Y-%m-%dT%H:%M")}
             b["status"] = status.seen(conn, b)
+    there = calendar_sync.there(conn, trip)
     trip |= {
         "weather": weather.by_day(conn, trip, found),
         "entry": entry.notes(conn, trip),
         "packing": packing.of(conn, id),
-        "calendar_problem": calendar_sync.problem(conn) if trip["calendar"] else None,
+        "in_calendar": there,
+        # Turned off with events still there, they couldn't be taken out yet.
+        "calendar_problem": calendar_sync.problem(conn) if trip["calendar"] or any(there.values()) else None,
         "share_link": share.link(share.token_of(conn, id)),
     }
     trip["todos"] = todos.of(conn, trip)

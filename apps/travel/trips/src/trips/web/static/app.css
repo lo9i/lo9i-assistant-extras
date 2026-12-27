@@ -408,9 +408,13 @@ li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px;
 .weather { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; }
 .weather + .icon-button { margin-left: 0 !important; }
 
-/* On in the calendar. */
-.toggle[aria-pressed="true"] { color: var(--color-success); border-color: color-mix(in srgb, var(--color-success) 45%, transparent); }
-.overview .actions { flex: none; }
+/* What's on, in the calendar or shared: it says so, in green. */
+.in-calendar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding-left: 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.in-calendar strong { font-size: var(--font-size-xs); font-weight: 600; }
+.in-calendar .icon, .in-calendar strong, .is-on { color: var(--color-success); }
+.overview > header { flex-wrap: wrap; }
+.overview > header > div:first-child { flex: 1 1 260px; min-width: 0; }
+.overview .actions { flex-wrap: wrap; }
 .overview .actions button.small { padding: 6px 10px; }
 .calendar-problem { margin: 0; padding: 0 16px 10px; }
 
@@ -483,5 +487,4 @@ form[data-type="other"] [data-for]:not([data-for~="other"]) { display: none; }
   .trip-card { flex: 0 0 240px; }
   .trip { flex: none; overflow: visible; }
   #map { height: 240px; }
-  .overview .actions button span { display: none; }
 }

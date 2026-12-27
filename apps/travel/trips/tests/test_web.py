@@ -5,7 +5,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from trips import packing, places, service, view
+from trips import calendar_sync, packing, places, service, view
+from trips.online import OnlineError
 from trips.service import ValidationError
 from trips.web.app import create_app, parse_amount
 from trips.words import TEXTS, Words
@@ -218,9 +219,49 @@ def test_the_page_asks_for_whats_missing_after(client, trip, monkeypatch):
     assert client.get("/trips/madrid/fresh").json() == {"changed": True}
 
 
-def test_the_calendar_switch(client, conn, trip):
-    assert 'aria-pressed="true"' in client.post("/trips/madrid/calendar?on=true").text
-    assert service.get_trip(conn, "madrid")["calendar"]
+def test_the_calendar_button_says_what_it_did_and_whats_there(client, conn, trip, monkeypatch):
+    calls = []
+
+    def calling(plugin, tool, arguments):
+        calls.append(tool)
+        return {"text": json.dumps({"id": f"e{len(calls)}"}), "structured": None}
+
+    def press(on: str) -> tuple[str, str]:
+        r = client.post(f"/trips/madrid/calendar?on={on}", headers={"X-Trips-Language": "es"})
+        return r.text, json.loads(r.headers["HX-Trigger"])["trips:told"]
+
+    monkeypatch.setattr(calendar_sync, "call", calling)
+    assert "Add to calendar" in client.get("/").text
+    assert press("true")[1].startswith("Todavía no hay nada para agregar")
+    assert press("false")[1] == "No había nada de este viaje en tu calendario."
+    client.post("/trips/madrid/bookings/new", data=FLIGHT)
+    client.post("/trips/madrid/itinerary/new", data={"title": "Prado", "date": "2027-05-02"})
+    page, told = press("true")
+    assert told == "Se agregaron 2 eventos a tu calendario."
+    assert "En tu calendario" in page and "1 vuelo, 0 hoteles, 1 actividad<" in page and ">Quitar</button>" in page
+    page, told = press("false")
+    assert told == "Se quitaron 2 eventos de tu calendario." and "Agregar al calendario" in page
+    assert calls == ["create_event"] * 2 + ["delete_event"] * 2
+
+
+def test_a_calendar_that_cant_be_changed_is_said(client, conn, trip, monkeypatch):
+    def down(plugin, tool, arguments):
+        raise OnlineError("calendar is off", 503)
+
+    monkeypatch.setattr(calendar_sync, "call", down)
+    client.post("/trips/madrid/bookings/new", data=FLIGHT)
+    r = client.post("/trips/madrid/calendar?on=true")
+    assert "couldn't be updated now" in r.headers["HX-Trigger"] and "calendar is off" in r.text
+    assert "0 flights, 0 hotels, 0 activities" in r.text
+
+
+def test_a_shared_trip_says_so(client, conn, trip, monkeypatch):
+    monkeypatch.setenv("TRIPS_SHARE_URL", "https://trips.example")
+    assert "Shared by link" not in client.get("/").text
+    assert "whoever has the link" in client.post("/trips/madrid/share?on=true").text
+    assert "Shared by link" in client.get("/").text
+    r = client.post("/trips/madrid/share?on=false")
+    assert "no longer shared" in r.headers["HX-Trigger"] and "Shared by link" not in r.text
 
 
 def test_a_past_trip_says_what_it_was(client, conn, trip):

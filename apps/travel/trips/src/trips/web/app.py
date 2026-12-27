@@ -68,7 +68,7 @@ PARTS_ON_MAP = ("bookings/", "itinerary/", "spots/")
 # What the page shows of what's saved (_stamp).
 STAMPED = (
     "trips", "bookings", "itinerary", "expenses", "spots", "packing", "packing_templates", "documents", "dismissed",
-    "airlines", "baggage",
+    "airlines", "baggage", "events",
 )  # fmt: skip
 # Up to this many days, the itinerary shows those with nothing planned too.
 EVERY_DAY = 21
@@ -310,15 +310,20 @@ def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HT
             "stay_weather": [_stay_weather(t, trip, s) for s in trip["stays"]],
             "watching": _watching(conn, trip),
             "planned": {(i["title"], i["place"]): i["date"] for i in trip["itinerary"]},
+            "shared": bool(trip["share_link"]),
             "templates": packing.templates(conn),
         }
     return templates.TemplateResponse(request, "trips.html", ctx)
 
 
-def _saved(request: Request, conn: sqlite3.Connection, trip_id: str | None, done: str) -> HTMLResponse:
-    """The page after a change, and a message it shows at the bottom of the screen; the popup closes (base.html)."""
+def _saved(
+    request: Request, conn: sqlite3.Connection, trip_id: str | None, done: str, n: int | None = None
+) -> HTMLResponse:
+    """The page after a change, and a message it shows at the bottom of the screen, with how many (`n`) when it
+    counts; the popup closes (base.html)."""
+    t = _words(request)
     response = _page(request, conn, trip_id)
-    response.headers["HX-Trigger"] = json.dumps({"trips:told": _words(request)(done)})
+    response.headers["HX-Trigger"] = json.dumps({"trips:told": t(done) if n is None else t.count(done, n)})
     return response
 
 
@@ -607,8 +612,11 @@ def _more_routes(app: FastAPI) -> None:
     @app.post("/trips/{id}/calendar", response_class=HTMLResponse)
     def in_calendar(request: Request, id: str, on: bool) -> HTMLResponse:
         with _db() as conn:
-            calendar_sync.turn(conn, id, on)
-            return _saved(request, conn, id, "calendar_turned_on" if on else "calendar_turned_off")
+            n = calendar_sync.switch(conn, id, on)
+            if calendar_sync.problem(conn):
+                return _saved(request, conn, id, "calendar_later")
+            done = "calendar_added" if on else "calendar_removed"
+            return _saved(request, conn, id, done, n) if n else _saved(request, conn, id, f"{done}_none")
 
     def sharing(request: Request, conn: sqlite3.Connection, id: str) -> HTMLResponse:
         token = share.token_of(conn, id)
@@ -624,7 +632,7 @@ def _more_routes(app: FastAPI) -> None:
     def turn_sharing(request: Request, id: str, on: bool) -> HTMLResponse:
         with _db() as conn:
             share.turn(conn, id, on)
-            return sharing(request, conn, id)
+            return sharing(request, conn, id) if on else _saved(request, conn, id, "share_stopped")
 
     @app.get("/trips/{id}/share/file")
     def shared_file(request: Request, id: str) -> Response:

@@ -7,10 +7,16 @@
       {% if trip.notes %}<p class="text-meta note">{{ trip.notes }}</p>{% endif %}
     </div>
     <div class="actions">
-      {% set says = t('calendar_on') if trip.calendar else t('calendar_off') %}
-      <button class="small toggle" aria-pressed="{{ 'true' if trip.calendar else 'false' }}" hx-post="trips/{{ trip.id }}/calendar?on={{ 'false' if trip.calendar else 'true' }}" {{ m.redraws() }} title="{{ says }}">{{ m.icon('calendar') }}<span>{{ t('calendar') }}</span></button>
-      <button class="small" {{ m.opens('trips/' ~ trip.id ~ '/share') }} title="{{ t('share_title') }}">{{ m.icon('share') }}<span>{{ t('share') }}</span></button>
-      <button class="small" {{ m.opens('trips/' ~ trip.id ~ '/edit') }} title="{{ t('edit_trip') }}">{{ m.icon('edit') }}<span>{{ t('edit') }}</span></button>
+      {% set url = 'trips/' ~ trip.id %}
+      {% if trip.calendar %}
+      <div class="in-calendar">
+        {{ m.icon('calendar') }}<strong>{{ t('calendar_on') }}</strong>
+        <span class="text-caption">{{ t.in_calendar(trip.in_calendar) }}</span>
+        <button class="ghost small" hx-post="{{ url }}/calendar?on=false" {{ m.redraws() }} hx-disabled-elt="this" aria-label="{{ t('calendar_remove') }}">{{ t('remove') }}</button>
+      </div>
+      {% else %}<button class="small" hx-post="{{ url }}/calendar?on=true" {{ m.redraws() }} hx-disabled-elt="this">{{ m.icon('calendar') }}{{ t('calendar_off') }}</button>{% endif %}
+      <button class="small {{ 'is-on' if shared }}" {{ m.opens(url ~ '/share') }}>{{ m.icon('share') }}{{ t('shared') if shared else t('share') }}</button>
+      <button class="small" {{ m.opens('trips/' ~ trip.id ~ '/edit') }} title="{{ t('edit_trip') }}">{{ m.icon('edit') }}{{ t('edit') }}</button>
     </div>
   </header>
   {% if trip.calendar_problem %}<p class="text-caption warn calendar-problem">{{ t('calendar_problem', why=trip.calendar_problem) }}</p>{% endif %}

@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -19,6 +20,9 @@ from .words import Words
 PROBLEM = "calendar:problem"
 # What the plugin says of an event the user deleted there, or whose calendar it no longer has.
 _GONE = re.compile(r"no event with that id|isn't an id from these calendars|has no such calendar", re.IGNORECASE)
+
+# One at a time: the page syncs when the user presses its button, whatever background.py is at.
+_syncing = threading.Lock()
 
 Call = Callable[[str, str, dict[str, Any]], dict[str, Any]]
 
@@ -34,8 +38,38 @@ def problem(conn: sqlite3.Connection) -> str | None:
     return known(conn, PROBLEM)
 
 
+def there(conn: sqlite3.Connection, trip: dict) -> dict[str, int]:
+    """How many of the trip's `flights`, `hotels` and `activities` are in the calendar now."""
+    kinds = {f"bookings/{b['id']}": {"flight": "flights", "hotel": "hotels"}.get(b["type"]) for b in trip["bookings"]}
+    kinds |= {f"itinerary/{i['id']}": "activities" for i in trip["itinerary"]}
+    out = {"flights": 0, "hotels": 0, "activities": 0}
+    for key in _put(conn, trip["id"]):
+        if kind := kinds.get(key):
+            out[kind] += 1
+    return out
+
+
+def switch(conn: sqlite3.Connection, trip_id: str, on: bool, calling: Call | None = None) -> int:
+    """Turn it on or off and do it now, for the page: how many events were added, or taken out. `problem` has why when
+    the calendar couldn't be changed."""
+    before = _put(conn, trip_id)
+    turn(conn, trip_id, on)
+    sync(calling or call)
+    after = _put(conn, trip_id)
+    return len(after - before if on else before - after)
+
+
+def _put(conn: sqlite3.Connection, trip_id: str) -> set[str]:
+    return {r["key"] for r in conn.execute("SELECT key FROM events WHERE trip_id = ?", (trip_id,))}
+
+
 def sync(calling: Call = call) -> bool:
     """False when the calendar couldn't be changed; the rest is tried again later."""
+    with _syncing:
+        return _sync(calling)
+
+
+def _sync(calling: Call) -> bool:
     conn = db.connect()
     try:
         t = Words(db.setting(conn, "language"))
