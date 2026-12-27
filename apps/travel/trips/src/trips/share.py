@@ -22,6 +22,7 @@ from starlette.responses import HTMLResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
 from . import db, service
+from .words import Words
 
 log = logging.getLogger(__name__)
 
@@ -70,6 +71,22 @@ def seen(trip: dict) -> dict:
         "hotels": [{k: b[k] for k in hotels} for b in trip["bookings"] if b["type"] == "hotel"],
         "itinerary": [{k: i[k] for k in ("title", "date", "time", "place")} for i in trip["itinerary"]],
     }
+
+
+def days(trip: dict) -> dict[str, list[dict]]:
+    """What's `seen` of it, by day: its flights and its itinerary."""
+    events = [
+        {"date": f["start_date"], "time": f["start_time"], "icon": "✈️", "title": Words.flight(f), "detail": ""}
+        for f in trip["flights"]
+    ] + [
+        {"date": i["date"], "time": i["time"], "icon": "📍", "title": i["title"],
+         "detail": i["place"] if i["place"] != i["title"] else ""}
+        for i in trip["itinerary"]
+    ]  # fmt: skip
+    out: dict[str, list[dict]] = {}
+    for event in sorted((e for e in events if e["date"]), key=lambda e: (e["date"], e["time"] or "")):
+        out.setdefault(event["date"], []).append(event)
+    return out
 
 
 def create_app(render: Callable[[dict, str], str]) -> Starlette:

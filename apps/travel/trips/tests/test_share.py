@@ -1,8 +1,14 @@
+import io
+import json
+from pathlib import Path
+
 import pytest
 from helpers import FLIGHT, HOTEL
+from PIL import Image
 from starlette.testclient import TestClient
 
-from trips import service, share
+from trips import mail, pdf, service, share
+from trips.online import OnlineError
 from trips.web.app import create_app, shared_page
 
 
@@ -53,3 +59,110 @@ def test_the_page_makes_a_link_only_with_a_public_address(conn, chile, monkeypat
     assert share.link(share.token_of(conn, chile)) in shared and "https://family.example/t/" in shared
     file = client.get("/trips/chile/share/file")
     assert "attachment" in file.headers["content-disposition"] and "SECRET" not in file.text
+
+
+# --- The PDF, and sending it ---
+
+
+@pytest.fixture
+def tiles(monkeypatch):
+    """OpenStreetMap's, blank."""
+    out = io.BytesIO()
+    Image.new("RGB", (256, 256), "white").save(out, "PNG")
+    monkeypatch.setattr(pdf, "_tile", lambda z, x, y: out.getvalue())
+
+
+@pytest.fixture
+def written(monkeypatch):
+    """Every text put in a PDF."""
+    texts: list[str] = []
+    plain = pdf.plain
+    monkeypatch.setattr(pdf, "plain", lambda text: texts.append(text) or plain(text))
+    return texts
+
+
+def test_the_pdf_has_the_trip_its_map_and_nothing_private(conn, chile, tiles, written):
+    file = TestClient(create_app()).get("/trips/chile/share/pdf")
+    assert file.content.startswith(b"%PDF") and b"/Subtype /Image" in file.content
+    assert file.headers["content-disposition"] == 'inline; filename="chile.pdf"'
+    said = "\n".join(written)
+    for shown in ("Chile", "Ana", "JetSMART", "20:00  AEP", "22:22  SCL", "Plaza", "Alameda 1", "Museo", "Centro"):
+        assert shown in said, shown
+    for hidden in ("SECRET", "98,765", "98765", "43,210", "43210"):
+        assert hidden not in said, hidden
+
+
+def test_without_internet_the_pdf_goes_without_its_map(conn, chile, monkeypatch):
+    def offline(z, x, y):
+        raise OnlineError("offline")
+
+    monkeypatch.setattr(pdf, "_tile", offline)
+    file = TestClient(create_app()).get("/trips/chile/share/pdf?download=1")
+    assert file.content.startswith(b"%PDF") and b"/Subtype /Image" not in file.content
+    assert file.headers["content-disposition"].startswith("attachment")
+
+
+def test_the_pdfs_fonts_get_only_what_they_can_write():
+    assert pdf.plain("✈️ Łódź → São Paulo 🎉") == "Lódz – São Paulo"
+
+
+@pytest.fixture
+def lo9i(monkeypatch):
+    """The contacts plugin and lo9i's send_email: what was sent, and what it fails with."""
+    ana = {"name": "Ana Paz", "emails": [{"label": "home", "value": "ana@example.com"}]}
+    out = {"sent": [], "asked": [], "fails": None}
+
+    def call(plugin, tool, arguments):
+        if (plugin, tool) == ("contacts", "find_contact"):
+            out["asked"].append(arguments["query"])
+            return {"structured": {"result": [ana, {"name": "No email", "emails": []}]}}
+        assert (plugin, tool) == ("lo9i", "send_email")
+        if out["fails"]:
+            raise OnlineError(out["fails"])
+        file = Path(arguments["attachments"][0])
+        out["sent"].append(arguments | {"attachments": [(file.name, file.read_bytes()[:4])], "path": file})
+        return {"text": "sent"}
+
+    monkeypatch.setattr(mail, "call", call)
+    return out
+
+
+def test_the_form_offers_the_travelers_and_whoever_is_looked_up(conn, chile, lo9i):
+    client = TestClient(create_app())
+    people = client.get("/trips/chile/share/people").text
+    assert lo9i["asked"] == ["Ana"] and 'value="ana@example.com" ><span>Ana Paz' in people and "No email" not in people
+    found = client.get("/trips/chile/share/people?typed=paz&to=juan@example.com").text
+    assert lo9i["asked"][-1] == "paz" and 'value="juan@example.com" checked' in found and "Ana Paz" in found
+    client.get("/trips/chile/share/people?typed=x@example.com")
+    assert len(lo9i["asked"]) == 2
+
+
+def test_the_pdf_is_sent_to_those_picked_and_typed(conn, chile, tiles, lo9i, path):
+    client = TestClient(create_app())
+    form = {"to": ["ana@example.com"], "typed": "Juan@example.com, ana@example.com", "note": "¡Miren!"}
+    r = client.post("/trips/chile/share/send", data=form, headers={"X-Trips-Language": "es"})
+    [email] = lo9i["sent"]
+    assert email["to"] == ["ana@example.com", "Juan@example.com"] and email["attachments"] == [("chile.pdf", b"%PDF")]
+    assert email["subject"] == "Chile (6 – 10 ene 2027)" and email["body"].startswith("¡Miren!\n\nTe comparto")
+    told = json.loads(r.headers["HX-Trigger"])["trips:told"]
+    assert told == "El PDF se envió a ana@example.com, Juan@example.com."
+    # In the plugin's data folder while it's sent, and gone after.
+    assert email["path"].is_relative_to(path.parent) and not email["path"].parent.exists()
+
+
+def test_what_wasnt_sent_is_said_and_the_form_stays(conn, chile, tiles, lo9i):
+    client = TestClient(create_app())
+
+    def post(**form):
+        r = client.post("/trips/chile/share/send", data=form)
+        assert r.headers["HX-Retarget"] == "#panel" and "HX-Trigger" not in r.headers
+        return r.text
+
+    assert "Pick who to send it to" in post(note="hi")
+    assert "isn&#39;t an email address" in post(typed="ana")
+    lo9i["fails"] = "No email account is set up."
+    failed = post(to=["ana@example.com"], note="hi there")
+    assert (
+        "No email account is set up." in failed and "hi there" in failed and 'value="ana@example.com" checked' in failed
+    )
+    assert not lo9i["sent"]

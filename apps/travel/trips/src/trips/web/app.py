@@ -29,9 +29,9 @@ import sqlite3
 from collections.abc import AsyncIterator, Iterator
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -42,7 +42,9 @@ from .. import (
     calendar_sync,
     db,
     entry,
+    mail,
     packing,
+    pdf,
     places,
     rates,
     service,
@@ -51,6 +53,7 @@ from .. import (
     todos,
     view,
 )
+from ..online import OnlineError
 from ..service import NotFound, TripsError, ValidationError
 from ..words import Words, language
 
@@ -258,6 +261,22 @@ def _map(t: Words, trip: dict, found: dict) -> dict:
     return found | {kind: [told(i) for i in found[kind]] for kind in ("points", "routes")}
 
 
+def _spent(trip: dict) -> dict[str, dict[str, list[dict]]]:
+    """What the trip's money went on, by the currency it counts in ("" for what has no rate yet), the bookings and the
+    other expenses apart, as service._money adds them up."""
+    out: dict[str, dict[str, list[dict]]] = {}
+    items = [("bookings", b | {"amount": b["cost"], "date": b["start_date"],
+                               "name": " ".join(p for p in (b["provider"], b.get("flight_number")) if p)})
+             for b in trip["bookings"] if b["cost"] is not None]  # fmt: skip
+    items += [("expenses", x | {"name": x["description"]}) for x in trip["expenses"]]
+    for part, item in items:
+        into = item["converted"]["currency"] if item["converted"] else item["currency"]
+        if into in trip["unconverted"] and not item["converted"]:
+            into = ""
+        out.setdefault(into, {"bookings": [], "expenses": []})[part].append(item)
+    return out
+
+
 def _watching(conn: sqlite3.Connection, trip: dict) -> str | None:
     """Why the trip's flights to come aren't watched (status.py): `number` when all it takes is theirs."""
     coming = [b for b in trip["bookings"] if b["type"] == "flight" and b["checkin"]["state"] != "departed"]
@@ -311,19 +330,20 @@ def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HT
             "watching": _watching(conn, trip),
             "planned": {(i["title"], i["place"]): i["date"] for i in trip["itinerary"]},
             "shared": bool(trip["share_link"]),
+            "spent": _spent(trip),
             "templates": packing.templates(conn),
         }
     return templates.TemplateResponse(request, "trips.html", ctx)
 
 
 def _saved(
-    request: Request, conn: sqlite3.Connection, trip_id: str | None, done: str, n: int | None = None
+    request: Request, conn: sqlite3.Connection, trip_id: str | None, done: str, n: int | None = None, **says: str
 ) -> HTMLResponse:
     """The page after a change, and a message it shows at the bottom of the screen, with how many (`n`) when it
     counts; the popup closes (base.html)."""
     t = _words(request)
     response = _page(request, conn, trip_id)
-    response.headers["HX-Trigger"] = json.dumps({"trips:told": t(done) if n is None else t.count(done, n)})
+    response.headers["HX-Trigger"] = json.dumps({"trips:told": t(done, **says) if n is None else t.count(done, n)})
     return response
 
 
@@ -618,10 +638,12 @@ def _more_routes(app: FastAPI) -> None:
             done = "calendar_added" if on else "calendar_removed"
             return _saved(request, conn, id, done, n) if n else _saved(request, conn, id, f"{done}_none")
 
-    def sharing(request: Request, conn: sqlite3.Connection, id: str) -> HTMLResponse:
+    def sharing(
+        request: Request, conn: sqlite3.Connection, id: str, v: dict | None = None, error: TripsError | None = None
+    ) -> HTMLResponse:
         token = share.token_of(conn, id)
         ctx = {"trip_id": id, "token": token, "link": share.link(token), "public": bool(share.base())}
-        return _panel(request, "_share_form.html", {}, **ctx)
+        return _panel(request, "_share_form.html", v or {}, error, **ctx)
 
     @app.get("/trips/{id}/share", response_class=HTMLResponse)
     def shared(request: Request, id: str) -> HTMLResponse:
@@ -634,6 +656,54 @@ def _more_routes(app: FastAPI) -> None:
             share.turn(conn, id, on)
             return sharing(request, conn, id) if on else _saved(request, conn, id, "share_stopped")
 
+    @app.get("/trips/{id}/share/people", response_class=HTMLResponse)
+    def people(request: Request, id: str, to: Annotated[list[str] | None, Query()] = None, typed: str = "") -> Response:
+        """Those picked, and the contacts that match what's typed: the trip's travelers until something is."""
+        with _db() as conn:
+            names = service.get_trip(conn, id)["travelers"]
+        if len(typed.strip()) > 1:
+            names = [] if "@" in typed else [typed.strip()]
+        found, problem = [], ""
+        try:
+            found = mail.find(names)
+        except OnlineError as e:
+            problem = _words(request)("share_no_contacts", why=str(e))
+        known = {p["address"]: p["name"] for p in found}
+        picked = list(dict.fromkeys(to or []))
+        shown = [{"name": known.get(a, a), "address": a, "picked": True} for a in picked]
+        shown += [p for p in found if p["address"] not in picked]
+        ctx = {"t": _words(request), "people": shown, "problem": problem}
+        return templates.TemplateResponse(request, "_people.html", ctx)
+
+    @app.get("/trips/{id}/share/pdf")
+    def shared_pdf(request: Request, id: str, download: bool = False) -> Response:
+        with _db() as conn:
+            trip, data = _pdf(conn, id, _words(request))
+        how = "attachment" if download else "inline"
+        headers = {"Content-Disposition": f'{how}; filename="{mail.filename(trip)}"', "Cache-Control": "no-store"}
+        return Response(data, media_type="application/pdf", headers=headers)
+
+    @app.post("/trips/{id}/share/send", response_class=HTMLResponse)
+    async def send(request: Request, id: str) -> HTMLResponse:
+        """The PDF by email, now, to who the user picked."""
+        form = await request.form()
+        picked = [str(a) for a in form.getlist("to")]
+        typed, note = str(form.get("typed") or ""), str(form.get("note") or "")[:4000]
+        return await asyncio.to_thread(sent, request, id, picked, typed, note)
+
+    def sent(request: Request, id: str, picked: list[str], typed: str, note: str) -> HTMLResponse:
+        t = _words(request)
+        with _db() as conn:
+            try:
+                to = mail.addresses(picked, typed)
+                trip, data = _pdf(conn, id, t)
+                mail.send(trip, data, to, note, t)
+            except (ValidationError, OnlineError) as e:
+                error = e if isinstance(e, ValidationError) else TripsError(t("share_not_sent", why=str(e)))
+                people = [{"name": a, "address": a, "picked": True} for a in picked]
+                return sharing(request, conn, id, {"typed": typed, "note": note, "people": people}, error)
+            return _saved(request, conn, id, "share_sent", to=", ".join(to))
+
     @app.get("/trips/{id}/share/file")
     def shared_file(request: Request, id: str) -> Response:
         """What the link shows, as a file."""
@@ -643,20 +713,16 @@ def _more_routes(app: FastAPI) -> None:
         return HTMLResponse(page, headers=headers)
 
 
+def _pdf(conn: sqlite3.Connection, id: str, t: Words) -> tuple[dict, bytes]:
+    """The trip as the family sees it, and its PDF."""
+    trip = service.get_trip(conn, id)
+    seen = share.seen(trip)
+    return seen, pdf.render(seen, places.trip_map(conn, trip), t)
+
+
 def shared_page(trip: dict, lang: str) -> str:
     """The page for the family (share.py), whole in one file."""
-    events = [
-        {"date": f["start_date"], "time": f["start_time"], "icon": "✈️", "title": Words.flight(f), "detail": ""}
-        for f in trip["flights"]
-    ] + [
-        {"date": i["date"], "time": i["time"], "icon": "📍", "title": i["title"],
-         "detail": i["place"] if i["place"] != i["title"] else ""}
-        for i in trip["itinerary"]
-    ]  # fmt: skip
-    days: dict[str, list[dict]] = {}
-    for event in sorted((e for e in events if e["date"]), key=lambda e: (e["date"], e["time"] or "")):
-        days.setdefault(event["date"], []).append(event)
-    return templates.get_template("shared.html").render(t=Words(lang), trip=trip, days=days)
+    return templates.get_template("shared.html").render(t=Words(lang), trip=trip, days=share.days(trip))
 
 
 def _at(id: str, part: str, number: int | None = None) -> dict[str, Any]:

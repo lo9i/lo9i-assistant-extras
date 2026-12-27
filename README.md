@@ -67,7 +67,7 @@ newer version later.
   place, saved places, a packing list with templates, what each traveler may need to enter (a hint to confirm), each
   airline's baggage limits (the assistant reads them on its site, and keeps the link and the date), and a summary once it's over, with lo9i's Ask card to ask about the picked trip, and a skill. It uses the maps plugin for addresses and travel times, and the calendar plugin
   to keep a trip in your calendar when you turn that on for it. A trip can be shared read-only, without costs, codes or
-  documents: as a file, or as a link, which needs a public address: `tailscale funnel --bg 8790` gives one (that port
+  documents: as a PDF with its map, emailed from its Share button to people of the contacts plugin, as a file, or as a link, which needs a public address: `tailscale funnel --bg 8790` gives one (that port
   serves only the shared trips), to enter in the plugin's settings. The weather is
   [Open-Meteo](https://open-meteo.com)'s, the rates
   [currency-api](https://github.com/fawazahmed0/exchange-api)'s and the entry hints the

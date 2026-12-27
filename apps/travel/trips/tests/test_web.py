@@ -315,6 +315,10 @@ def test_every_number_of_the_budget_says_what_it_is(client, conn, trip):
     assert "Sin presupuesto<" in without and "<dt>Gastado</dt><dd>USD 1.205,50</dd>" in without
     assert "over" not in without and 'class="bar' not in without
     assert re.search(r"Reservas</span>.{0,60}USD 1\.200,50<.*Otros gastos</span>.{0,60}USD 5<", without)
+    # What each is made of; only an expense is changed or removed from here.
+    assert re.search(r"Iberia <span class=.faint.>sáb 1 may</span></span>.{0,60}USD 1\.200,50<", without)
+    assert "¿Quitar “Taxi”?" in without and 'hx-post="trips/madrid/expenses/1/remove"' in without
+    assert "bookings/1/remove" not in without
     service.add_trip(conn, name="Rome")
     service.update_trip(conn, "madrid", budget_usd=2000, budget_ars=1000)
     both = card("en")

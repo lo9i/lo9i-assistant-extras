@@ -1,0 +1,5 @@
+{# Who a trip can be sent to (mail.py): those picked first, then the ones found. #}
+<div id="people" class="people">
+  {% for p in people %}<label class="person"><input type="checkbox" name="to" value="{{ p.address }}" {{ 'checked' if p.picked }}><span>{{ p.name }}{% if p.name != p.address %} <span class="faint">{{ p.address }}</span>{% endif %}</span></label>
+  {% else %}<p class="text-caption">{{ problem or t('share_nobody_found') }}</p>{% endfor %}
+</div>

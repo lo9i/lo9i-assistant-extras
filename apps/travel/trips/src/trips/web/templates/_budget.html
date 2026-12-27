@@ -1,3 +1,22 @@
+{# Each booking and expense that makes up what was spent, under its part's total. #}
+{% macro items(parts, totals={}, currency='') %}
+{% if parts %}
+<ul class="made-of">
+  {% for part, found in parts.items() if found %}
+  {% if part in totals %}<li class="line text-caption part"><span>{{ t(part) }}</span><span class="spacer"></span><span class="num">{{ t.money(totals[part], currency) }}</span><span class="acts"></span></li>{% endif %}
+  {% for x in found %}{% set at = 'trips/' ~ trip.id ~ '/' ~ part ~ '/' ~ x.id %}
+  <li class="foot-ask">
+    <div class="buttons line text-meta">
+      <span class="name">{{ x.name }}{% if x.date %} <span class="faint">{{ t.moment(x.date) }}</span>{% endif %}</span><span class="spacer"></span>{{ m.money(t, x.amount, x) }}
+      <span class="acts">{% if part == 'expenses' %}{{ m.edit(t, at, x.name) }}<button class="icon-button" type="button" onclick="askRemove(this, true)" title="{{ t('remove') }}" aria-label="{{ t('remove') }}: {{ x.name }}">{{ m.icon('close') }}</button>{% endif %}</span>
+    </div>
+    {% if part == 'expenses' %}<div class="confirm line text-meta" hidden><span class="name">{{ t('remove_expense_ask', name=x.name) }}</span><span class="spacer"></span><button type="button" class="ghost small" onclick="askRemove(this, false)">{{ t('cancel') }}</button><button type="button" class="small" hx-post="{{ at }}/remove" {{ m.redraws() }} hx-disabled-elt="this">{{ t('remove') }}</button></div>{% endif %}
+  </li>
+  {% endfor %}
+  {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
 {% set url = 'trips/' ~ trip.id %}
 <section class="card part-card" id="budget">
   <header>
@@ -14,20 +33,8 @@
       {% if b.left is not none %}<div class="{{ 'over' if b.left < 0 }}"><dt>{{ t('over' if b.left < 0 else 'left') }}</dt><dd>{{ t.money(b.left | abs, currency) }}</dd></div>{% endif %}
     </dl>
     {{ m.bar(b) }}
-    {% if b.spent %}
-    <ul class="made-of text-meta" aria-label="{{ t('spent') }}">
-      {% for part, amount in b.of_it.items() %}<li class="line"><span>{{ t(part) }}</span><span class="spacer"></span><span class="num">{{ t.money(amount, currency) }}</span></li>{% endfor %}
-    </ul>
-    {% endif %}
+    {{ items(spent.get(currency, {}), b.of_it, currency) }}
   </div>
   {% else %}<p class="text-caption">{{ t('nothing_spent') }}</p>{% endfor %}
-  {% if trip.unconverted %}<p class="text-caption">{% set amounts = [] %}{% for c, a in trip.unconverted.items() %}{% set _ = amounts.append(t.money(a, c)) %}{% endfor %}{{ t('unconverted', amounts=amounts | join(', ')) }}</p>{% endif %}
-  {% if trip.expenses %}
-  <h3 class="text-meta">{{ t('expenses') }}</h3>
-  <ul class="rows">
-    {% for x in trip.expenses %}
-    <li class="line"><span>{{ x.description }}</span>{% if x.date %}<span class="text-caption">{{ t.moment(x.date) }}</span>{% endif %}<span class="spacer"></span>{{ m.money(t, x.amount, x) }}{{ m.edit(t, url ~ '/expenses/' ~ x.id, x.description) }}</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
+  {% if trip.unconverted %}<p class="text-caption">{% set amounts = [] %}{% for c, a in trip.unconverted.items() %}{% set _ = amounts.append(t.money(a, c)) %}{% endfor %}{{ t('unconverted', amounts=amounts | join(', ')) }}</p>{{ items(spent.get('', {})) }}{% endif %}
 </section>

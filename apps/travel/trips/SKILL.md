@@ -49,7 +49,7 @@ Dates are `YYYY-MM-DD`; times are `HH:MM`, 24-hour, in the local time of the pla
 7. **A traveler's document**: `set_traveler_document` with its kind ("Passport"), expiry date and `nationality`. Never save its number. `get_trip`'s `entry` says what each may need to get in: give it as a hint, with its source (Passport Index), and tell them to confirm it with the airline or the country's consulate. Don't state entry rules from memory.
 8. **Places to go**: `save_place` for one without a day (use the maps plugin's `search_places` for its address), `plan_place` to put it on one.
 9. **Packing**: `add_to_packing_list` with `suggested: true` for a first list, `items` for what they say, `template` for a saved one; `update_packing_item` as they pack.
-10. **Sharing**: `share_trip` only when they ask. Without a public address set up, the page's Share button downloads the trip as a file to send.
+10. **Sharing**: `share_trip` only when they ask. The page's Share button sends the trip as a PDF by email to the contacts the user picks, or downloads it.
 11. **Once it's over**, `get_trip`'s `summary` has the nights, cities and kilometers flown, and its `budget` what was spent.
 12. When the trip's main bookings are made, offer to set its status to `booked`, and to `done` once it's over.
 

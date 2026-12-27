@@ -281,6 +281,20 @@ main > .page-head { flex: none; width: 100%; }
 .figures dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .figures .over dt { color: inherit; }
 .made-of { list-style: none; margin: 2px 0 0; padding: 0; }
+.made-of .line { min-height: 26px; }
+.made-of .part { min-height: 22px; border-bottom: 1px solid var(--color-divider); }
+.made-of .name { min-width: 0; overflow-wrap: anywhere; }
+.made-of .confirm { flex-direction: row; }
+.made-of .acts { flex: none; display: flex; width: 48px; }
+
+/* Who a trip is sent to. */
+.people { display: flex; flex-wrap: wrap; gap: 6px; max-height: 130px; overflow-y: auto; }
+.people p { margin: 0; }
+.person { display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 4px 9px; border: 1px solid var(--color-border); border-radius: var(--radius-full); font-size: var(--font-size-xs); cursor: pointer; }
+.person:has(:checked) { border-color: var(--color-accent); }
+.person input { width: auto; min-height: 0; margin: 0; accent-color: var(--color-accent); }
+.share-link { display: grid; gap: 8px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--color-divider); }
+.share-link > * { margin: 0; }
 .bar { display: block; height: 5px; border-radius: var(--radius-full); overflow: hidden; background: color-mix(in srgb, var(--color-text-primary) 10%, transparent); }
 .bar span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); }
 .bar.is-over span { background: var(--color-danger); }
