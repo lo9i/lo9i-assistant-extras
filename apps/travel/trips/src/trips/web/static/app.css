@@ -377,6 +377,10 @@ li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px;
 .route .air i { width: 100%; border-top: 2px dashed color-mix(in srgb, var(--upcoming) 55%, transparent); }
 .checkin .icon { margin-right: 4px; }
 
+.bags { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px 12px; margin: 0; padding: 0; list-style: none; }
+.bags li { display: flex; flex-direction: column; min-width: 0; }
+.bags .text-meta { display: flex; align-items: center; gap: 5px; }
+.bags .tone-ok { color: var(--color-success); }
 .leave { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .tone-ok { color: var(--color-success); }
 .tone-warn { color: var(--color-warn); }

@@ -283,6 +283,18 @@ TEXTS = {
         "summary_flights_one": "1 flight",
         "summary_flights_other": "{n} flights",
         "summary_of": "of {budget}",
+        "fare": "Fare",
+        "fare_hint": "As the airline calls it: says which bags it includes",
+        "bag_personal_item": "Personal item",
+        "bag_carry_on": "Carry-on",
+        "bag_checked_bag": "Checked bag",
+        "bag_included": "included",
+        "bag_extra": "paid apart",
+        "bag_depends": "depends on the fare",
+        "bag_linear": "{n} cm in all",
+        "bag_source": "Airline's rules",
+        "bag_checked": "checked {when}",
+        "bag_missing": "Ask the assistant to look up {airline}'s baggage rules.",
     },
     "es": {
         "title": "Viajes",
@@ -560,6 +572,18 @@ TEXTS = {
         "summary_flights_one": "1 vuelo",
         "summary_flights_other": "{n} vuelos",
         "summary_of": "de {budget}",
+        "fare": "Tarifa",
+        "fare_hint": "Como la llama la aerolínea: dice qué equipaje incluye",
+        "bag_personal_item": "Artículo personal",
+        "bag_carry_on": "De mano",
+        "bag_checked_bag": "En bodega",
+        "bag_included": "incluido",
+        "bag_extra": "se paga aparte",
+        "bag_depends": "según la tarifa",
+        "bag_linear": "{n} cm sumando lados",
+        "bag_source": "Reglas de la aerolínea",
+        "bag_checked": "revisadas el {when}",
+        "bag_missing": "Pídele al asistente que busque las reglas de equipaje de {airline}.",
     },
 }
 MONTHS = {
@@ -769,6 +793,14 @@ class Words:
         """A day's, in words, for its icon."""
         said = [self(f"w_{day['kind']}"), self("weather_rain", n=str(day["rain"])) if day["rain"] else ""]
         return ". ".join(p for p in (*said, self("weather_usual_hint") if day["usual"] else "") if p)
+
+    def bag(self, bag: dict) -> str:
+        """55×35×25 cm · 10 kg."""
+        size = "×".join(self.number(n) for n in bag["size_cm"]) + " cm" if bag["size_cm"] else ""
+        if not size and bag["linear_cm"]:
+            size = self("bag_linear", n=self.number(bag["linear_cm"]))
+        weight = f"{self.number(bag['weight_kg'])} kg" if bag["weight_kg"] else ""
+        return " · ".join(p for p in (size, weight) if p)
 
     def entry(self, note: dict) -> str:
         if note["needs"] == "free":

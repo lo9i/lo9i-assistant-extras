@@ -127,7 +127,7 @@ DOCUMENT_FIELDS = ("traveler", "document", "expires", "nationality", "notes")
 PART_FIELDS = {
     "bookings": (
         "type", "provider", "flight_number", "from_airport", "to_airport", "address", "confirmation_code",
-        "start_date", "start_time", "end_date", "end_time", "checkin_opens_at", "airport_hours", "cost", "currency",
+        "start_date", "start_time", "end_date", "end_time", "checkin_opens_at", "airport_hours", "fare", "cost", "currency",
         "notes",
     ),
     "itinerary": ("title", "date", "time", "place", "notes"),

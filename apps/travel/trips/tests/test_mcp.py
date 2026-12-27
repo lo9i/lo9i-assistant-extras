@@ -136,3 +136,17 @@ def test_places_packing_and_other_currencies(monkeypatch):
     assert trip["packing"][0] == {"id": 1, "item": "Libro", "done": True} and len(trip["packing"]) > 10
     assert trip["unconverted"] == {"CLP": 9500} and trip["calendar"] is True and trip["share_link"] == ""
     assert "no link" in results[8].content[0].text
+
+
+def test_an_airlines_baggage_is_saved_by_the_assistant():
+    results = call(
+        ("add_trip", {"name": "X"}),
+        ("add_booking", {"trip_id": "x", "type": "flight", "provider": "Sky", "fare": "Light"}),
+        ("set_airline_baggage", {"airline": "Sky", "source": "https://sky.example", "carry_on": {"weight_kg": 12},
+                                 "fares": [{"name": "Light", "includes": ["carry_on"]}]}),
+        ("list_bookings", {}),
+        ("set_airline_baggage", {"airline": "Sky", "source": "sky.example", "carry_on": {"weight_kg": 12}}),
+    )  # fmt: skip
+    assert payload(results[1])["baggage"] is None
+    assert results[3].structured_content["result"][0]["baggage"]["bags"]["carry_on"]["included"] is True
+    assert results[4].is_error

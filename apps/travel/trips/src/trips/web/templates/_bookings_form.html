@@ -22,12 +22,14 @@
       <label data-for="flight" class="wide"><span>{{ t('checkin_field') }}</span><input type="datetime-local" name="checkin_opens_at" value="{{ v.checkin_opens_at or '' }}"><small class="hint">{{ t('checkin_field_hint') }}</small></label>
       <label data-for="flight" class="wide tick"><input type="checkbox" name="whole_airline" value="1"><span>{{ t('checkin_all') }}</span></label>
       <label data-for="flight" class="wide"><span>{{ t('airport_field') }}</span><input name="airport_hours" inputmode="decimal" value="{{ t.plain(v.airport_hours) }}" placeholder="{{ '1,5 / 2,5' if t.lang == 'es' else '1.5 / 2.5' }}" autocomplete="off"></label>
+      <label data-for="flight" class="wide"><span>{{ t('fare') }}</span><input name="fare" list="fares" value="{{ v.fare or '' }}" placeholder="{{ t('fare_hint') }}" autocomplete="off"></label>
       <label><span>{{ t('cost') }}</span><input name="cost" inputmode="decimal" value="{{ t.plain(v.cost) }}" autocomplete="off"></label>
       {{ m.currencies(t, v.currency) }}
       {{ m.notes(t, v.notes) }}
     </div>
     <input type="hidden" name="checkin_was" value="{{ was or '' }}">
     <datalist id="airports"></datalist>
+    <datalist id="fares">{% for f in (v.baggage or {}).fares or [] %}<option value="{{ f.name }}">{% endfor %}</datalist>
     {{ m.foot(t, error, url ~ '/remove' if number else '') }}
   </form>
 </div>

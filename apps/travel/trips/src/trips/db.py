@@ -185,6 +185,13 @@ MIGRATIONS = (
     -- ISO country code, for what they need to get in (entry.py).
     ALTER TABLE documents ADD COLUMN nationality TEXT NOT NULL DEFAULT '';
     """,
+    # 3: what each airline lets on board (baggage.py), `rules` in JSON, and the fare a flight was bought in.
+    """
+    CREATE TABLE baggage (
+        airline TEXT PRIMARY KEY, rules TEXT NOT NULL, source TEXT NOT NULL, checked_on TEXT NOT NULL
+    );
+    ALTER TABLE bookings ADD COLUMN fare TEXT NOT NULL DEFAULT '';
+    """,
 )
 _ROUTE = re.compile(r"\b([A-Z]{3})\s*(?:→|->|–|-|>)\s*([A-Z]{3})\b")
 

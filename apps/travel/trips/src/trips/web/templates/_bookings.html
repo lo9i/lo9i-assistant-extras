@@ -32,6 +32,14 @@
     {% elif c.state == 'unknown' %}
     <p class="text-caption checkin">{{ t('checkin_unknown') }}</p>
     {% endif %}
+    {% if b.baggage %}
+    <ul class="bags" title="{{ b.baggage.notes }}">
+      {% for kind, bag in b.baggage.bags.items() %}
+      <li><span class="text-meta">{{ m.icon('bag_' ~ kind) }}{{ t('bag_' ~ kind) }}</span><span class="text-caption">{{ t.bag(bag) }}</span><span class="text-caption {{ 'tone-ok' if bag.included }}">{{ t({True: 'bag_included', False: 'bag_extra'}.get(bag.included, 'bag_depends')) }}</span></li>
+      {% endfor %}
+    </ul>
+    <p class="text-caption">{{ b.fare }}{{ ' · ' if b.fare }}<a href="{{ b.baggage.source }}" target="_blank" rel="noopener">{{ t('bag_source') }}</a>, {{ t('bag_checked', when=t.day(b.baggage.checked_on)) }}</p>
+    {% elif c.state != 'departed' %}<p class="text-caption">{{ t('bag_missing', airline=b.provider) }}</p>{% endif %}
     {% else %}
     {% if b.start_date or b.end_date %}<p class="text-meta">{{ t.when(b) }}{% if b.type == 'hotel' and t.nights(b) %} · {{ t.count('nights', t.nights(b)) }}{% endif %}</p>{% endif %}
     {% if b.address %}<p class="text-meta">{{ b.address }}</p>{% endif %}

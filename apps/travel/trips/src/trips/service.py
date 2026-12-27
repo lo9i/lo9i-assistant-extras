@@ -16,7 +16,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from . import airports, checkin, places, rates, stays
+from . import airports, baggage, checkin, places, rates, stays
 
 STATUSES = ("idea", "planned", "booked", "done")
 BOOKING_TYPES = ("flight", "hotel", "rental", "other")
@@ -209,6 +209,7 @@ def _clean_booking(row: dict) -> dict:
             "to_airport": _airport(row.get("to_airport"), "to_airport"),
             "checked_in": int(bool(row.get("checked_in"))),
             "airport_minutes": _airport_minutes(row),
+            "fare": _text(row.get("fare")),
         }
         times = {"start_date": start, "start_time": start_time, "from_airport": flight["from_airport"]}
         flight["checkin_minutes"] = _checkin_minutes(row | times)
@@ -428,6 +429,7 @@ def _seen(conn: sqlite3.Connection, booking: dict, now: datetime | None = None) 
             "checkin_minutes",
             "checked_in",
             "airport_minutes",
+            "fare",
         )
         return {k: v for k, v in booking.items() if k not in flight_only}
     told = conn.execute(
@@ -440,6 +442,7 @@ def _seen(conn: sqlite3.Connection, booking: dict, now: datetime | None = None) 
         "checkin": state | {"reminder_sent": bool(told)},
         "minutes_in_air": checkin.minutes_in_air(booking),
         "time_difference_minutes": checkin.time_difference(booking),
+        "baggage": baggage.of(conn, baggage.key_of(slugify(booking["provider"])), booking["fare"]),
     }
 
 
@@ -534,6 +537,25 @@ def set_airline_checkin(conn: sqlite3.Connection, airline: str, minutes: int | N
         conn.execute("DELETE FROM airlines WHERE airline = ?", (key,))
         if minutes is not None:
             conn.execute("INSERT INTO airlines VALUES (?, ?)", (key, _before(minutes)))
+
+
+def set_airline_baggage(
+    conn: sqlite3.Connection,
+    airline: str,
+    source: str,
+    bags: dict[str, dict | None],
+    fares: list[dict],
+    notes: str = "",
+    checked_on: str | None = None,
+) -> dict | None:
+    """What an airline lets on board, for all its flights (baggage.py)."""
+    key = baggage.key_of(_required(slugify(airline), "airline"))
+    try:
+        day = _date(checked_on, "checked_on") or date.today().isoformat()
+        baggage.save(conn, key, source, bags, fares, notes, day)
+    except ValueError as e:
+        raise e if isinstance(e, ValidationError) else ValidationError(str(e)) from None
+    return baggage.of(conn, key, "")
 
 
 def use_for_airline(conn: sqlite3.Connection, id: int) -> None:

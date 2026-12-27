@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from . import calendar_sync, db, packing, rates, service, share, view
 from . import today as today_list
@@ -50,6 +50,22 @@ READ_ONLY = ToolAnnotations(read_only_hint=True)
 Status = Literal["idea", "planned", "booked", "done"]
 BookingType = Literal["flight", "hotel", "rental", "other"]
 Currency = Annotated[str, Field(description="The one paid, like CLP, EUR or USD: converted by itself, never by you")]
+BagKind = Literal["personal_item", "carry_on", "checked_bag"]
+
+
+class Bag(BaseModel):
+    """The most it can be, as the airline says; what it doesn't say, left out."""
+
+    size_cm: Annotated[list[float] | None, Field(description="Its three sides, like [55, 35, 25]")] = None
+    linear_cm: Annotated[float | None, Field(description="Its three sides added up, like 158")] = None
+    weight_kg: float | None = None
+
+
+class Fare(BaseModel):
+    name: Annotated[str, Field(description='As the airline calls it, like "Light"')]
+    includes: list[BagKind]
+
+
 SpotKind = Literal["food", "sight", "shop", "other"]
 Day = Annotated[str | None, Field(description="YYYY-MM-DD")]
 Time = Annotated[str | None, Field(description="HH:MM, 24-hour, local to the place")]
@@ -291,13 +307,16 @@ def add_booking(
         str | None,
         Field(description="YYYY-MM-DDTHH:MM at the departure airport, only when it isn't the airline's usual time"),
     ] = None,
+    fare: Annotated[
+        str, Field(description="The flight's, as the airline calls it, like Light: says what bags it includes")
+    ] = "",
     airport_hours: Annotated[
         float | None, Field(description="Hours at the airport before departure, only when not the usual")
     ] = None,
     notes: Annotated[str, Field(description="Terminal, seat, baggage, cancellation deadline...")] = "",
 ) -> dict:
     """Add a flight, hotel, rental or other booking to a trip. One per flight leg. A flight's check-in reminder comes
-    with it."""
+    with it. When the answer's `baggage` is null or `old`, read the airline's rules on its site and set_airline_baggage."""
     with _db() as conn:
         added = service.add_part(
             conn,
@@ -318,6 +337,7 @@ def add_booking(
             address=address,
             checkin_opens_at=checkin_opens_at,
             airport_hours=airport_hours,
+            fare=fare,
             notes=notes,
         )
         return _priced(conn, "bookings", added)
@@ -344,6 +364,7 @@ def update_booking(
         Field(description="YYYY-MM-DDTHH:MM at the departure airport, only when it isn't the airline's usual time"),
     ] = None,
     airport_hours: Annotated[float | None, Field(description="Hours at the airport before departure")] = None,
+    fare: Annotated[str | None, Field(description="The flight's fare, as the airline calls it")] = None,
     checked_in: Annotated[bool | None, Field(description="Whether the user checked in for this flight")] = None,
     notes: Annotated[str | None, Field(description="Replaces the notes")] = None,
     clear: Annotated[
@@ -383,6 +404,7 @@ def update_booking(
         address=address,
         checkin_opens_at=checkin_opens_at,
         airport_hours=airport_hours,
+        fare=fare,
         checked_in=checked_in,
         notes=notes,
     )
@@ -407,6 +429,29 @@ def set_airline_checkin(
     with _db() as conn:
         service.set_airline_checkin(conn, airline, None if hours_before is None else round(hours_before * 60))
     return f"{airline} opens check-in {48 if hours_before is None else hours_before:g} h before departure"
+
+
+@mcp.tool()
+def set_airline_baggage(
+    airline: Annotated[str, Field(description="Its name, as its flights' provider")],
+    source: Annotated[str, Field(description="The https address of the airline's own page that says it")],
+    personal_item: Bag | None = None,
+    carry_on: Bag | None = None,
+    checked_bag: Bag | None = None,
+    fares: Annotated[
+        list[Fare] | None, Field(description="What each fare includes; leave out those the page doesn't say")
+    ] = None,
+    notes: Annotated[str, Field(description="Only what changes a limit, like a lower one on some routes")] = "",
+) -> dict:
+    """Save an airline's baggage limits, as read today on its official site, for all its flights. Never from memory or
+    another site. Replaces what it had."""
+    bags = {"personal_item": personal_item, "carry_on": carry_on, "checked_bag": checked_bag}
+    with _db() as conn:
+        given = {k: b.model_dump() if b else None for k, b in bags.items()}
+        return (
+            service.set_airline_baggage(conn, airline, source, given, [f.model_dump() for f in fares or []], notes)
+            or {}
+        )
 
 
 # --- Travelers' documents ---

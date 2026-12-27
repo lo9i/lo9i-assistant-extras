@@ -63,8 +63,8 @@ newer version later.
   want there are in its settings), and in the morning of a hotel or rental; and, with a free
   [AeroDataBox](https://rapidapi.com/aedbx-aedbx/api/aerodatabox) key, when a flight is delayed, canceled or changes
   gate. Its tools, a **Trips** page in the web app, in English and Spanish, with a map of each trip, the nights in each
-  place, saved places, a packing list with templates, what each traveler may need to enter (a hint to confirm), and a
-  summary once it's over, and a skill. It uses the maps plugin for addresses and travel times, and the calendar plugin
+  place, saved places, a packing list with templates, what each traveler may need to enter (a hint to confirm), each
+  airline's baggage limits (the assistant reads them on its site, and keeps the link and the date), and a summary once it's over, and a skill. It uses the maps plugin for addresses and travel times, and the calendar plugin
   to keep a trip in your calendar when you turn that on for it. A trip can be shared read-only, without costs, codes or
   documents: as a file, or as a link, which needs a public address: `tailscale funnel --bg 8790` gives one (that port
   serves only the shared trips), to enter in the plugin's settings. The weather is
