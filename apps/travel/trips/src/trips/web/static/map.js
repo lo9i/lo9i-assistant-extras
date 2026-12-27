@@ -167,7 +167,7 @@
     say();
     if (box.hidden) return;
     // The page scrolls over it until it's clicked; its buttons, a double click and two fingers always zoom.
-    map = L.map(box, { scrollWheelZoom: false, zoomSnap: 0.5, worldCopyJump: false, attributionControl: false }).setView([0, 0], 2);
+    map = L.map(box, { scrollWheelZoom: false, worldCopyJump: false, attributionControl: false }).setView([0, 0], 2);
     L.control.attribution({ prefix: false }).addTo(map);
     L.tileLayer(TILES, { maxZoom: 19, attribution: CREDIT }).addTo(map);
     map.on("click popupopen", () => map.scrollWheelZoom.enable());

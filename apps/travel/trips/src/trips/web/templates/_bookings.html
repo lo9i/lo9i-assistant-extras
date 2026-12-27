@@ -18,7 +18,7 @@
       <div class="air"><span class="text-caption">{{ t.duration(b.minutes_in_air) if b.minutes_in_air }}</span><i></i><span class="text-caption">{{ t.moment(b.start_date) }}</span></div>
       <div><strong>{{ b.end_time or '—' }}{% if b.end_date and b.start_date and b.end_date > b.start_date %}<sup title="{{ t.moment(b.end_date) }}">+1</sup>{% endif %}</strong><span class="text-meta">{{ b.to_airport or '—' }}</span></div>
     </div>
-    {% if b.time_difference_minutes is not none %}<p class="text-meta">{{ t('on_arrival', difference=t.difference(b.time_difference_minutes, b.from_airport)) }}</p>{% endif %}
+    {% if b.time_difference_minutes is not none %}{% set ahead = t.difference(b.time_difference_minutes, b.from_airport) %}<p class="text-meta">{{ t('on_arrival', difference=ahead[0] | lower ~ ahead[1:]) }}</p>{% endif %}
     {% set c = b.checkin %}
     {% if c.state == 'open' %}
     <div class="line checkin"><span class="pill open">{{ t('checkin_open') }}</span><span class="spacer"></span><button class="small" hx-post="{{ url }}{{ b.id }}/checked-in" {{ m.redraws() }}>{{ t('mark_checked') }}</button></div>
