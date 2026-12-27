@@ -273,6 +273,9 @@ main > .page-head, .ask-slot { flex: none; }
 .trip-card:hover { background: var(--color-bg-card-hover); }
 .trip-card.selected { background: color-mix(in srgb, var(--color-text-primary) 9%, transparent); border-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent); }
 .trip-card .line { justify-content: space-between; }
+/* An amount never leaves its label: when both don't fit, the budget goes under what's spent. */
+.trip-card .money .line { flex-wrap: wrap; gap: 0 8px; }
+.trip-card .money .line span { white-space: nowrap; }
 .trip-card.is-past strong { color: var(--color-text-muted); }
 
 .money { display: flex; flex-direction: column; gap: 4px; }
