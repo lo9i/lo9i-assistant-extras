@@ -276,6 +276,11 @@ main > .page-head, .ask-slot { flex: none; }
 .trip-card.is-past strong { color: var(--color-text-muted); }
 
 .money { display: flex; flex-direction: column; gap: 4px; }
+.figures { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0; }
+.figures dt { font-size: var(--font-size-xs); color: var(--color-text-faint); line-height: 1.4; }
+.figures dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.figures .over dt { color: inherit; }
+.made-of { list-style: none; margin: 2px 0 0; padding: 0; }
 .bar { display: block; height: 5px; border-radius: var(--radius-full); overflow: hidden; background: color-mix(in srgb, var(--color-text-primary) 10%, transparent); }
 .bar span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); }
 .bar.is-over span { background: var(--color-danger); }

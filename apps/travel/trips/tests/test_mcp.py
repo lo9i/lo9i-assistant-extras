@@ -39,7 +39,7 @@ def test_a_trip_from_idea_to_its_flight_code():
     )  # fmt: skip
     trip = payload(results[5])
     assert (trip["status"], trip["travelers"], trip["page_path"]) == ("booked", ["Ana", "Juan"], "trips/madrid-2027")
-    assert trip["budget"]["USD"] == {"budget": 3000, "spent": 1290, "left": 1710}
+    assert trip["budget"]["USD"].items() >= {"budget": 3000, "spent": 1290, "left": 1710}.items()
     assert [i["title"] for i in trip["itinerary"]] == ["Prado"]
     assert results[6].structured_content["result"][0]["confirmation_code"] == "ABC123"
 

@@ -357,8 +357,8 @@ def _phase(row: sqlite3.Row, today: date) -> dict:
 
 def _amounts(conn: sqlite3.Connection, trip_id: str) -> list[sqlite3.Row]:
     return conn.execute(
-        """SELECT currency, cost AS amount, priced_on FROM bookings WHERE trip_id = :id AND cost IS NOT NULL
-           UNION ALL SELECT currency, amount, priced_on FROM expenses WHERE trip_id = :id""",
+        """SELECT 'bookings' AS part, currency, cost AS amount, priced_on FROM bookings WHERE trip_id = :id AND cost IS NOT NULL
+           UNION ALL SELECT 'expenses', currency, amount, priced_on FROM expenses WHERE trip_id = :id""",
         {"id": trip_id},
     ).fetchall()
 
@@ -371,10 +371,11 @@ def _into(row: sqlite3.Row, currency: str) -> str:
 
 
 def _money(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
-    """`budget`, by currency, those with a budget or something spent: the budget (None without one), what was spent (the
-    bookings' costs and the extra expenses, those in another currency converted at their day's rate) and what's left,
-    below zero when it's over. `unconverted`: the amounts left out, by currency, while their rate isn't known."""
-    spent, unconverted = {str(c): 0.0 for c in BUDGETS}, dict[str, float]()
+    """`budget`, by currency, those with a budget or something spent: the budget (None without one), what was spent
+    (`of_it`: the bookings' costs and the extra expenses, those in another currency converted at their day's rate) and
+    what's left, below zero when it's over. `unconverted`: the amounts left out, by currency, while their rate isn't known."""
+    parts = {str(c): {"bookings": 0.0, "expenses": 0.0} for c in BUDGETS}
+    unconverted = dict[str, float]()
     for a in _amounts(conn, row["id"]):
         into, amount = _into(row, a["currency"]), a["amount"]
         if into != a["currency"]:
@@ -383,13 +384,14 @@ def _money(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
                 unconverted[a["currency"]] = round(unconverted.get(a["currency"], 0) + amount, 2)
                 continue
             amount = found["amount"]
-        spent[into] = round(spent[into] + amount, 2)
+        parts[into][a["part"]] = round(parts[into][a["part"]] + amount, 2)
     out = {}
     for currency in BUDGETS:
         budget = row[f"budget_{currency.lower()}"]
-        if budget is not None or spent[currency]:
-            left = None if budget is None else round(budget - spent[currency], 2)
-            out[currency] = {"budget": budget, "spent": spent[currency], "left": left}
+        spent = round(sum(parts[currency].values()), 2)
+        if budget is not None or spent:
+            left = None if budget is None else round(budget - spent, 2)
+            out[currency] = {"budget": budget, "spent": spent, "of_it": parts[currency], "left": left}
     return {"budget": out, "unconverted": unconverted}
 
 

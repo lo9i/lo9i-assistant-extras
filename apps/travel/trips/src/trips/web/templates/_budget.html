@@ -2,21 +2,28 @@
 <section class="card part-card" id="budget">
   <header>
     <h2 class="text-heading">{{ t('budget') }}</h2>
+    {% if not trip.budget.values() | rejectattr('budget', 'none') | list %}<span class="text-meta">{{ t('no_budget') }}</span>{% endif %}
     <button class="ghost small" {{ m.opens(url ~ '/budget') }}>{{ t('edit_budget') }}</button>
     {{ m.add(url ~ '/expenses/new', t('add_expense')) }}
   </header>
   {% for currency, b in trip.budget.items() %}
   <div class="money">
-    <div class="line">
-      <span>{{ t('spent_of', spent=t.money(b.spent, currency), budget=t.number(b.budget)) if b.budget is not none else t.money(b.spent, currency) }}</span>
-      <span class="spacer"></span>
-      {% if b.left is not none %}<span class="text-meta {{ 'over' if b.left < 0 }}">{{ t('over', amount=t.number(-b.left)) if b.left < 0 else t('left', amount=t.number(b.left)) }}</span>{% endif %}
-    </div>
+    <dl class="figures">
+      {% if b.budget is not none %}<div><dt>{{ t('budget') }}</dt><dd>{{ t.money(b.budget, currency) }}</dd></div>{% endif %}
+      <div><dt>{{ t('spent') }}</dt><dd>{{ t.money(b.spent, currency) }}</dd></div>
+      {% if b.left is not none %}<div class="{{ 'over' if b.left < 0 }}"><dt>{{ t('over' if b.left < 0 else 'left') }}</dt><dd>{{ t.money(b.left | abs, currency) }}</dd></div>{% endif %}
+    </dl>
     {{ m.bar(b) }}
+    {% if b.spent %}
+    <ul class="made-of text-meta" aria-label="{{ t('spent') }}">
+      {% for part, amount in b.of_it.items() %}<li class="line"><span>{{ t(part) }}</span><span class="spacer"></span><span class="num">{{ t.money(amount, currency) }}</span></li>{% endfor %}
+    </ul>
+    {% endif %}
   </div>
-  {% else %}<p class="text-caption">{{ t('no_budget') }} {{ t('nothing_spent') }}</p>{% endfor %}
+  {% else %}<p class="text-caption">{{ t('nothing_spent') }}</p>{% endfor %}
   {% if trip.unconverted %}<p class="text-caption">{% set amounts = [] %}{% for c, a in trip.unconverted.items() %}{% set _ = amounts.append(t.money(a, c)) %}{% endfor %}{{ t('unconverted', amounts=amounts | join(', ')) }}</p>{% endif %}
   {% if trip.expenses %}
+  <h3 class="text-meta">{{ t('expenses') }}</h3>
   <ul class="rows">
     {% for x in trip.expenses %}
     <li class="line"><span>{{ x.description }}</span>{% if x.date %}<span class="text-caption">{{ t.moment(x.date) }}</span>{% endif %}<span class="spacer"></span>{{ m.money(t, x.amount, x) }}{{ m.edit(t, url ~ '/expenses/' ~ x.id, x.description) }}</li>

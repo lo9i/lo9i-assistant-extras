@@ -11,7 +11,7 @@
   {% endif %}
   {% for currency, b in r.budget.items() %}
   <span class="money">
-    <span class="line text-caption"><span>{{ t.money(b.spent, currency) }}</span>{% if b.budget is not none %}<span class="{{ 'over' if b.left < 0 }}">{{ t.number(b.budget) }}</span>{% endif %}</span>
+    <span class="line text-caption"><span>{{ t('spent') }} {{ t.money(b.spent, currency) }}</span>{% if b.budget is not none %}<span class="{{ 'over' if b.left < 0 }}">{{ t('budget') }} {{ t.number(b.budget) }}</span>{% endif %}</span>
     {{ m.bar(b) }}
   </span>
   {% endfor %}

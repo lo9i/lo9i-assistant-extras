@@ -45,8 +45,8 @@ def test_spent_is_bookings_and_expenses_by_currency(conn, trip):
     service.add_part(conn, "expenses", "t", description="Tours", amount=300.2, currency="USD", date=None)
     service.add_part(conn, "expenses", "t", description="Taxi", amount=15000, currency="ARS", date="2027-03-05")
     assert service.get_trip(conn, "t")["budget"] == {
-        "ARS": {"budget": 20000, "spent": 15000, "left": 5000},
-        "USD": {"budget": 1000, "spent": 1100.3, "left": -100.3},
+        "ARS": {"budget": 20000, "spent": 15000, "of_it": {"bookings": 0, "expenses": 15000}, "left": 5000},
+        "USD": {"budget": 1000, "spent": 1100.3, "of_it": {"bookings": 800.1, "expenses": 300.2}, "left": -100.3},
     }
 
 
