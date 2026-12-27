@@ -58,3 +58,13 @@ def test_airports_are_found_by_code_city_or_name():
     assert airports.search("scl")[0]["code"] == "SCL"
     assert "GRU" in [a["code"] for a in airports.search("são paulo")]
     assert airports.search("x") == [] and airports.find("zzz9") is None
+
+
+@pytest.mark.parametrize(
+    ("code", "lat", "lon"),
+    # As their countries publish them; Brussels' is one of those the list had elsewhere.
+    [("AEP", -34.559, -58.416), ("EZE", -34.822, -58.536), ("SCL", -33.393, -70.786), ("BRU", 50.901, 4.484)],
+)
+def test_airports_are_where_they_are(code, lat, lon):
+    found = airports.find(code)
+    assert (found["lat"], found["lon"]) == pytest.approx((lat, lon), abs=0.005)

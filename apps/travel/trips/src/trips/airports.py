@@ -8,9 +8,61 @@ from functools import cache
 import airportsdata
 
 
+# Where airportsdata is 5 km off or more, or has an airport where it was before it moved: its large and medium ones
+# compared with OurAirports' (ourairports.com/data, public domain) on 2026-12-27.
+_MOVED = {
+    "ANR": (51.1907, 4.4632),
+    "BRU": (50.9014, 4.4844),
+    "CIF": (42.1597, 118.841),
+    "CRL": (50.462, 4.4596),
+    "DLZ": (43.6086, 104.3677),
+    "ENO": (-27.2275, -55.8376),
+    "ENY": (36.4794, 109.4641),
+    "EOR": (6.7157, -61.6388),
+    "EOZ": (7.0597, -69.4967),
+    "FKQ": (-2.9205, 132.267),
+    "FON": (10.4693, -84.5791),
+    "GAE": (33.7337, 9.9194),
+    "GDO": (7.2108, -70.7564),
+    "GWD": (25.2967, 62.4988),
+    "HET": (40.4797, 111.5731),
+    "HNY": (26.7221, 112.618),
+    "HZG": (33.1335, 107.2038),
+    "IMQ": (39.1913, 44.9285),
+    "IQM": (38.2345, 85.4655),
+    "ISG": (24.3964, 124.245),
+    "JNZ": (40.936, 121.2771),
+    "KHT": (33.2846, 69.8073),
+    "KJK": (50.8189, 3.2096),
+    "KMG": (25.1103, 102.9367),
+    "KRL": (41.615, 86.1408),
+    "LGG": (50.6386, 5.4439),
+    "LYG": (34.4141, 119.179),
+    "LZO": (29.0304, 105.4684),
+    "MYQ": (12.2298, 76.6537),
+    "NAM": (-3.1432, 126.9765),
+    "NEU": (20.4184, 104.067),
+    "OHS": (24.386, 56.6254),
+    "OST": (51.1998, 2.8747),
+    "OZG": (30.2658, -5.8608),
+    "RIB": (-11.0094, -66.0755),
+    "SHS": (30.2928, 112.4485),
+    "TMO": (7.2494, -61.5289),
+    "TNH": (42.0484, 125.734),
+    "WCH": (-42.7819, -72.835),
+    "ZAT": (27.2058, 103.6915),
+    "ZHA": (21.4817, 110.5903),
+    "ZKP": (65.7485, 150.8889),
+    "ZYI": (27.8107, 107.2472),
+}
+
+
 @cache
 def _all() -> dict[str, dict]:
-    return {code: dict(airport) for code, airport in airportsdata.load("IATA").items()}
+    found = {code: dict(airport) for code, airport in airportsdata.load("IATA").items()}
+    for code, (lat, lon) in _MOVED.items():
+        found[code] |= {"lat": lat, "lon": lon}
+    return found
 
 
 def find(code: str | None) -> dict | None:

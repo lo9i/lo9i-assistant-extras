@@ -71,10 +71,18 @@
     layer.clearLayers();
     on.clear();
     data.bounds = [];
-    // Where a route past 180° ends, its airport is shown there too.
+    // Where each airport is drawn: where its routes end, which past 180° is a turn of the world away from its own place.
     const ends = new Map();
+    const end = (code, at) => {
+      const known = ends.get(code) ?? [];
+      if (!known.some((k) => Math.abs(k[1] - at[1]) < 1)) ends.set(code, [...known, at]);
+    };
+    data.paths = [];
+    names = [];
+    dots = [];
     for (const route of data.routes) {
-      const path = flightPath(route.from, route.to);
+      // It goes on from where the flight before left its airport.
+      const path = flightPath({ ...route.from, lon: ends.get(route.from.code)?.at(-1)[1] ?? route.from.lon }, route.to);
       const name = { title: route.label, detail: `${route.from.code} → ${route.to.code}` };
       const line = L.polyline(path, { className: "route-line", weight: 2 }).addTo(layer);
       // A wider one, unseen, is what the pointer finds.
@@ -85,23 +93,74 @@
         reach.openPopup(path[Math.floor(path.length / 2)]);
       });
       data.bounds.push(...path);
-      ends.set(route.to.code, path.at(-1));
+      data.paths.push(path);
+      end(route.from.code, path[0]);
+      end(route.to.code, path.at(-1));
     }
     for (const point of data.points) {
-      const at = (point.kind === "airport" && ends.get(point.title)) || [point.lat, point.lon];
       const airport = point.kind === "airport";
-      const icon = L.divIcon({ className: `pin kind-${point.kind}`, iconSize: null, html: airport ? point.title : "" });
-      const pin = L.marker(at, { icon, alt: point.title, zIndexOffset: airport ? 0 : 500 }).addTo(layer);
-      pin.bindTooltip(label(point)).bindPopup(() => card(point), POPUP);
-      const close = airport || point.kind === "destination" ? 11 : 15;
-      add(point.key, pin, pin, () => {
-        map.setView(at, Math.max(map.getZoom(), close), { animate: false });
-        pin.openPopup();
-      });
-      data.bounds.push(at);
+      for (const at of (airport && ends.get(point.title)) || [[point.lat, point.lon]]) drawPoint(layer, point, at);
     }
+    data.bounds.push(...dots.map((dot) => dot.at));
     look(data);
     mark();
+    placeNames(data.paths);
+  }
+
+  // A dot, its middle at the exact place; an airport's has its code beside it (placeNames).
+  function drawPoint(layer, point, at) {
+    const airport = point.kind === "airport";
+    const name = Object.assign(document.createElement("span"), { className: "name", textContent: point.title });
+    const icon = L.divIcon({ className: `pin kind-${point.kind}`, iconSize: null, html: airport ? name : "" });
+    const pin = L.marker(at, { icon, alt: point.title, zIndexOffset: airport ? 500 : 0 }).addTo(layer);
+    pin.bindTooltip(label(point)).bindPopup(() => card(point), POPUP);
+    const close = airport || point.kind === "destination" ? 11 : 15;
+    add(point.key, pin, pin, () => {
+      map.setView(at, Math.max(map.getZoom(), close), { animate: false });
+      pin.openPopup();
+    });
+    dots.push({ at, size: pin.getElement().offsetWidth });
+    if (airport) names.push({ at, el: name });
+  }
+
+  // Each airport's code goes against its dot, on the side where it covers the least: another code, a dot, then a route.
+  // Again at every zoom, since what's near changes.
+  let names = [];
+  let dots = [];
+  function placeNames(paths) {
+    const GAP = 8;
+    const spot = (at) => map.latLngToContainerPoint(at);
+    const size = map.getSize();
+    const taken = [];
+    const around = dots.map(({ at, size }) => ({ ...spot(at), r: size / 2 }));
+    // The routes near the airports, a point every few pixels.
+    const lines = [];
+    for (const path of paths) {
+      for (const [from, next] of [[path[0], path[1]], [path.at(-1), path.at(-2)]]) {
+        if (!next) continue;
+        const [a, b] = [spot(from), spot(next)];
+        const long = a.distanceTo(b) || 1;
+        for (let d = 8; d < 64; d += 4) lines.push({ x: a.x + ((b.x - a.x) * d) / long, y: a.y + ((b.y - a.y) * d) / long });
+      }
+    }
+    for (const { at, el } of names) {
+      const [p, w, h] = [spot(at), el.offsetWidth, el.offsetHeight];
+      const sides = [
+        [GAP, -h / 2], [-GAP - w, -h / 2], [-w / 2, GAP], [-w / 2, -GAP - h],
+        [GAP - 2, GAP - 2], [GAP - 2, 2 - GAP - h], [2 - GAP - w, GAP - 2], [2 - GAP - w, 2 - GAP - h],
+      ];
+      let best = null;
+      for (const [dx, dy] of sides) {
+        const box = { x: p.x + dx, y: p.y + dy, w, h };
+        const covers = ({ x, y, r = 0 }) => x + r > box.x && x - r < box.x + w && y + r > box.y && y - r < box.y + h;
+        const over = taken.filter((o) => box.x < o.x + o.w + 2 && o.x < box.x + w + 2 && box.y < o.y + o.h + 2 && o.y < box.y + h + 2);
+        const out = box.x < 0 || box.y < 0 || box.x + w > size.x || box.y + h > size.y;
+        const cost = over.length * 1000 + around.filter(covers).length * 200 + out * 100 + lines.filter(covers).length;
+        if (!best || cost < best.cost) best = { cost, box, dx, dy };
+      }
+      taken.push(best.box);
+      el.style.transform = `translate(${best.dx}px, ${best.dy}px)`;
+    }
   }
 
   // `picked` takes the pointer; `drawn` is what's seen. What's under the pointer lights up in the lists too.
@@ -183,6 +242,7 @@
       map.invalidateSize({ animate: false });
       look(data);
     };
+    map.on("zoomend", () => placeNames(data.paths ?? []));
     draw(layer, data);
     // Its box may take its size after it's drawn (the app's frame opening, a window resized).
     new ResizeObserver(() => box.isConnected && map?.invalidateSize()).observe(box);

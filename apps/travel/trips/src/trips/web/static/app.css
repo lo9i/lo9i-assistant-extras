@@ -322,10 +322,12 @@ button.primary:disabled:hover { filter: none; }
 .route-line.lit { stroke-width: 4; }
 .route-reach { stroke: transparent; }
 .pin.lit { outline: 3px solid color-mix(in srgb, var(--kind, var(--color-accent)) 50%, transparent); }
-.pin { width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid var(--color-bg-page); background: var(--kind, var(--color-accent)); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
-.pin.kind-destination { width: 18px; height: 18px; margin: -9px 0 0 -9px; }
-.pin.kind-airport { width: auto; height: auto; margin: 7px 0 0 7px; padding: 1px 6px; border-width: 1px; border-radius: 6px; font-size: 10px; font-weight: 700; line-height: 16px; color: #04202e; }
-:root[data-theme="light"] .pin.kind-airport { color: #ffffff; }
+.pin { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid var(--color-bg-page); background: var(--kind, var(--color-accent)); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.pin.kind-destination { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
+.pin.kind-airport { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-width: 1.5px; }
+/* Its code, beside its dot: map.js moves it from the dot's middle. */
+.pin .name { position: absolute; left: 50%; top: 50%; padding: 0 5px; border-radius: 5px; background: var(--kind); box-shadow: 0 0 0 1px var(--color-bg-page); font-size: 10px; font-weight: 700; line-height: 15px; white-space: nowrap; color: #04202e; }
+:root[data-theme="light"] .pin .name { color: #ffffff; }
 .kind-flight, .kind-airport { --kind: var(--upcoming); }
 .kind-destination { --kind: var(--color-accent); }
 .kind-hotel { --kind: var(--kind-hotel); }
