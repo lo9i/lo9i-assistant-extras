@@ -1,0 +1,87 @@
+import asyncio
+import json
+
+import pytest
+from mcp import Client
+
+from trips.mcp_server import mcp
+
+pytestmark = pytest.mark.usefixtures("path")
+
+
+def call(*calls: tuple[str, dict]) -> list:
+    """Run tool calls in order over one in-process session."""
+
+    async def run():
+        async with Client(mcp) as client:
+            return [await client.call_tool(name, args) for name, args in calls]
+
+    return asyncio.run(run())
+
+
+def payload(result):
+    assert not result.is_error, result.content[0].text
+    return json.loads(result.content[0].text)
+
+
+def test_a_trip_from_idea_to_its_flight_code():
+    results = call(
+        ("add_trip", {"name": "Madrid 2027", "travelers": ["Ana", "Juan"], "budget_usd": 3000}),
+        ("add_booking", {"trip_id": "madrid-2027", "type": "flight", "provider": "Iberia", "confirmation_code": "ABC123",
+                         "start_date": "2027-05-01", "start_time": "21:30", "cost": 1200, "currency": "USD"}),
+        ("add_itinerary_item", {"trip_id": "madrid-2027", "title": "Prado", "date": "2027-05-03", "time": "10:00"}),
+        ("add_expense", {"trip_id": "madrid-2027", "description": "Insurance", "amount": 90, "currency": "USD"}),
+        ("update_trip", {"id": "madrid-2027", "status": "booked"}),
+        ("get_trip", {"id": "madrid-2027"}),
+        ("list_bookings", {"type": "flight"}),
+    )  # fmt: skip
+    trip = payload(results[5])
+    assert (trip["status"], trip["travelers"], trip["page_path"]) == ("booked", ["Ana", "Juan"], "trips/madrid-2027")
+    assert trip["budget"]["USD"] == {"budget": 3000, "spent": 1290, "left": 1710}
+    assert [i["title"] for i in trip["itinerary"]] == ["Prado"]
+    assert results[6].structured_content["result"][0]["confirmation_code"] == "ABC123"
+
+
+def test_errors_reach_the_model_and_clear_empties_a_field():
+    results = call(
+        ("add_trip", {"name": "X", "start_date": "2027-01-01"}),
+        ("add_expense", {"trip_id": "nope", "description": "a", "amount": 1, "currency": "ARS"}),
+        ("update_trip", {"id": "x", "clear": ["start_date"]}),
+        ("update_trip", {"id": "x", "clear": ["name"]}),
+        ("remove_trip", {"id": "x"}),
+        ("list_trips", {}),
+    )
+    assert results[1].is_error and "trips: ['x']" in results[1].content[0].text
+    assert payload(results[2])["start_date"] is None
+    assert results[3].is_error and "clearable fields" in results[3].content[0].text
+    assert results[5].structured_content["result"] == []
+
+
+def test_the_items_are_changed_and_removed():
+    results = call(
+        ("add_trip", {"name": "X"}),
+        ("add_booking", {"trip_id": "x", "type": "hotel", "provider": "Inn"}),
+        ("add_itinerary_item", {"trip_id": "x", "title": "Walk", "date": "2027-01-01", "time": "09:00"}),
+        ("add_expense", {"trip_id": "x", "description": "Taxi", "amount": 5, "currency": "USD"}),
+        ("update_booking", {"id": 1, "cost": 50, "currency": "ARS"}),
+        ("update_itinerary_item", {"id": 1, "clear": ["time"]}),
+        ("update_expense", {"id": 1, "amount": 6}),
+        ("remove_booking", {"id": 1}),
+        ("remove_itinerary_item", {"id": 1}),
+        ("remove_expense", {"id": 1}),
+        ("get_trip", {"id": "x"}),
+    )
+    assert payload(results[4])["cost"] == 50
+    assert payload(results[5])["time"] is None
+    assert payload(results[6])["amount"] == 6
+    trip = payload(results[10])
+    assert (trip["bookings"], trip["itinerary"], trip["expenses"]) == ([], [], [])
+
+
+def test_only_read_tools_are_read_only():
+    async def run():
+        async with Client(mcp) as client:
+            return (await client.list_tools()).tools
+
+    read_only = {t.name for t in asyncio.run(run()) if t.annotations and t.annotations.read_only_hint}
+    assert read_only == {"list_trips", "get_trip", "list_bookings"}

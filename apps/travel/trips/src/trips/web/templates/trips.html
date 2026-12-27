@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+{# The trips as lo9i lays a list out (its Devices page): the page's title with its action, then a table, and the
+   picked trip's cards to the right. Picking one, New trip and adding one draw #screen again. #}
+<header class="page-head">
+  <h1>{{ t('title') }}</h1>
+  <div class="page-actions">
+    <button class="primary" hx-get="new" hx-target="#screen" hx-select="#screen" hx-swap="outerHTML">{{ t('new_trip') }}</button>
+  </div>
+</header>
+<section id="screen" class="screen">
+  {% include "_table.html" %}
+  <aside class="column">
+    {% if new %}{% include "_new.html" %}
+    {% elif trip %}
+      {% include "_trip.html" %}
+      {% include "_bookings.html" %}
+      {% include "_itinerary.html" %}
+      {% include "_budget.html" %}
+    {% else %}
+    <section class="details card"><p class="text-caption">{{ t('none_picked') }}</p></section>
+    {% endif %}
+  </aside>
+</section>
+{% endblock %}

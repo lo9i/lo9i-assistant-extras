@@ -1,0 +1,34 @@
+{# The foot of a saved thing's form: Remove (which asks first, base.html) and Save, off until something changes. #}
+{% macro foot(t, url, target, ask, label, select='') %}
+<div class="foot-ask">
+  <div class="buttons">
+    <button type="button" class="ghost small" onclick="askRemove(this, true)">{{ label }}</button>
+    <span class="spacer"></span>
+    {{ caller() }}
+  </div>
+  <div class="confirm" hidden>
+    <p class="small">{{ ask }}</p>
+    <div class="buttons">
+      <button type="button" class="ghost small" onclick="askRemove(this, false)">{{ t('cancel') }}</button>
+      <button type="button" class="small" hx-post="{{ url }}" hx-target="{{ target }}" hx-swap="outerHTML" {% if select %}hx-select="{{ select }}"{% endif %}>{{ t('remove') }}</button>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro save(t, failed) %}<button type="submit" class="primary small" {{ 'disabled' if not failed }}>{{ t('save') }}</button>{% endmacro %}
+
+{# The foot of a card's empty form. #}
+{% macro add_foot(t) %}
+<div class="buttons">
+  <span class="spacer"></span>
+  <button type="button" class="ghost small" onclick="adding(this, false)">{{ t('cancel') }}</button>
+  <button type="submit" class="primary small">{{ t('add') }}</button>
+</div>
+{% endmacro %}
+
+{% macro currencies(t, picked) %}
+<label><span>{{ t('currency') }}</span>
+  <select name="currency">{% for c in CURRENCIES %}<option {{ 'selected' if c == (picked or 'USD') }}>{{ c }}</option>{% endfor %}</select>
+</label>
+{% endmacro %}

@@ -1,0 +1,13 @@
+{% set v = form %}
+<section class="details card">
+  <header><h2 class="text-heading">{{ t('new_trip') }}</h2></header>
+  <form class="fields" hx-post="new" hx-target="#screen" hx-select="#screen" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+    {% include "_trip_fields.html" %}
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <div class="buttons">
+      <span class="spacer"></span>
+      {% if trips %}<button type="button" class="ghost small" hx-get="./" hx-target="#screen" hx-select="#screen" hx-swap="outerHTML" hx-push-url="true">{{ t('cancel') }}</button>{% endif %}
+      <button type="submit" class="primary small">{{ t('add') }}</button>
+    </div>
+  </form>
+</section>

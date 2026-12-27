@@ -1,0 +1,39 @@
+<section id="trips" class="table-card card" {{ 'hx-swap-oob=true' if card }}>
+  <header class="toolbar">
+    <div>
+      <h2 class="text-heading">{{ t('your_trips') }}</h2>
+      <p class="text-meta">{{ t('pick_hint') }}</p>
+    </div>
+    <span class="pill">{{ trips | length }}</span>
+  </header>
+  <div class="scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>{{ t('trip') }}</th>
+          <th class="hide-narrow">{{ t('destination') }}</th>
+          <th>{{ t('dates') }}</th>
+          <th>{{ t('status') }}</th>
+          <th class="num hide-narrow">{{ t('spent') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in trips %}
+        <tr class="{{ 'selected' if trip and r.id == trip.id and not new }}" hx-get="trips/{{ r.id }}" hx-target="#screen" hx-select="#screen" hx-swap="outerHTML" hx-push-url="true">
+          <td><button class="row-button">{{ r.name }}</button></td>
+          <td class="muted hide-narrow">{{ r.destination or '—' }}</td>
+          <td class="nowrap">{{ t.days(r.start_date, r.end_date) or '—' }}</td>
+          <td class="status"><span class="pill {{ 'pill--ok' if r.status == 'booked' }}">{{ t('status_' ~ r.status) }}</span></td>
+          <td class="num hide-narrow">
+            {% for currency, b in r.budget.items() %}
+            <div class="{{ 'over' if b.left is not none and b.left < 0 }}">{{ t('spent_of', spent=t.money(b.spent, currency), budget=t.number(b.budget)) if b.budget is not none else t.money(b.spent, currency) }}</div>
+            {% else %}—{% endfor %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td class="empty muted" colspan="5">{{ t('empty') }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>

@@ -1,0 +1,16 @@
+{% import "_macros.html" as m %}
+<div class="form-grid">
+  <label><span>{{ t('type') }}</span>
+    <select name="type">{% for k in BOOKING_TYPES %}<option value="{{ k }}" {{ 'selected' if k == (v.type or 'flight') }}>{{ t('type_' ~ k) }}</option>{% endfor %}</select>
+  </label>
+  <label><span>{{ t('provider') }}</span><input name="provider" value="{{ v.provider or '' }}" required autocomplete="off"></label>
+  <label class="wide"><span>{{ t('code') }}</span><input class="mono" name="confirmation_code" value="{{ v.confirmation_code or '' }}" autocomplete="off" spellcheck="false"></label>
+  <label><span>{{ t('start') }}</span><input type="date" name="start_date" value="{{ v.start_date or '' }}"></label>
+  <label><span>{{ t('start_time') }}</span><input type="time" name="start_time" value="{{ v.start_time or '' }}"></label>
+  <label><span>{{ t('end') }}</span><input type="date" name="end_date" value="{{ v.end_date or '' }}"></label>
+  <label><span>{{ t('end_time') }}</span><input type="time" name="end_time" value="{{ v.end_time or '' }}"></label>
+  <label><span>{{ t('cost') }}</span><input name="cost" inputmode="decimal" value="{{ t.plain(v.cost) }}" autocomplete="off"></label>
+  {{ m.currencies(t, v.currency) }}
+  <label class="wide"><span>{{ t('notes') }}</span><textarea name="notes" rows="2">
+{{ v.notes or '' }}</textarea></label>
+</div>

@@ -1,0 +1,33 @@
+{% import "_macros.html" as m %}
+{% set url = 'trips/' ~ trip.id ~ '/itinerary' %}
+{% set adding = failed == 'itinerary new' %}
+<section class="details card" id="itinerary">
+  <header>
+    <h2 class="text-heading">{{ t('itinerary') }}</h2>
+    <button class="small" onclick="adding(this, true)">{{ t('add_item') }}</button>
+  </header>
+  <form class="fields adder" {{ 'hidden' if not adding }} hx-post="{{ url }}" hx-target="#itinerary" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+    {% with v = form if adding else {'date': trip.start_date} %}{% include "_item_fields.html" %}{% endwith %}
+    {% if adding %}<p class="error">{{ error }}</p>{% endif %}
+    {{ m.add_foot(t) }}
+  </form>
+  <div class="items">
+    {% for day, items in trip.itinerary | groupby('date') %}
+    <h3 class="day micro-label">{{ t.day(day, weekday=True) }}</h3>
+    {% for i in items %}{% set bad = failed == 'itinerary ' ~ i.id %}
+    <details class="item" name="item" {{ 'open' if bad }}>
+      <summary>
+        <span class="line"><span>{{ i.title }}</span>{% if i.time %}<span class="num">{{ i.time }}</span>{% endif %}</span>
+        {% if i.place %}<span class="text-meta">{{ i.place }}</span>{% endif %}
+        {% if i.notes %}<span class="text-caption note">{{ i.notes }}</span>{% endif %}
+      </summary>
+      <form class="fields" data-save {{ 'data-failed' if bad }} hx-post="{{ url }}/{{ i.id }}" hx-target="#itinerary" hx-swap="outerHTML">
+        {% with v = form if bad else i %}{% include "_item_fields.html" %}{% endwith %}
+        {% if bad %}<p class="error">{{ error }}</p>{% endif %}
+        {% call m.foot(t, url ~ '/' ~ i.id ~ '/remove', '#itinerary', t('remove_ask'), t('remove')) %}{{ m.save(t, bad) }}{% endcall %}
+      </form>
+    </details>
+    {% endfor %}
+    {% else %}<p class="empty small">{{ t('no_items') }}</p>{% endfor %}
+  </div>
+</section>

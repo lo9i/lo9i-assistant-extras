@@ -5,7 +5,7 @@ assistant installs from this repository, so its core stays small.
 
 Plugins live in their category's folder, `<group>/<category>/<name>/`, which groups them in the app's
 Plugins page. The categories are a fixed list in lo9i (`core/repositories/categories.py`):
-`apps/finance`, `apps/media`, `assistant/agents`, `assistant/modes`, `communications/chat`, `communications/contacts`, `communications/email`, `communications/phone`, `connectivity/remote`, `media/news`, `media/video`, `productivity/calendar`, `productivity/documents`, `productivity/issues`, `productivity/maps`, `software/factory`, `web/browser` and `other/general`.
+`apps/finance`, `apps/media`, `apps/travel`, `assistant/agents`, `assistant/modes`, `communications/chat`, `communications/contacts`, `communications/email`, `communications/phone`, `connectivity/remote`, `media/news`, `media/video`, `productivity/calendar`, `productivity/documents`, `productivity/issues`, `productivity/maps`, `software/factory`, `web/browser` and `other/general`.
 
 A plugin folder holds one of:
 
@@ -55,6 +55,13 @@ newer version later.
   Channels are added from an @handle or a link, and their latest uploads are read from YouTube when
   asked. Its tools, a **Watchlist** page in the web app, and a skill. It asks for a free
   [TMDB](https://www.themoviedb.org/settings/api) API key.
+- **trips** (`apps/travel/trips`): your trips and vacations: destination, dates, travelers and status, a day-by-day
+  itinerary, bookings (flights, hotels, rentals) with their confirmation codes and costs, and a budget in ARS or USD
+  against what the bookings and other expenses add up to, each currency on its own. Send the assistant a confirmation
+  (an email, a PDF, a screenshot) and it files the booking; it never searches your email for them. Its tools, a
+  **Trips** page in the web app, in English and Spanish, and a skill, which uses the maps plugin for addresses and
+  travel times and the calendar plugin to add a trip's dates and flights when you ask. It shares nothing with
+  expenses. Needs lo9i with the `apps/travel` category.
 - **telegram** (`communications/chat/telegram`): chat with the assistant on Telegram, with voice
   notes, photos and documents. It asks for a bot token from [@BotFather](https://t.me/BotFather); pair
   your account by sending the bot the code the app shows.

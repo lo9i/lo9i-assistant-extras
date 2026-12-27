@@ -1,0 +1,46 @@
+{% import "_macros.html" as m %}
+{% set bad = failed == 'budget' %}
+{% set url = 'trips/' ~ trip.id ~ '/expenses' %}
+{% set adding = failed == 'expenses new' %}
+<section class="details card" id="budget">
+  <header><h2 class="text-heading">{{ t('budget') }}</h2></header>
+  {% include "_figures.html" %}
+  <form class="fields" data-save {{ 'data-failed' if bad }} hx-post="trips/{{ trip.id }}/budget" hx-target="#budget" hx-swap="outerHTML">
+    <div class="form-grid">
+      {% for currency in CURRENCIES %}{% set field = 'budget_' ~ currency | lower %}
+      <label><span>{{ t('budget_in', currency=currency) }}</span><input name="{{ field }}" inputmode="decimal" value="{{ t.plain(form[field] if bad else (trip.budget.get(currency) or {}).budget) }}" autocomplete="off"></label>
+      {% endfor %}
+    </div>
+    {% if bad %}<p class="error">{{ error }}</p>{% endif %}
+    <div class="buttons"><span class="spacer"></span>{{ m.save(t, bad) }}</div>
+  </form>
+  <div class="part">
+    <header class="part-head">
+      <div>
+        <h3>{{ t('expenses') }}</h3>
+        <p class="text-caption">{{ t('expenses_hint') }}</p>
+      </div>
+      <button class="small" onclick="adding(this, true)">{{ t('add_expense') }}</button>
+    </header>
+  </div>
+  <form class="fields adder" {{ 'hidden' if not adding }} hx-post="{{ url }}" hx-target="#budget" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+    {% with v = form if adding else {} %}{% include "_expense_fields.html" %}{% endwith %}
+    {% if adding %}<p class="error">{{ error }}</p>{% endif %}
+    {{ m.add_foot(t) }}
+  </form>
+  <div class="items">
+    {% for x in trip.expenses %}{% set wrong = failed == 'expenses ' ~ x.id %}
+    <details class="item" name="expense" {{ 'open' if wrong }}>
+      <summary>
+        <span class="line"><span>{{ x.description }}</span><span class="num">{{ t.money(x.amount, x.currency) }}</span></span>
+        {% if x.date %}<span class="text-meta">{{ t.day(x.date) }}</span>{% endif %}
+      </summary>
+      <form class="fields" data-save {{ 'data-failed' if wrong }} hx-post="{{ url }}/{{ x.id }}" hx-target="#budget" hx-swap="outerHTML">
+        {% with v = form if wrong else x %}{% include "_expense_fields.html" %}{% endwith %}
+        {% if wrong %}<p class="error">{{ error }}</p>{% endif %}
+        {% call m.foot(t, url ~ '/' ~ x.id ~ '/remove', '#budget', t('remove_ask'), t('remove')) %}{{ m.save(t, wrong) }}{% endcall %}
+      </form>
+    </details>
+    {% else %}<p class="empty small">{{ t('no_expenses') }}</p>{% endfor %}
+  </div>
+</section>

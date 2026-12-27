@@ -1,0 +1,7 @@
+{% import "_macros.html" as m %}
+<div class="form-grid">
+  <label><span>{{ t('description') }}</span><input name="description" value="{{ v.description or '' }}" required autocomplete="off"></label>
+  <label><span>{{ t('date') }}</span><input type="date" name="date" value="{{ v.date or '' }}"></label>
+  <label><span>{{ t('amount') }}</span><input name="amount" inputmode="decimal" value="{{ t.plain(v.amount) }}" required autocomplete="off"></label>
+  {{ m.currencies(t, v.currency) }}
+</div>

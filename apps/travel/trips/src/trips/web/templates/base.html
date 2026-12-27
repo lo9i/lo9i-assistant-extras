@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="{{ t.lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# Pages with confirmation codes aren't kept in the browser's storage: going back reads them again. #}
+  <meta name="htmx-config" content='{"historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
+  {# Links are relative to where lo9i serves this (X-Forwarded-Prefix, see app.py). #}
+  <base href="{{ request.scope.root_path }}/">
+  <title>{{ t('title') }}</title>
+  <script src="{{ asset('theme.js') }}"></script>
+  <link rel="stylesheet" href="{{ asset('app.css') }}">
+  <script src="{{ asset('htmx.min.js') }}"></script>
+</head>
+{# No brand of its own: lo9i's sidebar names the page. #}
+<body>
+  <main>
+    <div id="toast" class="banner" hidden></div>
+    {% block content %}{% endblock %}
+  </main>
+  <script>
+    function toast(text) {
+      const el = document.getElementById("toast");
+      el.textContent = text;
+      el.hidden = false;
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => (el.hidden = true), 4000);
+    }
+    // What a save did (app.py's _told), or an error outside a form, which comes back as plain text.
+    document.body.addEventListener("trips:told", (e) => {
+      document.getElementById("toast").classList.remove("banner");
+      document.getElementById("toast").classList.add("notice");
+      toast(e.detail.value);
+    });
+    document.body.addEventListener("htmx:responseError", (e) => {
+      document.getElementById("toast").classList.remove("notice");
+      document.getElementById("toast").classList.add("banner");
+      toast(e.detail.xhr.responseText || {{ t('error') | tojson }});
+    });
+    // A card's Save (form[data-save]) is off until something in its form differs from what was saved. One that came
+    // back with an error (data-failed) can always be sent again.
+    function changed(field) {
+      if (field.tagName === "SELECT") return [...field.options].some((o) => o.selected !== o.defaultSelected);
+      return "defaultValue" in field && field.value !== field.defaultValue;
+    }
+    function check(form) {
+      const save = form.querySelector("button[type=submit]");
+      save.disabled = !("failed" in form.dataset) && ![...form.elements].some(changed);
+    }
+    document.body.addEventListener("input", (e) => {
+      const form = e.target.closest?.("form[data-save]");
+      if (form) check(form);
+    });
+    // A form left as it was typed when its page is read again (the browser fills it in).
+    addEventListener("pageshow", () => document.querySelectorAll("form[data-save]").forEach(check));
+    // An item whose form was refused is open, with its error. Said again once it's in the page: only one of a card's
+    // items is open at a time (their name), so the browser closes it as it comes in beside the one it replaces.
+    document.body.addEventListener("htmx:afterSettle", () => {
+      for (const form of document.querySelectorAll(".item form[data-failed]")) form.closest("details").open = true;
+    });
+    // Add shows the card's empty form, Cancel puts it away.
+    function adding(button, shown) {
+      const form = button.closest(".card").querySelector(".adder");
+      form.hidden = !shown;
+      if (shown) form.querySelector("input, select").focus();
+      else form.reset();
+    }
+    // Removing asks first, in the form's own foot.
+    function askRemove(button, asking) {
+      const foot = button.closest(".foot-ask");
+      foot.querySelector(".buttons").hidden = asking;
+      foot.querySelector(".confirm").hidden = !asking;
+    }
+  </script>
+</body>
+</html>

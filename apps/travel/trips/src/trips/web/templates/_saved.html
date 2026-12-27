@@ -1,0 +1,4 @@
+{# What a save draws again: its card, and out of place the table and, when the card isn't the budget's, what was spent. #}
+{% include card %}
+{% include "_table.html" %}
+{% if card != "_budget.html" %}{% include "_figures.html" %}{% endif %}

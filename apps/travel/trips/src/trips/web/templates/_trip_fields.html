@@ -1,0 +1,12 @@
+<div class="form-grid">
+  <label class="wide"><span>{{ t('name') }}</span><input name="name" value="{{ v.name or '' }}" required autocomplete="off"></label>
+  <label class="wide"><span>{{ t('destination') }}</span><input name="destination" value="{{ v.destination or '' }}" autocomplete="off"></label>
+  <label><span>{{ t('start') }}</span><input type="date" name="start_date" value="{{ v.start_date or '' }}"></label>
+  <label><span>{{ t('end') }}</span><input type="date" name="end_date" value="{{ v.end_date or '' }}"></label>
+  <label><span>{{ t('travelers') }}</span><input name="travelers" value="{{ v.travelers if v.travelers is string else (v.travelers or []) | join(', ') }}" placeholder="{{ t('travelers_hint') }}" autocomplete="off"></label>
+  <label><span>{{ t('status') }}</span>
+    <select name="status">{% for s in STATUSES %}<option value="{{ s }}" {{ 'selected' if s == (v.status or 'idea') }}>{{ t('status_' ~ s) }}</option>{% endfor %}</select>
+  </label>
+  <label class="wide"><span>{{ t('notes') }}</span><textarea name="notes" rows="2">
+{{ v.notes or '' }}</textarea></label>
+</div>
