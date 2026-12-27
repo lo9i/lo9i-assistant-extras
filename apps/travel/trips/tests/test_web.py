@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -119,6 +120,21 @@ def test_the_map_looks_up_places_and_says_when_it_cant(client, conn, trip, monke
     found = client.get("/trips/madrid/map").json()
     assert not found["pending"] and found["points"][0]["lat"] == 40.4
     assert "40.4" in client.get("/trips/madrid").text
+
+
+def test_the_map_says_what_each_thing_is_and_opens_its_form(client, conn, trip):
+    service.update_trip(conn, "madrid", destination="Madrid")
+    page = client.post("/trips/madrid/bookings/new", data=FLIGHT | {"end_date": "2027-05-02", "end_time": "14:30"}).text
+    found = json.loads(re.search(r'id="map-data">(.*?)</script>', page, re.S)[1])
+    route = found["routes"][0]
+    assert (route["key"], route["edit"]) == ("bookings/1", "trips/madrid/bookings/1")
+    assert route["lines"][1:] == ["12 h 00 min", "5 h ahead of EZE", "ABC123"]
+    assert client.get("/" + route["edit"]).status_code == 200
+    # Its row in the lists offers to show it, and the place says its nights and its clock.
+    assert 'data-locate="bookings/1"' in page and "On arrival: 5 h ahead of EZE" in page
+    strip = page[page.index('id="stays"') :]
+    assert "On board" in strip and "5 h ahead of Ezeiza" in strip and "No hotel yet" in strip
+    assert 'data-clock="Europe/Madrid"' in strip
 
 
 def test_whats_gone_or_another_trips_isnt_found(client, conn, trip):

@@ -3,12 +3,13 @@
 <section class="card part-card" id="bookings">
   <header><h2 class="text-heading">{{ t('bookings') }}</h2>{{ m.add(url ~ 'new', t('add')) }}</header>
   {% for b in trip.bookings %}
-  <article class="booking">
+  <article class="booking" data-key="bookings/{{ b.id }}">
     <div class="line">
       <span class="dot kind-{{ b.type }}">{{ m.icon(b.type) }}</span>
       <strong>{{ b.provider }}{% if b.flight_number %} <span class="muted">{{ b.flight_number }}</span>{% endif %}</strong>
       <span class="spacer"></span>
       {{ code(b) }}
+      {{ m.locate(t, 'bookings/' ~ b.id, b.provider) }}
       {{ m.edit(t, url ~ b.id, b.provider) }}
     </div>
     {% if b.type == 'flight' %}
@@ -17,6 +18,7 @@
       <div class="air"><span class="text-caption">{{ t.duration(b.minutes_in_air) if b.minutes_in_air }}</span><i></i><span class="text-caption">{{ t.moment(b.start_date) }}</span></div>
       <div><strong>{{ b.end_time or '—' }}{% if b.end_date and b.start_date and b.end_date > b.start_date %}<sup title="{{ t.moment(b.end_date) }}">+1</sup>{% endif %}</strong><span class="text-meta">{{ b.to_airport or '—' }}</span></div>
     </div>
+    {% if b.time_difference_minutes is not none %}<p class="text-meta">{{ t('on_arrival', difference=t.difference(b.time_difference_minutes, b.from_airport)) }}</p>{% endif %}
     {% set c = b.checkin %}
     {% if c.state == 'open' %}
     <div class="line checkin"><span class="pill open">{{ t('checkin_open') }}</span><span class="spacer"></span><button class="small" hx-post="{{ url }}{{ b.id }}/checked-in" {{ m.redraws() }}>{{ t('mark_checked') }}</button></div>
@@ -28,7 +30,7 @@
     <p class="text-caption checkin">{{ t('checkin_unknown') }}</p>
     {% endif %}
     {% else %}
-    {% if b.start_date or b.end_date %}<p class="text-meta">{{ t.when(b) }}</p>{% endif %}
+    {% if b.start_date or b.end_date %}<p class="text-meta">{{ t.when(b) }}{% if b.type == 'hotel' and t.nights(b) %} · {{ t.count('nights', t.nights(b)) }}{% endif %}</p>{% endif %}
     {% if b.address %}<p class="text-meta">{{ b.address }}</p>{% endif %}
     {% endif %}
     {% if b.cost is not none or b.notes %}<p class="line text-caption"><span class="note">{{ b.notes }}</span><span class="spacer"></span>{% if b.cost is not none %}<span class="num">{{ t.money(b.cost, b.currency) }}</span>{% endif %}</p>{% endif %}

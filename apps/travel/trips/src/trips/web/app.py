@@ -32,7 +32,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import airports, db, places, reminders, service
+from .. import airports, db, places, reminders, service, stays
 from ..service import NotFound, TripsError, ValidationError
 from ..words import Words, language
 
@@ -45,6 +45,8 @@ THOUSANDS = re.compile(r"[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*")
 DECIMAL = re.compile(r"\d+([.,]\d{1,2})?")
 
 Part = Literal["bookings", "itinerary", "expenses"]
+# The map's keys (places.trip_map) that are a part with its form.
+PARTS_ON_MAP = ("bookings/", "itinerary/")
 
 
 def asset_url(name: str) -> str:
@@ -175,6 +177,32 @@ def _timeline(trip: dict) -> list[dict]:
     ]
 
 
+def _map(t: Words, trip: dict, found: dict) -> dict:
+    """The trip's map with what each point and route says when it's picked (`lines`), and the form it opens."""
+    lines: dict[str, list[str]] = {}
+    for s in stays.of(trip, found):
+        nights = f"{t.count('nights', s['nights'])} · {t.days(s['start_date'], s['end_date'])}" if s["nights"] else ""
+        # A place gone back to has more than one.
+        said = lines.setdefault(s["key"] or "", [])
+        said += [line for line in (nights, t.difference(s["difference_minutes"], s["compared_to"])) if line not in said]
+    for b in trip["bookings"]:
+        nights = t.count("nights", t.nights(b)) if b["type"] == "hotel" and t.nights(b) else ""
+        said = [" · ".join(p for p in (t.when(b), nights) if p)]
+        if b["type"] == "flight":
+            said += [t.duration(b["minutes_in_air"]) if b["minutes_in_air"] else ""]
+            said += [t.difference(b["time_difference_minutes"], b["from_airport"])]
+        lines[f"bookings/{b['id']}"] = [*said, b["confirmation_code"]]
+    for i in trip["itinerary"]:
+        lines[f"itinerary/{i['id']}"] = [t.moment(f"{i['date']}T{i['time'] or ''}"), i["notes"]]
+
+    def told(item: dict) -> dict:
+        key = item["key"]
+        edit = f"trips/{trip['id']}/{key}" if key.startswith(PARTS_ON_MAP) else ""
+        return item | {"lines": [line for line in lines.get(key, []) if line], "edit": edit}
+
+    return found | {kind: [told(i) for i in found[kind]] for kind in ("points", "routes")}
+
+
 def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HTMLResponse:
     # Kept for the reminders, which nobody asks for.
     if asked := request.query_params.get("lang"):
@@ -185,7 +213,7 @@ def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HT
     ctx: dict[str, Any] = {"t": _words(request), "trips": trips, "trip": None}
     if trip_id:
         trip = service.get_trip(conn, trip_id)
-        ctx |= {"trip": trip, "days": _timeline(trip), "map": places.trip_map(conn, trip)}
+        ctx |= {"trip": trip, "days": _timeline(trip), "map": _map(ctx["t"], trip, places.trip_map(conn, trip))}
     return templates.TemplateResponse(request, "trips.html", ctx)
 
 
@@ -244,11 +272,13 @@ def _trip_routes(app: FastAPI) -> None:
             return _page(request, conn, id)
 
     @app.get("/trips/{id}/map")
-    def look_up(id: str) -> JSONResponse:
+    def look_up(request: Request, id: str) -> JSONResponse:
         """The map's places, looking up some of those that weren't yet (places.py); 502 when they can't be."""
         with _db() as conn:
             try:
-                return JSONResponse(places.trip_map(conn, service.get_trip(conn, id), places.ask, places.MOST))
+                trip = service.get_trip(conn, id)
+                found = places.trip_map(conn, trip, places.ask, places.MOST)
+                return JSONResponse(_map(_words(request), trip, found))
             except places.MapError as e:
                 return JSONResponse({"error": str(e)}, status_code=502)
 

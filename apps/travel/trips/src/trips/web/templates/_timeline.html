@@ -12,7 +12,7 @@
     <ol>
       {% for e in d.entries %}
       {% set kind = {'departure': 'flight', 'check_in': 'hotel', 'check_out': 'hotel', 'pick_up': 'rental', 'return': 'rental'}.get(e.event, e.event) %}
-      <li>
+      <li data-key="{{ e.part }}/{{ e.id }}">
         <button class="entry" {{ m.opens(url ~ '/' ~ e.part ~ '/' ~ e.id) }}>
           <span class="time">{{ e.time or '' }}</span>
           <span class="dot kind-{{ kind }}">{{ m.icon(kind) }}</span>
@@ -23,6 +23,7 @@
             {% if e.notes %}<span class="text-caption note">{{ e.notes }}</span>{% endif %}
           </span>
         </button>
+        {{ m.locate(t, e.part ~ '/' ~ e.id, e.title) }}
       </li>
       {% endfor %}
     </ol>

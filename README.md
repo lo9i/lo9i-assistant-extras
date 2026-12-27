@@ -61,7 +61,7 @@ newer version later.
   (an email, a PDF, a screenshot) and it files the booking; it never searches your email for them. It works out when each
   flight's web check-in opens (48 hours before, or what you set for the flight or its airline) and tells you on your
   chat channels when it does, and in the morning of a hotel or rental. Its tools, a **Trips** page in the web app, in
-  English and Spanish, with a map of each trip, and a skill, which uses the maps plugin for addresses and travel times
+  English and Spanish, with a map of each trip, the nights in each place and its time difference with home, and a skill, which uses the maps plugin for addresses and travel times
   and the calendar plugin to add a trip's dates and flights when you ask. The map is
   [Leaflet](https://leafletjs.com) (BSD-2-Clause, included) over OpenStreetMap's tiles; the destinations and addresses
   on it are looked up once in OpenStreetMap's Nominatim and kept. It shares nothing with expenses. Needs lo9i with the

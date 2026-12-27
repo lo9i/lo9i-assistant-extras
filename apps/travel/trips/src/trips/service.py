@@ -16,7 +16,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from . import airports, checkin
+from . import airports, checkin, places, stays
 
 STATUSES = ("idea", "planned", "booked", "done")
 BOOKING_TYPES = ("flight", "hotel", "rental", "other")
@@ -246,9 +246,11 @@ def list_trips(conn: sqlite3.Connection, status: str | None = None, today: date 
 
 
 def get_trip(conn: sqlite3.Connection, id: str) -> dict:
-    """One trip with its budget, itinerary, bookings, expenses and its travelers' documents."""
+    """One trip with its budget, itinerary, bookings, expenses, its travelers' documents and its `stays`: the nights in
+    each place and its time difference (stays.py)."""
     trip = _trip(conn, _trip_row(conn, id))
-    return trip | {part: list_parts(conn, part, id) for part in PARTS} | {"documents": _documents(conn, trip)}
+    trip |= {part: list_parts(conn, part, id) for part in PARTS} | {"documents": _documents(conn, trip)}
+    return trip | {"stays": stays.of(trip, places.trip_map(conn, trip))}
 
 
 def add_trip(conn: sqlite3.Connection, **fields: Any) -> dict:
@@ -354,6 +356,7 @@ def _seen(conn: sqlite3.Connection, booking: dict, now: datetime | None = None) 
     return shown | {
         "checkin": state | {"reminder_sent": bool(told)},
         "minutes_in_air": checkin.minutes_in_air(booking),
+        "time_difference_minutes": checkin.time_difference(booking),
     }
 
 

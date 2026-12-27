@@ -11,6 +11,7 @@ The data lives in the `trips` MCP server; its tools are named `mcp__trips__<tool
 - **Itinerary** items are what's planned for a day: a title, date, time, place or address, and notes.
 - **Bookings** are a `flight`, `hotel`, `rental` or `other`: provider, confirmation code, start and end, cost and notes. A flight also has its `flight_number` and its `from_airport` and `to_airport` (three-letter IATA codes: they draw its route on the map and give its times their time zone); the others have an `address`. Put what has no field of its own in the notes: the terminal, the seat, the cancellation deadline.
 - **Web check-in**: a flight's `checkin` says when it opens, in the departure airport's time: 48 hours before departure, unless the airline or the flight has its own.
+- **Stays**: the nights in each place, worked out from the flights and hotels, never saved by hand. When they're wrong or a place has none, a booking is missing: a move by train or car between two cities shows only once the hotel there (with both dates and its address) is added.
 - **Documents**: the document each traveler flies with and when it expires; `get_trip` says when it expires before the trip ends (`expired`) or within six months after (`soon`).
 - **Budget**: an amount in ARS, in USD, or both. Spent is the bookings' costs plus the trip's extra expenses (`add_expense`), added up per currency; nothing is converted. It has nothing to do with the expenses plugin: don't copy anything between them unless the user asks.
 
@@ -18,7 +19,7 @@ Dates are `YYYY-MM-DD`; times are `HH:MM`, 24-hour, in the local time of the pla
 
 ## How to work
 
-1. **Questions**: `list_bookings` answers "what's my flight code?" (`type: flight`; `from_date` today for the coming ones). `list_trips` gives the trips with their budget, `get_trip` everything in one.
+1. **Questions**: `list_bookings` answers "what's my flight code?" (`type: flight`; `from_date` today for the coming ones). `list_trips` gives the trips with their budget, `get_trip` everything in one. For "how many nights in each place?", "what's still without a hotel?" or "what's the time difference?", its `stays` have it: say the difference against `compared_to`, or home when it's null.
 2. **Check-in and reminders**: the plugin itself tells the user on their chat channels when a flight's check-in opens, and in the morning of a hotel or rental. It follows the bookings, so adding, moving or removing one is enough: never schedule a job or a reminder for it.
    - It needs the flight's airports, date and time. If one is missing, say there's no reminder until it's there.
    - An airline that opens at another time: `set_airline_checkin` for all its flights, or `checkin_opens_at` in `update_booking` for one. Only with what the user or the confirmation says; don't guess an airline's hours.

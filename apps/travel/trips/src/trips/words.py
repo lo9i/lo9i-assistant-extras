@@ -88,6 +88,19 @@ TEXTS = {
         "nights_other": "{n} nights",
         "map": "Map",
         "map_all": "Whole trip",
+        "map_bigger": "Bigger or smaller map",
+        "show_on_map": "Show on the map",
+        "on_arrival": "On arrival: {difference}",
+        "same_time": "Same time as {place}",
+        "ahead": "{time} ahead of {place}",
+        "behind": "{time} behind {place}",
+        "home": "home",
+        "now_there": "Now {time}",
+        "night_on_board": "On board",
+        "no_place": "No place yet",
+        "no_nights": "No nights yet",
+        "no_hotel": "No hotel yet",
+        "nights_no_hotel": "{nights} without a hotel",
         "map_looking": "Finding the places…",
         "map_missing": "Not found on the map: {names}. Add an address to place it.",
         "map_offline": "Some places couldn't be looked up now; they'll be tried again next time.",
@@ -228,6 +241,19 @@ TEXTS = {
         "nights_other": "{n} noches",
         "map": "Mapa",
         "map_all": "Todo el viaje",
+        "map_bigger": "Agrandar o achicar el mapa",
+        "show_on_map": "Ver en el mapa",
+        "on_arrival": "Al llegar: {difference}",
+        "same_time": "Misma hora que en {place}",
+        "ahead": "{time} más que en {place}",
+        "behind": "{time} menos que en {place}",
+        "home": "casa",
+        "now_there": "Ahora {time}",
+        "night_on_board": "A bordo",
+        "no_place": "Sin lugar todavía",
+        "no_nights": "Sin noches todavía",
+        "no_hotel": "Sin hotel todavía",
+        "nights_no_hotel": "{nights} sin hotel",
         "map_looking": "Buscando los lugares…",
         "map_missing": "No están en el mapa: {names}. Agrega una dirección para ubicarlos.",
         "map_offline": "Algunos lugares no se pudieron buscar ahora; se intenta de nuevo la próxima vez.",
@@ -376,6 +402,30 @@ class Words:
     @staticmethod
     def duration(minutes: int) -> str:
         return f"{minutes // 60} h {minutes % 60:02d} min" if minutes >= 60 else f"{minutes} min"
+
+    def difference(self, minutes: int | None, place: str | None) -> str:
+        """240 -> "4 h ahead of Buenos Aires"; of home, without a place."""
+        if minutes is None:
+            return ""
+        hours, rest = divmod(abs(minutes), 60)
+        time = " ".join(p for p in (f"{hours} h" if hours else "", f"{rest} min" if rest else "") if p)
+        return self(
+            "ahead" if minutes > 0 else "behind" if minutes else "same_time", time=time, place=place or self("home")
+        )
+
+    def stay_name(self, stay: dict) -> str:
+        key = {"flight": "night_on_board", "unknown": "no_place"}.get(stay["kind"])
+        return self(key) if key else stay["place"]
+
+    def stay_hotels(self, stay: dict) -> str:
+        """Its hotels, and the nights that lack one."""
+        lacking = stay["nights_without_hotel"]
+        if stay["kind"] == "flight" or not stay["nights"]:
+            return ""
+        if lacking == stay["nights"]:
+            return self("no_hotel")
+        missing = [self("nights_no_hotel", nights=self.count("nights", lacking))] if lacking else []
+        return " · ".join([", ".join(stay["hotels"]), *missing])
 
     @staticmethod
     def flight(booking: dict) -> str:

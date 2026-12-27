@@ -38,6 +38,17 @@ def minutes_in_air(flight: dict) -> int | None:
     return minutes if minutes > 0 else None
 
 
+def time_difference(flight: dict) -> int | None:
+    """How many minutes the clock goes forward on arrival (back, below zero); None when an airport or the day is
+    missing."""
+    if not (flight["start_date"] and flight["from_airport"] and flight["to_airport"]):
+        return None
+    left = at_airport(flight["start_date"], flight["start_time"] or "12:00", flight["from_airport"])
+    day = flight["end_date"] or flight["start_date"]
+    landed = at_airport(day, flight["end_time"] or "12:00", flight["to_airport"])
+    return round(((landed.utcoffset() or timedelta()) - (left.utcoffset() or timedelta())).total_seconds() / 60)
+
+
 def minutes_before(left: datetime, opens: str) -> int:
     """How long before departure `opens` is, a local date and time at the departure airport."""
     moment = datetime.fromisoformat(opens).replace(tzinfo=left.tzinfo)

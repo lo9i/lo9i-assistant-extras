@@ -97,27 +97,29 @@ class _Waiting(Exception):
 
 
 def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: int = 0) -> dict:
-    """What the map shows: `points` (kind, title, detail, lat, lon), `routes` between airports, the places not found
-    (`missing`), and `pending` when some weren't looked up yet. It looks up to `most` new ones; with 0, none."""
+    """What the map shows: `points` (key, kind, title, detail, lat, lon), `routes` between airports, the names of the
+    `destinations`, the places not found (`missing`), and `pending` when some weren't looked up yet. It looks up to
+    `most` new ones; with 0, none. A `key` is what it's of: bookings/3, itinerary/5, destination/Madrid, airport/MAD."""
     finder = _Finder(conn, search, most)
     points, missing, routes, used = [], [], [], {}
     names = _destinations(finder, trip["destination"])
     cities: list[Point] = []
 
-    def add(kind: str, title: str, detail: str, texts: list[str]) -> None:
+    def add(key: str, kind: str, title: str, detail: str, texts: list[str]) -> None:
         """At the first of the texts that's found (near a destination, but for the destinations themselves)."""
         try:
             for text in dict.fromkeys(texts):
                 point = finder.find(text, destination=kind == "destination")
-                if point and (kind == "destination" or not cities or min(_km(point, c) for c in cities) <= NEAR_KM):
-                    points.append({"kind": kind, "title": title, "detail": detail, "lat": point[0], "lon": point[1]})
+                if point and (kind == "destination" or not cities or min(km(point, c) for c in cities) <= NEAR_KM):
+                    at = {"lat": point[0], "lon": point[1]}
+                    points.append({"key": key, "kind": kind, "title": title, "detail": detail} | at)
                     return
             missing.append(title)
         except _Waiting:
             pass
 
     for name in names:
-        add("destination", name, "", [name])
+        add(f"destination/{name}", "destination", name, "", [name])
     cities += [(p["lat"], p["lon"]) for p in points]
     for b in trip["bookings"]:
         if b["type"] == "flight":
@@ -125,17 +127,32 @@ def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: i
             used |= {a["iata"]: a for a in ends if a}
             if ends[0] and ends[1]:
                 label = f"{b['provider']} {b['flight_number']}".strip()
-                routes.append({"label": label, "from": _at(ends[0]), "to": _at(ends[1])})
+                routes.append({"key": f"bookings/{b['id']}", "label": label, "from": _at(ends[0]), "to": _at(ends[1])})
         elif b["type"] in ("hotel", "rental") or b["address"]:
             texts = [b["address"]] if b["address"] else []
-            add(b["type"], b["provider"], b["address"], texts + [f"{b['provider']}, {n}" for n in names])
+            add(
+                f"bookings/{b['id']}",
+                b["type"],
+                b["provider"],
+                b["address"],
+                texts + [f"{b['provider']}, {n}" for n in names],
+            )
     for i in trip["itinerary"]:
         if i["place"]:
-            add("place", i["title"], i["place"], [f"{i['place']}, {n}" for n in names] + [i["place"]])
+            add(
+                f"itinerary/{i['id']}",
+                "place",
+                i["title"],
+                i["place"],
+                [f"{i['place']}, {n}" for n in names] + [i["place"]],
+            )
     points += [
-        {"kind": "airport", "title": k, "detail": a["name"], "lat": a["lat"], "lon": a["lon"]} for k, a in used.items()
+        {"key": f"airport/{k}", "kind": "airport", "title": k, "detail": a["name"], "lat": a["lat"], "lon": a["lon"]}
+        for k, a in used.items()
     ]
-    return {"points": points, "routes": routes, "missing": missing, "pending": finder.pending}
+    return {
+        "points": points, "routes": routes, "destinations": names, "missing": missing, "pending": finder.pending,
+    }  # fmt: skip
 
 
 def _destinations(finder: _Finder, text: str) -> list[str]:
@@ -155,7 +172,7 @@ def _at(airport: dict) -> dict:
     return {"code": airport["iata"], "lat": airport["lat"], "lon": airport["lon"]}
 
 
-def _km(a: Point, b: Point) -> float:
+def km(a: Point, b: Point) -> float:
     (lat1, lon1), (lat2, lon2) = [(math.radians(p[0]), math.radians(p[1])) for p in (a, b)]
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     return 12742 * math.asin(math.sqrt(h))

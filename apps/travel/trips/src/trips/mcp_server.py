@@ -114,7 +114,8 @@ def list_trips(status: Status | None = None) -> list[dict]:
 @mcp.tool(annotations=READ_ONLY)
 def get_trip(id: str) -> dict:
     """Everything in one trip: its details, budget, itinerary, bookings, extra expenses and its travelers' documents,
-    each with its problem when it expires before the trip ends or soon after."""
+    each with its problem when it expires before the trip ends or soon after. `stays` are the nights in each place, from
+    the flights and hotels, how many have no hotel, and how far its clock is ahead of `compared_to` (home when null)."""
     with _db() as conn:
         return _on_page(service.get_trip(conn, id))
 

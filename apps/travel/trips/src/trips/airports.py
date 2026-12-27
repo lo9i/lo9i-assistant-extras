@@ -1,6 +1,7 @@
 """Airports by IATA code: where each is and its timezone, from airportsdata (MIT), which comes with the plugin, so
 nothing is looked up online."""
 
+import math
 import unicodedata
 from functools import cache
 
@@ -17,18 +18,30 @@ def find(code: str | None) -> dict | None:
     return _all().get((code or "").strip().upper())
 
 
-def _plain(text: str) -> str:
+@cache
+def timezone(lat: float, lon: float) -> str:
+    """The nearest airport's: right but for a few places by a border."""
+
+    # Flat, but near enough to tell which is nearest.
+    def far(a: dict) -> float:
+        across = abs(a["lon"] - lon) % 360
+        return (a["lat"] - lat) ** 2 + (min(across, 360 - across) * math.cos(math.radians(lat))) ** 2
+
+    return min(_all().values(), key=far)["tz"]
+
+
+def plain(text: str) -> str:
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
 
 
 def search(text: str, most: int = 8) -> list[dict]:
     """Airports with that code first, then those whose city starts with the text, then whose city or name has it."""
-    wanted = _plain(text).strip()
+    wanted = plain(text).strip()
     if len(wanted) < 2:
         return []
     ranked = []
     for code, airport in _all().items():
-        city, name = _plain(airport["city"]), _plain(airport["name"])
+        city, name = plain(airport["city"]), plain(airport["name"])
         if code.lower() == wanted:
             rank = 0
         elif city.startswith(wanted):

@@ -3,6 +3,8 @@
 (() => {
   const TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
   const CREDIT = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+  // Clear of the buttons over the map.
+  const POPUP = { autoPanPaddingTopLeft: [56, 56], autoPanPaddingBottomRight: [10, 10] };
   let map = null;
 
   // The way a plane goes: the great circle between two airports, as points. Its longitudes go on past 180° instead of
@@ -29,6 +31,19 @@
     return path;
   }
 
+  // What a point or a flight says when it's picked, with its form.
+  function card({ title, label: name, detail, lines, edit }) {
+    const box = label({ title: title ?? name, detail });
+    for (const line of lines) box.append(Object.assign(document.createElement("div"), { textContent: line }));
+    if (edit) {
+      const button = document.createElement("button");
+      Object.assign(button, { type: "button", className: "small", textContent: document.getElementById("map").dataset.edit });
+      button.onclick = () => htmx.ajax("GET", edit, { target: "#panel", swap: "innerHTML" });
+      box.append(button);
+    }
+    return box;
+  }
+
   function label({ title, detail }) {
     const box = document.createElement("div");
     box.append(Object.assign(document.createElement("strong"), { textContent: title }));
@@ -38,6 +53,8 @@
 
   // The whole trip, or only what's at the destination: all but the flights.
   let view = "all";
+  // What's on the map by its key (places.py's trip_map): `show` goes there and says what it is, `light` marks it.
+  const on = new Map();
   function look(data) {
     const bounds = L.latLngBounds([]);
     const there = data.points.filter((p) => p.kind !== "airport");
@@ -52,13 +69,21 @@
 
   function draw(layer, data) {
     layer.clearLayers();
+    on.clear();
     data.bounds = [];
     // Where a route past 180° ends, its airport is shown there too.
     const ends = new Map();
     for (const route of data.routes) {
       const path = flightPath(route.from, route.to);
       const name = { title: route.label, detail: `${route.from.code} → ${route.to.code}` };
-      L.polyline(path, { className: "route-line", weight: 2 }).bindTooltip(label(name), { sticky: true }).addTo(layer);
+      const line = L.polyline(path, { className: "route-line", weight: 2 }).addTo(layer);
+      // A wider one, unseen, is what the pointer finds.
+      const reach = L.polyline(path, { className: "route-reach", weight: 16 }).addTo(layer);
+      reach.bindTooltip(label(name), { sticky: true }).bindPopup(() => card({ ...route, detail: name.detail }), POPUP);
+      add(route.key, reach, line, () => {
+        map.fitBounds(path, { padding: [60, 60], animate: false });
+        reach.openPopup(path[Math.floor(path.length / 2)]);
+      });
       data.bounds.push(...path);
       ends.set(route.to.code, path.at(-1));
     }
@@ -66,18 +91,71 @@
       const at = (point.kind === "airport" && ends.get(point.title)) || [point.lat, point.lon];
       const airport = point.kind === "airport";
       const icon = L.divIcon({ className: `pin kind-${point.kind}`, iconSize: null, html: airport ? point.title : "" });
-      L.marker(at, { icon, alt: point.title, zIndexOffset: airport ? 0 : 500 }).bindTooltip(label(point)).addTo(layer);
+      const pin = L.marker(at, { icon, alt: point.title, zIndexOffset: airport ? 0 : 500 }).addTo(layer);
+      pin.bindTooltip(label(point)).bindPopup(() => card(point), POPUP);
+      const close = airport || point.kind === "destination" ? 11 : 15;
+      add(point.key, pin, pin, () => {
+        map.setView(at, Math.max(map.getZoom(), close), { animate: false });
+        pin.openPopup();
+      });
       data.bounds.push(at);
     }
     look(data);
+    mark();
   }
 
+  // `picked` takes the pointer; `drawn` is what's seen. What's under the pointer lights up in the lists too.
+  function add(key, picked, drawn, show) {
+    const light = (lit) => drawn.getElement()?.classList.toggle("lit", lit);
+    on.set(key, { show, light });
+    picked.on("mouseover", () => lightAll(key));
+    picked.on("mouseout", () => lightAll(null));
+    picked.on("popupopen", () => picked.closeTooltip());
+  }
+
+  let lit = null;
+  function lightAll(key) {
+    if (key === lit) return;
+    on.get(lit)?.light(false);
+    on.get(key)?.light(true);
+    lit = key;
+    for (const el of document.querySelectorAll("[data-key]")) el.classList.toggle("lit", !!key && el.dataset.key === key);
+  }
+
+  // Only what's on the map offers to be shown there.
+  function mark() {
+    for (const el of document.querySelectorAll("[data-locate]")) el.classList.toggle("off-map", !on.has(el.dataset.locate));
+  }
+
+  // The time in each place, now.
+  function tick() {
+    for (const el of document.querySelectorAll("[data-clock]")) {
+      const time = new Date().toLocaleTimeString("en-GB", { timeZone: el.dataset.clock, hour: "2-digit", minute: "2-digit" });
+      el.textContent = ` · ${el.dataset.says.replace("{time}", time)}`;
+    }
+  }
+
+  document.body.addEventListener("click", (e) => {
+    const key = e.target.closest?.("[data-locate]")?.dataset.locate;
+    if (!on.has(key)) return;
+    document.getElementById("map").scrollIntoView({ block: "nearest" });
+    on.get(key).show();
+  });
+  document.body.addEventListener("mouseover", (e) => {
+    if (!e.target.closest?.("#map")) lightAll(e.target.closest?.("[data-key]")?.dataset.key || null);
+  });
+
   function start() {
+    tick();
+    mark();
     const box = document.getElementById("map");
     if (!box || box.dataset.drawn) return;
     box.dataset.drawn = "1";
     map?.remove();
     map = null;
+    on.clear();
+    lit = null;
+    mark();
     const note = document.getElementById("map-note");
     const trip = document.getElementById("trip").dataset.trip;
     let data = JSON.parse(document.getElementById("map-data").textContent);
@@ -88,14 +166,21 @@
     };
     say();
     if (box.hidden) return;
-    // The page scrolls over it; its buttons, a double click and two fingers zoom.
-    map = L.map(box, { scrollWheelZoom: false, worldCopyJump: false, attributionControl: false }).setView([0, 0], 2);
+    // The page scrolls over it until it's clicked; its buttons, a double click and two fingers always zoom.
+    map = L.map(box, { scrollWheelZoom: false, zoomSnap: 0.5, worldCopyJump: false, attributionControl: false }).setView([0, 0], 2);
     L.control.attribution({ prefix: false }).addTo(map);
     L.tileLayer(TILES, { maxZoom: 19, attribution: CREDIT }).addTo(map);
+    map.on("click popupopen", () => map.scrollWheelZoom.enable());
+    box.onmouseleave = () => map.scrollWheelZoom.disable();
     const layer = L.layerGroup().addTo(map);
     view = "all";
     document.getElementById("map-view").onclick = (e) => {
       view = e.target.dataset.view ?? view;
+      look(data);
+    };
+    document.getElementById("map-size").onclick = (e) => {
+      e.currentTarget.setAttribute("aria-pressed", box.classList.toggle("tall"));
+      map.invalidateSize({ animate: false });
       look(data);
     };
     draw(layer, data);
@@ -103,9 +188,12 @@
     new ResizeObserver(() => box.isConnected && map?.invalidateSize()).observe(box);
 
     (async () => {
+      const looked = data.pending;
       while (data.pending && box.isConnected) {
         try {
-          const answer = await fetch(`trips/${encodeURIComponent(trip)}/map`);
+          const answer = await fetch(`trips/${encodeURIComponent(trip)}/map`, {
+            headers: { "X-Trips-Language": document.documentElement.lang },
+          });
           if (!answer.ok) throw new Error();
           data = await answer.json();
         } catch {
@@ -116,9 +204,12 @@
         draw(layer, data);
         say();
       }
+      // Which place each night is in takes where the places are.
+      if (looked && box.isConnected) htmx.ajax("GET", `trips/${encodeURIComponent(trip)}`, { target: "#stays", select: "#stays", swap: "outerHTML" });
     })();
   }
 
   document.body.addEventListener("htmx:afterSettle", start);
+  setInterval(tick, 15000);
   start();
 })();

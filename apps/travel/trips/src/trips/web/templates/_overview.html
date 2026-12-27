@@ -16,12 +16,29 @@
   </div>
   {% endfor %}
   <div class="map-box">
-  <div class="tabs" id="map-view" hidden>
-    <button type="button" class="active" data-view="all">{{ t('map_all') }}</button>
-    <button type="button" data-view="there">{{ t('destination') }}</button>
+  <div class="map-tools">
+    <div class="tabs" id="map-view" hidden>
+      <button type="button" class="active" data-view="all">{{ t('map_all') }}</button>
+      <button type="button" data-view="there">{{ t('destination') }}</button>
+    </div>
+    <button type="button" class="icon-button" id="map-size" title="{{ t('map_bigger') }}" aria-label="{{ t('map_bigger') }}" aria-pressed="false" {{ 'hidden' if not (map.points or map.pending) }}>{{ m.icon('bigger') }}</button>
   </div>
-  <div id="map" role="region" aria-label="{{ t('map') }}" {{ 'hidden' if not (map.points or map.pending) }}></div>
+  <div id="map" role="region" aria-label="{{ t('map') }}" data-edit="{{ t('edit') }}" {{ 'hidden' if not (map.points or map.pending) }}></div>
   </div>
   <p id="map-note" class="text-caption" data-looking="{{ t('map_looking') }}" data-missing="{{ t('map_missing', names='{names}') }}" data-offline="{{ t('map_offline') }}">{{ t('map_empty') if not (map.points or map.pending or map.missing) }}</p>
+  {# The nights in each place and its time difference (stays.py). map.js draws it again once it has looked places up. #}
+  <div id="stays">
+    {% for s in trip.stays %}
+    <button type="button" class="stay off-map" data-locate="{{ s.key or '' }}" data-key="{{ s.key or '' }}">
+      <span class="dot kind-{{ {'flight': 'flight', 'unknown': 'other'}.get(s.kind, 'destination') }}">{{ m.icon({'flight': 'flight', 'unknown': 'unknown'}.get(s.kind, 'place')) }}</span>
+      <span class="what">
+        <strong>{{ t.stay_name(s) }}</strong>
+        <span class="text-meta">{{ t.count('nights', s.nights) ~ ' · ' ~ t.days(s.start_date, s.end_date) if s.nights else t('no_nights') }}</span>
+        {% if t.stay_hotels(s) and trip.phase != 'past' %}<span class="text-caption">{{ t.stay_hotels(s) }}</span>{% endif %}
+        {% if s.timezone %}<span class="text-caption">{{ t.difference(s.difference_minutes, s.compared_to) }}<span data-clock="{{ s.timezone }}" data-says="{{ t('now_there', time='{time}') }}"></span></span>{% endif %}
+      </span>
+    </button>
+    {% endfor %}
+  </div>
   <script type="application/json" id="map-data">{{ map | tojson }}</script>
 </section>
