@@ -1,10 +1,11 @@
 import json
 
 import pytest
-from helpers import FLIGHT, HOTEL
+from helpers import CALENDARS, FLIGHT, HOTEL
 
 from trips import calendar_sync, service
 from trips.online import OnlineError
+from trips.service import ValidationError
 
 
 class Calendar:
@@ -17,6 +18,8 @@ class Calendar:
         assert plugin == "calendar"
         if self.down:
             raise OnlineError("calendar is off", 503)
+        if tool == "list_calendars":
+            return {"structured": {"calendars": CALENDARS}}
         self.calls.append(tool)
         id = arguments.get("id")
         if tool == "create_event":
@@ -26,7 +29,8 @@ class Calendar:
         if tool == "delete_event":
             del self.events[id]
         else:
-            self.events[id] = {k: v for k, v in arguments.items() if k != "id"}
+            assert (tool == "create_event") == ("calendar" in arguments)
+            self.events[id] = self.events.get(id, {}) | {k: v for k, v in arguments.items() if k != "id"}
         return {"text": json.dumps({"id": id}), "structured": None}
 
     def titles(self):
@@ -39,7 +43,9 @@ def calendar(conn):
     service.add_part(conn, "bookings", "chile", **FLIGHT | {"confirmation_code": "ABC123", "to_airport": "MAD"})
     service.add_part(conn, "bookings", "chile", **HOTEL)
     service.add_part(conn, "itinerary", "chile", title="Museo", date="2027-01-07", time="10:00", place="", notes="")
-    return Calendar()
+    calendar = Calendar()
+    calendar_sync.pick(conn, "mac:OWN", calendar)
+    return calendar
 
 
 def test_only_the_trips_turned_on_are_in_it_and_follow_the_trip(conn, calendar):
@@ -96,3 +102,30 @@ def test_a_calendar_thats_off_is_said_and_tried_again(conn, calendar):
     assert not calendar_sync.sync(calendar) and calendar_sync.problem(conn) == "calendar is off"
     calendar.down = False
     assert calendar_sync.sync(calendar) and calendar_sync.problem(conn) is None and len(calendar.events) == 3
+
+
+def test_nothing_goes_to_a_calendar_the_user_didnt_pick(conn, calendar):
+    for id in ("mac:HOLIDAYS", "mac:GONE", ""):
+        with pytest.raises(ValidationError):
+            calendar_sync.pick(conn, id, calendar)
+    conn.execute("DELETE FROM settings")
+    conn.commit()
+    with pytest.raises(ValidationError):
+        calendar_sync.turn(conn, "chile", True)
+    # One turned on before calendars were picked.
+    conn.execute("UPDATE trips SET calendar = 1")
+    conn.commit()
+    assert not calendar_sync.sync(calendar) and not calendar.calls
+    assert calendar_sync.problem(conn) == "Pick which calendar your trips go to."
+
+
+def test_picking_another_calendar_moves_the_events(conn, calendar):
+    calendar_sync.turn(conn, "chile", True)
+    calendar_sync.sync(calendar)
+    assert {e["calendar"] for e in calendar.events.values()} == {"mac:OWN"}
+    calendar_sync.pick(conn, "mac:WORK", calendar)
+    assert calendar_sync.sync(calendar) and calendar_sync.picked_name(conn) == "Calendar (Work)"
+    assert calendar.calls[3:] == ["delete_event"] * 3 + ["create_event"] * 3
+    assert [e["calendar"] for e in calendar.events.values()] == ["mac:WORK"] * 3
+    calendar_sync.sync(calendar)
+    assert len(calendar.calls) == 9

@@ -422,7 +422,13 @@ li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px;
 /* What's on, in the calendar or shared: it says so, in green. */
 .in-calendar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding-left: 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
 .in-calendar strong { font-size: var(--font-size-xs); font-weight: 600; }
-.in-calendar .icon, .in-calendar strong, .is-on { color: var(--color-success); }
+.in-calendar > .icon, .in-calendar strong, .is-on { color: var(--color-success); }
+.in-calendar.is-off { padding-left: 0; gap: 0; }
+.in-calendar .which { font-weight: 500; color: var(--color-text-muted); }
+.in-calendar .which .icon { width: 11px; height: 11px; }
+.calendars { display: grid; gap: 2px; max-height: 45dvh; overflow-y: auto; }
+.calendars .tick { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 5px 2px; }
+.calendars .tick input { width: auto; min-height: 0; margin: 0; accent-color: var(--color-accent); }
 .overview > header { flex-wrap: wrap; }
 .overview > header > div:first-child { flex: 1 1 260px; min-width: 0; }
 .overview .actions { flex-wrap: wrap; }

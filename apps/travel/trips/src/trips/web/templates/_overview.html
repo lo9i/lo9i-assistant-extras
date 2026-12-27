@@ -1,4 +1,6 @@
 {# What the trip is, over its map (static/map.js draws it from #map-data, and asks for the places not looked up yet). #}
+{# The calendar the trips go to, and picking another. #}
+{% macro which(trip) %}<button class="ghost small which" {{ m.opens('trips/' ~ trip.id ~ '/calendar') }} title="{{ t('calendar_change') }}" aria-label="{{ t('calendar_change') }}: {{ trip.calendar_name }}">{{ trip.calendar_name or t('calendar_which') }}{{ m.icon('edit') }}</button>{% endmacro %}
 <section class="card overview is-{{ trip.phase }}">
   <header>
     <div>
@@ -12,9 +14,15 @@
       <div class="in-calendar">
         {{ m.icon('calendar') }}<strong>{{ t('calendar_on') }}</strong>
         <span class="text-caption">{{ t.in_calendar(trip.in_calendar) }}</span>
+        {{ which(trip) }}
         <button class="ghost small" hx-post="{{ url }}/calendar?on=false" {{ m.redraws() }} hx-disabled-elt="this" aria-label="{{ t('calendar_remove') }}">{{ t('remove') }}</button>
       </div>
-      {% else %}<button class="small" hx-post="{{ url }}/calendar?on=true" {{ m.redraws() }} hx-disabled-elt="this">{{ m.icon('calendar') }}{{ t('calendar_off') }}</button>{% endif %}
+      {% elif trip.calendar_name %}
+      <div class="in-calendar is-off">
+        <button class="ghost small" hx-post="{{ url }}/calendar?on=true" {{ m.redraws() }} hx-disabled-elt="this">{{ m.icon('calendar') }}{{ t('calendar_off') }}</button>
+        {{ which(trip) }}
+      </div>
+      {% else %}<button class="small" {{ m.opens(url ~ '/calendar?adding=true') }}>{{ m.icon('calendar') }}{{ t('calendar_off') }}</button>{% endif %}
       <button class="small {{ 'is-on' if shared }}" {{ m.opens(url ~ '/share') }}>{{ m.icon('share') }}{{ t('shared') if shared else t('share') }}</button>
       <button class="small" {{ m.opens('trips/' ~ trip.id ~ '/edit') }} title="{{ t('edit_trip') }}">{{ m.icon('edit') }}{{ t('edit') }}</button>
     </div>

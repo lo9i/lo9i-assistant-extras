@@ -198,6 +198,10 @@ MIGRATIONS = (
         trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE, key TEXT NOT NULL, PRIMARY KEY (trip_id, key)
     );
     """,
+    # 5: the calendar each event is in (calendar_sync.py); '' for one put before the user picked it.
+    """
+    ALTER TABLE events ADD COLUMN calendar TEXT NOT NULL DEFAULT '';
+    """,
 )
 _ROUTE = re.compile(r"\b([A-Z]{3})\s*(?:→|->|–|-|>)\s*([A-Z]{3})\b")
 

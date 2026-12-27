@@ -1,7 +1,10 @@
 """The trips the user turned this on for, in their calendar: the flights, the hotel stays and the itinerary, through the
 calendar plugin's tools (server.yaml's `changes:`; lo9i's docs/plugin-calls.md). background.py compares every minute
 what should be there with what was put (the `events` table), so whatever changed or went is changed or taken out there,
-all of them when it's turned off or the trip is removed. Only events it made are ever touched."""
+all of them when it's turned off or the trip is removed. Only events it made are ever touched.
+
+They go to the calendar the user picked, one for all their trips, never to the calendar plugin's default: until one is
+picked nothing is put anywhere, and picking another moves them there."""
 
 import hashlib
 import json
@@ -15,9 +18,12 @@ from zoneinfo import ZoneInfo
 
 from . import airports, checkin, db, service
 from .online import OnlineError, call, keep, known
+from .service import ValidationError
 from .words import Words
 
 PROBLEM = "calendar:problem"
+# The settings with the calendar picked: its id, and its name with its account.
+PICKED, PICKED_NAME = "calendar", "calendar_name"
 # What the plugin says of an event the user deleted there, or whose calendar it no longer has.
 _GONE = re.compile(r"no event with that id|isn't an id from these calendars|has no such calendar", re.IGNORECASE)
 
@@ -27,8 +33,35 @@ _syncing = threading.Lock()
 Call = Callable[[str, str, dict[str, Any]], dict[str, Any]]
 
 
+def writable(calling: Call | None = None) -> list[dict]:
+    """The calendars events can be added to, each with its `id`, `name` and `account`."""
+    made = (calling or call)("calendar", "list_calendars", {})
+    found = made.get("structured") or json.loads(made["text"])
+    return [c for c in found.get("result", found)["calendars"] if c["writable"]]
+
+
+def picked(conn: sqlite3.Connection) -> str:
+    return db.setting(conn, PICKED)
+
+
+def picked_name(conn: sqlite3.Connection) -> str:
+    """ "Calendar (anibald)"; "" before one is picked."""
+    return db.setting(conn, PICKED_NAME)
+
+
+def pick(conn: sqlite3.Connection, id: str, calling: Call | None = None) -> None:
+    """The next sync moves there what's in another."""
+    found = next((c for c in writable(calling) if c["id"] == id), None)
+    if not found:
+        raise ValidationError(f"no calendar with the id {id!r} that events can be added to", "pick_calendar")
+    db.set_setting(conn, PICKED, id)
+    db.set_setting(conn, PICKED_NAME, f"{found['name']} ({found['account']})" if found["account"] else found["name"])
+
+
 def turn(conn: sqlite3.Connection, trip_id: str, on: bool) -> None:
     service.get_trip(conn, trip_id)
+    if on and not picked(conn):
+        raise ValidationError("the user hasn't picked which calendar their trips go to", "pick_calendar")
     with conn:
         conn.execute("UPDATE trips SET calendar = ? WHERE id = ?", (int(on), trip_id))
     keep(conn, PROBLEM, None)
@@ -78,19 +111,24 @@ def _sync(calling: Call) -> bool:
             for r in conn.execute("SELECT id FROM trips WHERE calendar = 1").fetchall()
             for key, event in events(t, service.get_trip(conn, r["id"])).items()
         }
+        calendar = picked(conn)
         put = {(r["trip_id"], r["key"]): r for r in conn.execute("SELECT * FROM events").fetchall()}
         try:
             for key, row in put.items():
-                if key not in wanted:
+                # One in another calendar goes too, to be put in the one picked.
+                if key not in wanted or (calendar and row["calendar"] != calendar):
                     _delete(calling, row["event_id"])
                     with conn:
                         conn.execute("DELETE FROM events WHERE trip_id = ? AND key = ?", key)
+            if wanted and not calendar:
+                raise OnlineError(t("error_pick_calendar"))
+            put = {key: row for key, row in put.items() if row["calendar"] == calendar}
             for key, event in wanted.items():
                 same = hashlib.sha256(json.dumps(event, sort_keys=True).encode()).hexdigest()
                 if key not in put or put[key]["content"] != same:
-                    id = _write(calling, put[key]["event_id"] if key in put else None, event)
+                    id = _write(calling, put[key]["event_id"] if key in put else None, event, calendar)
                     with conn:
-                        conn.execute("INSERT OR REPLACE INTO events VALUES (?, ?, ?, ?)", (*key, id, same))
+                        conn.execute("INSERT OR REPLACE INTO events VALUES (?, ?, ?, ?, ?)", (*key, id, same, calendar))
         except OnlineError as e:
             keep(conn, PROBLEM, str(e)[:300])
             return False
@@ -101,7 +139,7 @@ def _sync(calling: Call) -> bool:
         conn.close()
 
 
-def _write(calling: Call, id: str | None, event: dict) -> str:
+def _write(calling: Call, id: str | None, event: dict, calendar: str) -> str:
     if id:
         try:
             calling("calendar", "update_event", {"id": id, **event})
@@ -109,7 +147,7 @@ def _write(calling: Call, id: str | None, event: dict) -> str:
         except OnlineError as e:
             if e.status or not _GONE.search(str(e)):
                 raise
-    made = calling("calendar", "create_event", event)
+    made = calling("calendar", "create_event", event | {"calendar": calendar})
     found = made.get("structured") or json.loads(made["text"])
     return found.get("result", found)["id"]
 

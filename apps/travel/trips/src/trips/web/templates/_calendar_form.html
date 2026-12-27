@@ -1,0 +1,18 @@
+{% import "_macros.html" as m %}
+{# Which calendar the trips go to (calendar_sync.py); with `adding`, the trip goes there too. #}
+<div id="form">
+  <h2 id="dialog-title">{{ t('calendar_which') }}</h2>
+  <p class="text-meta">{{ t('calendar_which_hint') }}</p>
+  <form class="fields" hx-post="trips/{{ trip_id }}/calendar/pick" {{ m.redraws() }} hx-disabled-elt="find button[type=submit]">
+    {% if adding %}<input type="hidden" name="adding" value="1">{% endif %}
+    <div class="calendars">
+      {% for c in calendars %}<label class="tick"><input type="radio" name="calendar" value="{{ c.id }}" {{ 'checked' if c.id == picked }} required><span>{{ c.name }} <span class="faint">{{ c.account }}</span></span></label>{% endfor %}
+    </div>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <div class="buttons">
+      <span class="spacer"></span>
+      <button type="button" class="ghost small" onclick="closePanel()">{{ t('cancel') }}</button>
+      <button type="submit" class="primary small" {{ 'disabled' if not calendars }}>{{ t('calendar_off') if adding else t('save') }}</button>
+    </div>
+  </form>
+</div>

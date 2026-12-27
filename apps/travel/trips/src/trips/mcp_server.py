@@ -597,12 +597,25 @@ def save_packing_template(trip_id: str, name: str) -> list[str]:
 
 
 @mcp.tool()
-def set_trip_calendar(trip_id: str, on: bool) -> str:
+def set_trip_calendar(
+    trip_id: str,
+    on: bool,
+    calendar: Annotated[
+        str, Field(description="Which, by its id in the calendar plugin's list_calendars; empty: the one they picked")
+    ] = "",
+) -> str:
     """Keep a trip's flights, hotels and itinerary in the user's calendar, up to date by itself, or take them out. Only
-    when the user asks. Never create those events yourself."""
+    when the user asks. Never create those events yourself. All their trips go to one calendar: ask which when none was
+    picked, never choose it yourself. Giving another moves every trip's events there."""
     with _db() as conn:
+        try:
+            if calendar:
+                calendar_sync.pick(conn, calendar)
+        except OnlineError as e:
+            raise ToolError(f"The calendars couldn't be read: {e}") from None
         calendar_sync.turn(conn, trip_id, on)
-    return "in about a minute they're in the calendar" if on else "in about a minute they're out of the calendar"
+        name = calendar_sync.picked_name(conn)
+    return f"in about a minute they're in {name}" if on else "in about a minute they're out of the calendar"
 
 
 @mcp.tool()

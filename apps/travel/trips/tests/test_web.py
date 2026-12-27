@@ -5,7 +5,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from trips import calendar_sync, packing, places, service, view
+from helpers import CALENDARS
+
+from trips import calendar_sync, db, packing, places, service, view
 from trips.online import OnlineError
 from trips.service import ValidationError
 from trips.web.app import create_app, parse_amount
@@ -223,6 +225,8 @@ def test_the_calendar_button_says_what_it_did_and_whats_there(client, conn, trip
     calls = []
 
     def calling(plugin, tool, arguments):
+        if tool == "list_calendars":
+            return {"structured": {"calendars": CALENDARS}}
         calls.append(tool)
         return {"text": json.dumps({"id": f"e{len(calls)}"}), "structured": None}
 
@@ -231,17 +235,26 @@ def test_the_calendar_button_says_what_it_did_and_whats_there(client, conn, trip
         return r.text, json.loads(r.headers["HX-Trigger"])["trips:told"]
 
     monkeypatch.setattr(calendar_sync, "call", calling)
-    assert "Add to calendar" in client.get("/").text
+    # Which calendar is asked first, by its account, only those that can be written.
+    assert 'hx-get="trips/madrid/calendar?adding=true"' in client.get("/").text
+    form = client.get("/trips/madrid/calendar?adding=true").text
+    assert "Work" in form and "Own" in form and "Holidays" not in form and "checked" not in form
+    assert "Pick which calendar" in client.post("/trips/madrid/calendar?on=true").text and not calls
+    assert "Pick which calendar" in client.post("/trips/madrid/calendar/pick", data={"calendar": "x"}).text
+    r = client.post("/trips/madrid/calendar/pick", data={"calendar": "mac:OWN"})
+    assert "Your trips go to Calendar (Own)." in r.headers["HX-Trigger"] and "Calendar (Own)" in r.text
     assert press("true")[1].startswith("Todavía no hay nada para agregar")
     assert press("false")[1] == "No había nada de este viaje en tu calendario."
     client.post("/trips/madrid/bookings/new", data=FLIGHT)
     client.post("/trips/madrid/itinerary/new", data={"title": "Prado", "date": "2027-05-02"})
     page, told = press("true")
-    assert told == "Se agregaron 2 eventos a tu calendario."
+    assert told == "Se agregaron 2 eventos a Calendar (Own)."
     assert "En tu calendario" in page and "1 vuelo, 0 hoteles, 1 actividad<" in page and ">Quitar</button>" in page
+    r = client.post("/trips/madrid/calendar/pick", data={"calendar": "mac:WORK"})
+    assert "events are now in Calendar (Work)" in r.headers["HX-Trigger"]
     page, told = press("false")
     assert told == "Se quitaron 2 eventos de tu calendario." and "Agregar al calendario" in page
-    assert calls == ["create_event"] * 2 + ["delete_event"] * 2
+    assert calls == (["create_event"] * 2 + ["delete_event"] * 2) * 2
 
 
 def test_a_calendar_that_cant_be_changed_is_said(client, conn, trip, monkeypatch):
@@ -249,6 +262,8 @@ def test_a_calendar_that_cant_be_changed_is_said(client, conn, trip, monkeypatch
         raise OnlineError("calendar is off", 503)
 
     monkeypatch.setattr(calendar_sync, "call", down)
+    assert "couldn&#39;t be read" in client.get("/trips/madrid/calendar").text
+    db.set_setting(conn, "calendar", "mac:OWN")
     client.post("/trips/madrid/bookings/new", data=FLIGHT)
     r = client.post("/trips/madrid/calendar?on=true")
     assert "couldn't be updated now" in r.headers["HX-Trigger"] and "calendar is off" in r.text

@@ -2,9 +2,10 @@ import asyncio
 import json
 
 import pytest
+from helpers import CALENDARS
 from mcp import Client
 
-from trips import rates
+from trips import calendar_sync, rates
 from trips.mcp_server import mcp
 from trips.online import OnlineError
 
@@ -117,6 +118,8 @@ def test_places_packing_and_other_currencies(monkeypatch):
 
     monkeypatch.setattr(rates, "read", offline)
     monkeypatch.delenv("TRIPS_SHARE_URL", raising=False)
+    calendars = {"structured": {"calendars": CALENDARS}}
+    monkeypatch.setattr(calendar_sync, "call", lambda *_: calendars)
     results = call(
         ("add_trip", {"name": "Chile", "start_date": "2027-01-06", "end_date": "2027-01-10"}),
         ("save_place", {"trip_id": "chile", "name": "Bar Liguria", "kind": "food"}),
@@ -125,7 +128,7 @@ def test_places_packing_and_other_currencies(monkeypatch):
         ("update_packing_item", {"id": 1}),
         ("save_packing_template", {"trip_id": "chile", "name": "Summer"}),
         ("add_expense", {"trip_id": "chile", "description": "Dinner", "amount": 9500, "currency": "CLP"}),
-        ("set_trip_calendar", {"trip_id": "chile", "on": True}),
+        ("set_trip_calendar", {"trip_id": "chile", "on": True, "calendar": "mac:OWN"}),
         ("share_trip", {"trip_id": "chile"}),
         ("get_trip", {"id": "chile"}),
         ("remove_place", {"id": 1}),

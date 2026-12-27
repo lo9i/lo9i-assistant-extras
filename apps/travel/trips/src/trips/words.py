@@ -265,12 +265,19 @@ TEXTS = {
         "calendar_hotels_other": "{n} hotels",
         "calendar_activities_one": "{n} activity",
         "calendar_activities_other": "{n} activities",
-        "calendar_added_one": "{n} event was added to your calendar.",
-        "calendar_added_other": "{n} events were added to your calendar.",
+        "calendar_added_one": "{n} event was added to {calendar}.",
+        "calendar_added_other": "{n} events were added to {calendar}.",
         "calendar_added_none": "Nothing to add yet: what you add to the trip with a date goes into your calendar.",
         "calendar_removed_one": "{n} event was removed from your calendar.",
         "calendar_removed_other": "{n} events were removed from your calendar.",
         "calendar_removed_none": "There was nothing of this trip in your calendar.",
+        "calendar_which": "Which calendar?",
+        "calendar_which_hint": "For all your trips. Those already in another calendar move to the one you pick.",
+        "calendar_change": "Change the calendar",
+        "calendar_picked": "Your trips go to {calendar}.",
+        "calendar_moved": "Your trips' events are now in {calendar}.",
+        "calendar_unread": "Your calendars couldn't be read. {why}",
+        "error_pick_calendar": "Pick which calendar your trips go to.",
         "calendar_later": "The calendar couldn't be updated now; it's tried again by itself.",
         "calendar_problem": "The calendar couldn't be updated; it's tried again by itself. {why}",
         "share": "Share",
@@ -604,12 +611,19 @@ TEXTS = {
         "calendar_hotels_other": "{n} hoteles",
         "calendar_activities_one": "{n} actividad",
         "calendar_activities_other": "{n} actividades",
-        "calendar_added_one": "Se agregó {n} evento a tu calendario.",
-        "calendar_added_other": "Se agregaron {n} eventos a tu calendario.",
+        "calendar_added_one": "Se agregó {n} evento a {calendar}.",
+        "calendar_added_other": "Se agregaron {n} eventos a {calendar}.",
         "calendar_added_none": "Todavía no hay nada para agregar: lo que sumes al viaje con fecha va a tu calendario.",
         "calendar_removed_one": "Se quitó {n} evento de tu calendario.",
         "calendar_removed_other": "Se quitaron {n} eventos de tu calendario.",
         "calendar_removed_none": "No había nada de este viaje en tu calendario.",
+        "calendar_which": "¿Qué calendario?",
+        "calendar_which_hint": "Para todos tus viajes. Los que ya están en otro calendario pasan al que elijas.",
+        "calendar_change": "Cambiar el calendario",
+        "calendar_picked": "Tus viajes van a {calendar}.",
+        "calendar_moved": "Los eventos de tus viajes ahora están en {calendar}.",
+        "calendar_unread": "No se pudieron leer tus calendarios. {why}",
+        "error_pick_calendar": "Elige a qué calendario van tus viajes.",
         "calendar_later": "No se pudo actualizar el calendario ahora; se intenta de nuevo solo.",
         "calendar_problem": "No se pudo actualizar el calendario; se intenta de nuevo solo. {why}",
         "share": "Compartir",
@@ -749,9 +763,9 @@ class Words:
         """What a trip has in the calendar (calendar_sync.there): "2 flights, 0 hotels, 0 activities"."""
         return ", ".join(self.count(f"calendar_{kind}", n) for kind, n in there.items())
 
-    def count(self, key: str, n: int) -> str:
+    def count(self, key: str, n: int, **values: str) -> str:
         """`key`_one or `key`_other, by n."""
-        return self(f"{key}_{'one' if n == 1 else 'other'}", n=str(n))
+        return self(f"{key}_{'one' if n == 1 else 'other'}", n=str(n), **values)
 
     def moment(self, local: str | None, year: bool = False) -> str:
         """2027-01-04T20:00 -> "Mon 4 Jan 20:00"."""

@@ -45,6 +45,7 @@ def get(conn: sqlite3.Connection, id: str) -> tuple[dict, dict]:
         "entry": entry.notes(conn, trip),
         "packing": packing.of(conn, id),
         "in_calendar": there,
+        "calendar_name": calendar_sync.picked_name(conn),
         # Turned off with events still there, they couldn't be taken out yet.
         "calendar_problem": calendar_sync.problem(conn) if trip["calendar"] or any(there.values()) else None,
         "share_link": share.link(share.token_of(conn, id)),

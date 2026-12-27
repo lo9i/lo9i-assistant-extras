@@ -343,7 +343,9 @@ def _saved(
     counts; the popup closes (base.html)."""
     t = _words(request)
     response = _page(request, conn, trip_id)
-    response.headers["HX-Trigger"] = json.dumps({"trips:told": t(done, **says) if n is None else t.count(done, n)})
+    response.headers["HX-Trigger"] = json.dumps(
+        {"trips:told": t(done, **says) if n is None else t.count(done, n, **says)}
+    )
     return response
 
 
@@ -632,11 +634,54 @@ def _more_routes(app: FastAPI) -> None:
     @app.post("/trips/{id}/calendar", response_class=HTMLResponse)
     def in_calendar(request: Request, id: str, on: bool) -> HTMLResponse:
         with _db() as conn:
-            n = calendar_sync.switch(conn, id, on)
-            if calendar_sync.problem(conn):
+            try:
+                return switched(request, conn, id, on)
+            except ValidationError as e:
+                return calendars(request, conn, id, True, e)
+
+    def switched(request: Request, conn: sqlite3.Connection, id: str, on: bool) -> HTMLResponse:
+        n = calendar_sync.switch(conn, id, on)
+        if calendar_sync.problem(conn):
+            return _saved(request, conn, id, "calendar_later")
+        done, name = "calendar_added" if on else "calendar_removed", calendar_sync.picked_name(conn)
+        return _saved(request, conn, id, done if n else f"{done}_none", n or None, calendar=name)
+
+    def calendars(request: Request, conn: sqlite3.Connection, id: str, adding: bool, error: Any = None) -> HTMLResponse:
+        found = []
+        try:
+            found = calendar_sync.writable()
+        except OnlineError as e:
+            error = TripsError(_words(request)("calendar_unread", why=str(e)))
+        ctx = {"trip_id": id, "adding": adding, "calendars": found, "picked": calendar_sync.picked(conn)}
+        return _panel(request, "_calendar_form.html", {}, error, **ctx)
+
+    @app.get("/trips/{id}/calendar", response_class=HTMLResponse)
+    def which_calendar(request: Request, id: str, adding: bool = False) -> HTMLResponse:
+        with _db() as conn:
+            service.get_trip(conn, id)
+            return calendars(request, conn, id, adding)
+
+    @app.post("/trips/{id}/calendar/pick", response_class=HTMLResponse)
+    async def pick_calendar(request: Request, id: str) -> HTMLResponse:
+        form = await _form(request, ("calendar", "adding"))
+        return await asyncio.to_thread(picked_calendar, request, id, form["calendar"], bool(form["adding"]))
+
+    def picked_calendar(request: Request, id: str, calendar: str, adding: bool) -> HTMLResponse:
+        """The calendar for every trip; those that were in another move there now."""
+        with _db() as conn:
+            before = calendar_sync.picked(conn)
+            try:
+                calendar_sync.pick(conn, calendar)
+            except (ValidationError, OnlineError) as e:
+                error = e if isinstance(e, ValidationError) else TripsError(str(e))
+                return calendars(request, conn, id, adding, error)
+            if adding:
+                return switched(request, conn, id, True)
+            moves = calendar != before and any(t["calendar"] for t in service.list_trips(conn))
+            if not calendar_sync.sync(calendar_sync.call):
                 return _saved(request, conn, id, "calendar_later")
-            done = "calendar_added" if on else "calendar_removed"
-            return _saved(request, conn, id, done, n) if n else _saved(request, conn, id, f"{done}_none")
+            done = "calendar_moved" if moves else "calendar_picked"
+            return _saved(request, conn, id, done, calendar=calendar_sync.picked_name(conn))
 
     def sharing(
         request: Request, conn: sqlite3.Connection, id: str, v: dict | None = None, error: TripsError | None = None
