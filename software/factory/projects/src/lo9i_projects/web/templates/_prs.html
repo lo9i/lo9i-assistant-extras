@@ -8,7 +8,9 @@
    (base.html's addressPr), which asks lo9i's web app to have the agent work on them. A click on one opens it on GitHub, in a new tab. What GitHub says was written by
    others: it's only shown, escaped.
    Beside the switch, the filters (base.html's filterPrs): a search, only those marked Hotfix, a review and checks. They
-   hide rows already here, each row saying in its data-* what they match, and are kept per project in the browser. #}
+   hide rows already here, each row saying in its data-* what they match, and are kept per project in the browser.
+   What Claude Code does on one (base.html's showWork, which asks lo9i's web app) shows before Address: Working…, then Done or Failed and
+   when. While it works, Address is Open: it opens that conversation, and starts nothing. #}
 {% set reviews = {'approved': ' pill--ok', 'changes requested': ' pill--danger', 'review required': ''} %}
 {% set checks = {'passing': ' pill--ok', 'failing': ' pill--danger', 'pending': ''} %}
 <section class="table-card card" id="prs" data-project="{{ project.name }}" data-folder="{{ project.path }}"
@@ -74,7 +76,7 @@
           <td class="status nowrap">{% if x.checks in checks %}<span class="pill{{ checks[x.checks] }}"{% if x.failed_checks %} title="{{ x.failed_checks | join('\n') }}"{% endif %}>{{ t('checks_' + x.checks) }}</span>{% if x.failed_checks %} <span class="failed text-meta" title="{{ x.failed_checks | join('\n') }}">{{ x.failed_checks | join(', ') }}</span>{% endif %}{% else %}<span class="muted small">—</span>{% endif %}</td>
           {% if scope != 'mine' %}<td class="hide-narrow author text-label" title="{{ x.author }}">{{ x.author or '—' }}</td>{% endif %}
           <td class="hide-narrow updated nowrap text-meta">{{ t.ago(x.updated) if x.updated else '—' }}</td>
-          <td class="address nowrap">{% if x.to_address %}<button class="small" data-ref="{{ x.ref }}" data-title="{{ x.title }}" data-url="{{ x.url }}" title="{{ t('address_hint') }}" onclick="addressPr(this)">{{ t('address') }}</button>{% endif %}</td>
+          <td class="address nowrap" data-work="{{ x.url }}"><button type="button" class="work" title="{{ t('work_open') }}" onclick="openWork(this)" hidden></button>{% if x.to_address %}<button class="small" data-ref="{{ x.ref }}" data-title="{{ x.title }}" data-url="{{ x.url }}" title="{{ t('address_hint') }}" onclick="addressPr(this)">{{ t('address') }}</button>{% endif %}</td>
         </tr>
         {% else %}
         <tr><td class="empty muted" colspan="{{ 7 if scope == 'mine' else 8 }}">{{ t('prs_empty_mine' if scope == 'mine' else 'prs_empty') }}</td></tr>

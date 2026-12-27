@@ -391,11 +391,19 @@ a.row-button { text-decoration: none; }
 #prs th:last-child, #prs td:last-child { padding-right: 24px; }
 #prs td.address { padding-top: 6px; padding-bottom: 6px; text-align: right; }
 .address button.small { min-height: 28px; padding: 2px 10px; }
+/* What Claude Code does on it, before Address: a pill that opens its conversation, turning while it works. */
+.address .work { margin: 0 8px 0 0; border: 0; cursor: pointer; min-height: 0; }
+.address .work[hidden] { display: none; }
+.address .work:last-child { margin-right: 0; }
+.address .work:hover { filter: brightness(1.15); }
+.address .work[data-working]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: work-turn 0.9s linear infinite; }
+@keyframes work-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .address .work[data-working]::before { animation: none; } }
 /* As the card narrows, the title keeps its room: first Updated goes (they're in its order), then the author and
    the failed checks' names, which still show when Failing is pointed at. */
 #prs { container-type: inline-size; }
 @container (max-width: 1000px) { #prs .updated { display: none; } }
-@container (max-width: 800px) { #prs .failed, #prs .author { display: none; } }
+@container (max-width: 800px) { #prs .failed, #prs .author, #prs .work .when { display: none; } }
 #prs td.author { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Its filters keep to the switch's row: the title and the search give way first, then the hint. */
 #prs .toolbar { flex-wrap: nowrap; }

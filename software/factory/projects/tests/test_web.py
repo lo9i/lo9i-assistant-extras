@@ -639,6 +639,19 @@ def test_each_pull_request_says_its_review_and_its_checks(client, repo, monkeypa
     assert 'data-ref="me/app#9"' in client.get("/details/prs", params={"p": "App"}).text
 
 
+def test_each_pull_request_has_the_place_for_what_claude_code_does_on_it(client, repo, monkeypatch):
+    """lo9i's web app says how it goes, by the pull request's link (base.html's showWork); hidden until it does."""
+    _linked(client, repo)
+    url = "https://github.com/me/app/pull/9"
+    waiting = tickets.PullRequest("#9", "T", "ana", False, "", url, "changes requested", "passing", (), "me/app#9")
+    approved = tickets.PullRequest("#9", "T", "ana", False, "", url, "approved", "passing", (), "me/app#9")
+    monkeypatch.setattr(tickets, "open_prs", lambda project, mine: [waiting, approved])
+    rows = client.get("/details/prs", params={"p": "App"}).text.split("<tbody>")[1].split("<tr ")[1:-1]
+    # Also on one with nothing left to address: how the work on it ended still shows.
+    assert [f'data-work="{url}"' in row and 'onclick="openWork(this)" hidden' in row for row in rows] == [True, True]
+    assert [">Address<" in row for row in rows] == [True, False]
+
+
 def test_each_pull_request_says_the_branch_it_goes_into(client, repo, monkeypatch):
     _linked(client, repo)
     found = [
