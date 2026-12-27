@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -65,6 +65,11 @@ DECIMAL = re.compile(r"\d+([.,]\d{1,2})?")
 Part = Literal["bookings", "itinerary", "expenses", "spots"]
 # The map's keys (places.trip_map) that are a part with its form.
 PARTS_ON_MAP = ("bookings/", "itinerary/", "spots/")
+# What the page shows of what's saved (_stamp).
+STAMPED = (
+    "trips", "bookings", "itinerary", "expenses", "spots", "packing", "packing_templates", "documents", "dismissed",
+    "airlines", "baggage",
+)  # fmt: skip
 # Up to this many days, the itinerary shows those with nothing planned too.
 EVERY_DAY = 21
 
@@ -261,6 +266,32 @@ def _watching(conn: sqlite3.Connection, trip: dict) -> str | None:
     return status.problem(conn) or (None if all(status.number(b) for b in coming) else "number")
 
 
+def _stamp(conn: sqlite3.Connection) -> str:
+    """Another one whenever something the user or the assistant saved changes, for the page to draw itself again
+    (ask.js). What's read outside isn't in it, but how the flights go is."""
+    digest = hashlib.sha256()
+    for table in STAMPED:
+        digest.update(repr([tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY rowid")]).encode())
+    digest.update(repr([tuple(r) for r in conn.execute("SELECT booking_id, state FROM flight_status")]).encode())
+    return digest.hexdigest()[:16]
+
+
+def ask_context_text(trip: dict) -> str:
+    """The trip picked, for the assistant: enough to know which it is; its tools have the rest."""
+    lines = [f"The trip picked on the Trips page: {trip['name']} (id: {trip['id']})."]
+    if trip["destination"]:
+        lines.append(f"Destination: {trip['destination']}.")
+    if trip["start_date"] or trip["end_date"]:
+        lines.append(f"Dates: {trip['start_date'] or '?'} to {trip['end_date'] or '?'}.")
+    if trip["travelers"]:
+        lines.append(f"Travelers: {', '.join(trip['travelers'])}.")
+    for b in trip["bookings"]:
+        route = f" {b['from_airport'] or '?'} to {b['to_airport'] or '?'}" if b["type"] == "flight" else ""
+        when = " ".join(filter(None, (b["start_date"], b["start_time"])))
+        lines.append(f"Booking {b['id']}: {b['type']}, {b['provider']}{route}{', ' + when if when else ''}.")
+    return "\n".join(lines)
+
+
 def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HTMLResponse:
     # Kept for the reminders, which nobody asks for.
     if asked := request.query_params.get("lang"):
@@ -268,7 +299,7 @@ def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HT
     trips = service.list_trips(conn)
     if trip_id is None and trips:
         trip_id = trips[0]["id"]
-    ctx: dict[str, Any] = {"t": _words(request), "trips": trips, "trip": None}
+    ctx: dict[str, Any] = {"t": _words(request), "trips": trips, "trip": None, "stamp": _stamp(conn)}
     if trip_id:
         t = ctx["t"]
         trip, found = view.get(conn, trip_id)
@@ -316,6 +347,18 @@ def _trip_routes(app: FastAPI) -> None:
     @app.get("/airports")
     def find_airports(q: str = "") -> JSONResponse:
         return JSONResponse(airports.search(q))
+
+    @app.get("/changes")
+    def changes() -> JSONResponse:
+        """Whether what the page shows is still what's saved, and the trips there are (ask.js)."""
+        with _db() as conn:
+            return JSONResponse({"stamp": _stamp(conn), "trips": [t["id"] for t in service.list_trips(conn)]})
+
+    @app.get("/trips/{id}/ask-context", response_class=PlainTextResponse)
+    def ask_context(id: str) -> str:
+        """Sent with a question from lo9i's Ask card (ask.js, lo9i's docs/ask-card.md)."""
+        with _db() as conn:
+            return ask_context_text(service.get_trip(conn, id))
 
     @app.get("/new", response_class=HTMLResponse)
     def new(request: Request) -> HTMLResponse:

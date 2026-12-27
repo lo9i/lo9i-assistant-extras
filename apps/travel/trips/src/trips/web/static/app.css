@@ -254,7 +254,13 @@ button.primary:disabled:hover { filter: none; }
 .card.blank p { margin: 0; }
 
 /* The trips in a row, when there are several, and the picked one under them, which scrolls. */
-.screen { display: flex; flex-direction: column; gap: 16px; padding: 0 16px 8px; height: calc(100dvh - 58px); }
+.screen { display: flex; flex-direction: column; gap: 16px; padding: 0 16px 8px; flex: 1; min-height: 0; }
+/* The page fills the window: its title, the trip, and lo9i's Ask card under it (ask.js), as tall as its answer. */
+main { display: flex; flex-direction: column; height: 100dvh; }
+main > .page-head { width: 100%; }
+main > .page-head, .ask-slot { flex: none; }
+.ask-slot { padding: 4px 16px 12px; }
+.ask-slot:empty { display: none; }
 .screen > * + * { margin-top: 0; }
 .trips { flex: none; display: flex; gap: 10px; overflow-x: auto; }
 .trip { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; container-type: inline-size; }
@@ -461,7 +467,11 @@ form[data-type="other"] [data-for]:not([data-for~="other"]) { display: none; }
 /* Narrow, one under another, and the page scrolls: the trips in a row to swipe, the picked one below. */
 @container (max-width: 640px) { .parts { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) {
-  .screen { height: auto; }
+  main { height: auto; }
+  .screen { flex: none; }
+  /* Under the title: after everything else it would be too far down. */
+  .screen { order: 1; }
+  .ask-slot { padding: 4px 16px 16px; }
   .trip-card { flex: 0 0 240px; }
   .trip { flex: none; overflow: visible; }
   #map { height: 240px; }

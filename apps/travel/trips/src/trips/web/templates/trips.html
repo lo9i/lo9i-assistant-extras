@@ -7,7 +7,7 @@
   <h1>{{ t('title') }}</h1>
   <div class="page-actions"><button class="primary" {{ m.opens('new') }}>{{ t('new_trip') }}</button></div>
 </header>
-<section id="screen" class="screen">
+<section id="screen" class="screen" data-stamp="{{ stamp }}">
   {% if trips %}
   {% if trips | length > 1 %}<nav class="trips" aria-label="{{ t('your_trips') }}">{% for r in trips %}{% include "_card.html" %}{% endfor %}</nav>{% endif %}
   <div class="trip" id="trip" data-trip="{{ trip.id }}">
@@ -30,5 +30,7 @@
   <section class="card blank"><p class="muted">{{ t('empty') }}</p></section>
   {% endif %}
 </section>
+{# lo9i's Ask card, about the trip picked (ask.js): outside #screen, so drawing it again keeps the card and its answer. #}
+<div id="ask" class="ask-slot"></div>
 <dialog id="dialog" class="modal" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
 {% endblock %}

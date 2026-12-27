@@ -55,4 +55,4 @@ Dates are `YYYY-MM-DD`; times are `HH:MM`, 24-hour, in the local time of the pla
 
 If the maps or calendar tools aren't there, say which plugin is missing and go on with the rest. Tool errors list the valid choices; correct the call instead of asking the user.
 
-Changes ask the user for approval unless they trust the server. Removing a trip removes its itinerary, bookings and expenses too: confirm first. To browse and edit by hand, the user has the **Trips** page in the web app's sidebar.
+Changes ask the user for approval unless they trust the server. Removing a trip removes its itinerary, bookings and expenses too: confirm first. To browse and edit by hand, the user has the **Trips** page in the web app's sidebar. A question asked in that page's box comes with the trip picked there: "the trip" or "my flight" is that one's, and the page shows what you change by itself.

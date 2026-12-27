@@ -229,3 +229,33 @@ def test_a_past_trip_says_what_it_was(client, conn, trip):
     assert 'class="summary"' not in client.get("/trips/madrid").text
     service.update_trip(conn, "madrid", status="done")
     assert 'class="summary"' in client.get("/trips/madrid").text
+
+
+def test_the_ask_card_knows_the_picked_trip(client, conn, trip):
+    service.update_trip(conn, "madrid", travelers=["Ana"])
+    client.post("/trips/madrid/bookings/new", data=FLIGHT)
+    page = client.get("/").text
+    # Outside #screen, which is drawn again with each change.
+    assert re.search(r'</section>\s*<div id="ask" class="ask-slot"></div>\s*<dialog', page)
+    assert 'src="/_lo9i/ask-card.js"' in page and "static/ask.js?v=" in page
+    context = client.get("/trips/madrid/ask-context").text
+    assert context.startswith("The trip picked on the Trips page: Madrid (id: madrid).")
+    assert "Travelers: Ana." in context and "Booking 1: flight, Iberia EZE to MAD, 2027-05-01 21:30." in context
+    assert "ABC123" not in context
+    assert client.get("/trips/nowhere/ask-context").status_code == 404
+
+
+def test_the_page_knows_when_something_it_shows_changed(client, conn, trip):
+    def stamp() -> str:
+        return client.get("/changes").json()["stamp"]
+
+    drawn = stamp()
+    assert f'data-stamp="{drawn}"' in client.get("/").text and stamp() == drawn
+    assert client.get("/changes").json()["trips"] == ["madrid"]
+    service.update_trip(conn, "madrid", notes="Bring adapters")
+    changed = stamp()
+    assert changed != drawn
+    client.post("/trips/madrid/packing/add", data={"item": "Socks"})
+    assert stamp() != changed
+    service.remove_trip(conn, "madrid")
+    assert client.get("/changes").json()["trips"] == [] and client.get("/").status_code == 200
