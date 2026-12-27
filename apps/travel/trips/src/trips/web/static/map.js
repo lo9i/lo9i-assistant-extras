@@ -64,7 +64,7 @@
     if (view === "all" || tabs.hidden) data.bounds.forEach((point) => bounds.extend(point));
     else there.forEach((p) => bounds.extend([p.lat, p.lon]));
     // Not animated: Leaflet fails when the map is removed halfway, as picking another trip does.
-    if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13, animate: false });
+    if (bounds.isValid()) map.fitBounds(bounds, { paddingTopLeft: [100, 40], paddingBottomRight: [60, 40], maxZoom: 13, animate: false });
   }
 
   function draw(layer, data) {

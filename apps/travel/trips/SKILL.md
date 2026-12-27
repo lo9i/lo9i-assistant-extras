@@ -14,6 +14,7 @@ The data lives in the `trips` MCP server; its tools are named `mcp__trips__<tool
 - **Going to the airport**: a flight's `leave` says when to leave (`leave_at`, local to the airport), from home or the trip's hotel: the drive with traffic plus the time wanted at the airport (1.5 hours domestic, 2.5 international, or the flight's `airport_hours`).
 - **How a flight goes**: its `status`, from the day before to landing: delay in minutes, gate, terminal, canceled. It needs the flight number with its airline's code and the key in the plugin's settings.
 - **Baggage**: a flight's `baggage` has its airline's limits (personal item, carry-on, checked bag), what each fare includes, the `source` and the day it was checked; each bag's `included` is by the flight's `fare`, null when it depends on it. Null means nobody read the airline's rules yet.
+- **To do**: `todos.open` is what the trip still lacks (hotel nights, a flight's number, code or fare, documents, visas, check-in, packing), worked out by itself: it goes once the data is there. `todos.dismissed` is what the user said isn't needed.
 - **Weather**: `get_trip`'s `weather`, by day; `usual: true` is what those days are like, not a forecast.
 - **Saved places** (`spots`): restaurants and sights they may go to, pins on the map until they're put on a day.
 - **Packing**: a checklist per trip, and templates to use again.

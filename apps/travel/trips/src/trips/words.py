@@ -295,6 +295,27 @@ TEXTS = {
         "bag_source": "Airline's rules",
         "bag_checked": "checked {when}",
         "bag_missing": "Ask the assistant to look up {airline}'s baggage rules.",
+        "todos": "To do",
+        "todos_none": "Nothing left to do.",
+        "todo_dismiss": "Not needed",
+        "todo_restore": "Show hidden ({n})",
+        "todo_hotel": "Book a hotel in {place}",
+        "todo_hotel_unknown": "Book a hotel",
+        "todo_flight": "Complete {flight}",
+        "todo_lacks": "Add its {names}",
+        "todo_flight_number": "flight number",
+        "todo_confirmation_code": "confirmation code",
+        "todo_fare": "fare",
+        "todo_checkin": "Check in for {flight}",
+        "todo_opens": "opens {when}",
+        "todo_open": "open now",
+        "todo_document": "{name}'s document",
+        "todo_document_missing": "not added yet",
+        "todo_entry": "Paperwork for {name}",
+        "todo_packing": "Pack",
+        "todo_left_one": "1 item left",
+        "todo_left_other": "{n} items left",
+        "todo_no_list": "no list yet",
     },
     "es": {
         "title": "Viajes",
@@ -584,6 +605,27 @@ TEXTS = {
         "bag_source": "Reglas de la aerolínea",
         "bag_checked": "revisadas el {when}",
         "bag_missing": "Pídele al asistente que busque las reglas de equipaje de {airline}.",
+        "todos": "Pendientes",
+        "todos_none": "No queda nada pendiente.",
+        "todo_dismiss": "No hace falta",
+        "todo_restore": "Mostrar ocultos ({n})",
+        "todo_hotel": "Reservar hotel en {place}",
+        "todo_hotel_unknown": "Reservar hotel",
+        "todo_flight": "Completar {flight}",
+        "todo_lacks": "Falta: {names}",
+        "todo_flight_number": "número de vuelo",
+        "todo_confirmation_code": "código de reserva",
+        "todo_fare": "tarifa",
+        "todo_checkin": "Check-in de {flight}",
+        "todo_opens": "abre el {when}",
+        "todo_open": "ya está abierto",
+        "todo_document": "Documento de {name}",
+        "todo_document_missing": "todavía no está cargado",
+        "todo_entry": "Trámite de {name}",
+        "todo_packing": "Armar la valija",
+        "todo_left_one": "falta 1 cosa",
+        "todo_left_other": "faltan {n} cosas",
+        "todo_no_list": "todavía sin lista",
     },
 }
 MONTHS = {
@@ -793,6 +835,28 @@ class Words:
         """A day's, in words, for its icon."""
         said = [self(f"w_{day['kind']}"), self("weather_rain", n=str(day["rain"])) if day["rain"] else ""]
         return ". ".join(p for p in (*said, self("weather_usual_hint") if day["usual"] else "") if p)
+
+    def todo(self, item: dict, trip: dict) -> dict[str, str]:
+        """What's to be done (todos.py) and, under it, what about it."""
+        kind = item["kind"]
+        if "booking" in item:
+            flight = self.flight(next(b for b in trip["bookings"] if b["id"] == item["booking"]))
+            if kind == "flight":
+                detail = self("todo_lacks", names=", ".join(self(f"todo_{k}") for k in item["lacks"]))
+            else:
+                opens = item["opens_at"]
+                detail = self("todo_opens", when=self.moment(opens)) if opens else self("todo_open")
+            return {"title": self(f"todo_{kind}", flight=flight), "detail": detail}
+        if kind == "hotel":
+            title = self("todo_hotel", place=item["place"]) if item["place"] else self("todo_hotel_unknown")
+            return {"title": title, "detail": self.count("nights", item["nights"])}
+        if kind == "packing":
+            detail = self.count("todo_left", item["left"]) if item["left"] else self("todo_no_list")
+            return {"title": self("todo_packing"), "detail": detail}
+        if kind == "entry":
+            return {"title": self("todo_entry", name=item["traveler"]), "detail": self.entry(item | {"days": None})}
+        problem = {"missing": "todo_document_missing", "expired": "doc_expired", "soon": "doc_soon"}[item["problem"]]
+        return {"title": self("todo_document", name=item["traveler"]), "detail": self(problem)}
 
     def bag(self, bag: dict) -> str:
         """55×35×25 cm · 10 kg."""

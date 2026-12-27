@@ -192,6 +192,12 @@ MIGRATIONS = (
     );
     ALTER TABLE bookings ADD COLUMN fare TEXT NOT NULL DEFAULT '';
     """,
+    # 4: what the user said a trip doesn't need (todos.py).
+    """
+    CREATE TABLE dismissed (
+        trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE, key TEXT NOT NULL, PRIMARY KEY (trip_id, key)
+    );
+    """,
 )
 _ROUTE = re.compile(r"\b([A-Z]{3})\s*(?:→|->|–|-|>)\s*([A-Z]{3})\b")
 

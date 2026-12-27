@@ -1,0 +1,28 @@
+{# What the trip still lacks (todos.py): each opens the form that solves it, or is said not to be needed. #}
+{% set url = 'trips/' ~ trip.id %}
+{% if trip.todos.open or trip.todos.dismissed %}
+<section class="card part-card" id="todos">
+  <header><h2 class="text-heading">{{ t('todos') }}{% if trip.todos.open %} <span class="text-caption">{{ trip.todos.open | length }}</span>{% endif %}</h2>
+    {% if trip.todos.dismissed %}<button class="ghost small" hx-post="{{ url }}/todos/restore" {{ m.redraws() }}>{{ t('todo_restore', n=trip.todos.dismissed | length | string) }}</button>{% endif %}
+  </header>
+  {% if trip.todos.open %}
+  <ul class="todos">
+    {% for d in trip.todos.open %}
+    {% set opens = {
+      'flight': url ~ '/bookings/' ~ d.booking, 'checkin': url ~ '/bookings/' ~ d.booking,
+      'hotel': url ~ '/bookings/new?type=hotel&start=' ~ (d.start_date or '') ~ '&end=' ~ (d.end_date or ''),
+      'document': url ~ '/document?traveler=' ~ (d.traveler or '') | urlencode, 'entry': url ~ '/document?traveler=' ~ (d.traveler or '') | urlencode,
+    }.get(d.kind) %}
+    {% set said = t.todo(d, trip) %}
+    <li>
+      <button class="entry" type="button" {% if opens %}{{ m.opens(opens) }}{% else %}onclick="document.getElementById('packing').scrollIntoView({ behavior: 'smooth' })"{% endif %}>
+        <span class="dot kind-{{ {'flight': 'flight', 'checkin': 'flight', 'hotel': 'hotel'}.get(d.kind, 'other') }}">{{ m.icon({'flight': 'flight', 'checkin': 'check', 'hotel': 'hotel', 'packing': 'bag_checked_bag'}.get(d.kind, 'people')) }}</span>
+        <span class="what"><strong>{{ said.title }}</strong><span class="text-caption {{ 'over' if d.problem == 'expired' else 'warn' if d.problem == 'soon' or d.kind == 'entry' }}">{% if d.country %}<span data-country="{{ d.country }}">{{ d.country }}</span>: {% endif %}{{ said.detail }}</span></span>
+      </button>
+      <button class="icon-button" type="button" hx-post="{{ url }}/todos/dismiss" hx-vals='{{ {'key': d.key} | tojson }}' {{ m.redraws() }} title="{{ t('todo_dismiss') }}" aria-label="{{ t('todo_dismiss') }}: {{ said.title }}">{{ m.icon('close') }}</button>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-caption">{{ t('todos_none') }}</p>{% endif %}
+</section>
+{% endif %}

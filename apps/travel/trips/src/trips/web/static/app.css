@@ -253,17 +253,17 @@ button.primary:disabled:hover { filter: none; }
 .card.blank { flex: 1; padding: 32px 24px; text-align: center; }
 .card.blank p { margin: 0; }
 
-/* The trips to the left, the picked one beside them; each scrolls on its own. */
-.screen { display: flex; gap: 16px; padding: 0 16px 8px; height: calc(100dvh - 58px); }
+/* The trips in a row, when there are several, and the picked one under them, which scrolls. */
+.screen { display: flex; flex-direction: column; gap: 16px; padding: 0 16px 8px; height: calc(100dvh - 58px); }
 .screen > * + * { margin-top: 0; }
-.trips { flex: 0 0 270px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding-bottom: 8px; }
-.trip { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; container-type: inline-size; }
+.trips { flex: none; display: flex; gap: 10px; overflow-x: auto; }
+.trip { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; container-type: inline-size; }
 .trip > * { flex: none; }
 .parts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .stack > * + * { margin-top: 0; }
 
-.trip-card { flex: none; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 5px; padding: 11px 14px 11px 16px; text-align: left; white-space: normal; font-weight: 400; box-shadow: inset 3px 0 0 var(--phase); overflow: hidden; }
+.trip-card { flex: 0 0 270px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 5px; padding: 11px 14px 11px 16px; text-align: left; white-space: normal; font-weight: 400; box-shadow: inset 3px 0 0 var(--phase); overflow: hidden; }
 .trip-card:hover { background: var(--color-bg-card-hover); }
 .trip-card.selected { background: color-mix(in srgb, var(--color-text-primary) 9%, transparent); border-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent); }
 .trip-card .line { justify-content: space-between; }
@@ -377,6 +377,12 @@ li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px;
 .route .air i { width: 100%; border-top: 2px dashed color-mix(in srgb, var(--upcoming) 55%, transparent); }
 .checkin .icon { margin-right: 4px; }
 
+#todos { grid-column: 1 / -1; }
+.todos { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2px 16px; margin: 0; padding: 0; list-style: none; }
+.todos li { display: flex; align-items: center; min-width: 0; }
+.todos .entry { padding-left: 4px; }
+.todos .entry .what { padding-top: 0; }
+.todos .entry::before { display: none; }
 .bags { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px 12px; margin: 0; padding: 0; list-style: none; }
 .bags li { display: flex; flex-direction: column; min-width: 0; }
 .bags .text-meta { display: flex; align-items: center; gap: 5px; }
@@ -455,8 +461,7 @@ form[data-type="other"] [data-for]:not([data-for~="other"]) { display: none; }
 /* Narrow, one under another, and the page scrolls: the trips in a row to swipe, the picked one below. */
 @container (max-width: 640px) { .parts { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) {
-  .screen { flex-direction: column; height: auto; }
-  .trips { flex: none; flex-direction: row; overflow-x: auto; }
+  .screen { height: auto; }
   .trip-card { flex: 0 0 240px; }
   .trip { flex: none; overflow: visible; }
   #map { height: 240px; }

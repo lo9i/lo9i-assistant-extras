@@ -3,7 +3,7 @@
   <header>
     <div>
       <h2>{{ trip.name }} <span class="pill phase">{{ t.countdown(trip) }}</span> <span class="pill">{{ t('status_' ~ trip.status) }}</span></h2>
-      <p class="text-label">{{ [trip.destination, t.days(trip.start_date, trip.end_date), t.count('nights', t.nights(trip)) if t.nights(trip)] | select | join(' · ') }}</p>
+      <p class="text-label">{{ [trip.destination, t.days(trip.start_date, trip.end_date), t.count('nights', t.nights(trip)) if t.nights(trip), trip.travelers | join(', ')] | select | join(' · ') }}</p>
       {% if trip.notes %}<p class="text-meta note">{{ trip.notes }}</p>{% endif %}
     </div>
     <div class="actions">

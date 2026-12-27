@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
 {% block content %}
-{# The page's title with its action, then the trips as cards and the picked one beside them, its parts laid out as
+{# The page's title with its action, then the trips as cards, when there are several, and the picked one under them, its parts laid out as
    lo9i's cards. Picking a trip and saving anything draw #screen again; forms open in the popup. #}
 <header class="page-head">
   <h1>{{ t('title') }}</h1>
@@ -9,10 +9,11 @@
 </header>
 <section id="screen" class="screen">
   {% if trips %}
-  <nav class="trips" aria-label="{{ t('your_trips') }}">{% for r in trips %}{% include "_card.html" %}{% endfor %}</nav>
+  {% if trips | length > 1 %}<nav class="trips" aria-label="{{ t('your_trips') }}">{% for r in trips %}{% include "_card.html" %}{% endfor %}</nav>{% endif %}
   <div class="trip" id="trip" data-trip="{{ trip.id }}">
     {% include "_overview.html" %}
     <div class="parts" id="parts">
+      {% include "_todos.html" %}
       <div class="stack">
         {% include "_timeline.html" %}
         {% include "_spots.html" %}

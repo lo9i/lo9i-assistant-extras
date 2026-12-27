@@ -7,7 +7,21 @@ import sqlite3
 from collections.abc import Callable
 from datetime import date, timedelta
 
-from . import airports, calendar_sync, entry, leave, packing, places, rates, service, share, status, stays, weather
+from . import (
+    airports,
+    calendar_sync,
+    entry,
+    leave,
+    packing,
+    places,
+    rates,
+    service,
+    share,
+    status,
+    stays,
+    todos,
+    weather,
+)
 from .online import OnlineError
 
 log = logging.getLogger(__name__)
@@ -32,6 +46,7 @@ def get(conn: sqlite3.Connection, id: str) -> tuple[dict, dict]:
         "calendar_problem": calendar_sync.problem(conn) if trip["calendar"] else None,
         "share_link": share.link(share.token_of(conn, id)),
     }
+    trip["todos"] = todos.of(conn, trip)
     if trip["phase"] == "past":
         trip["summary"] = summary(trip)
     return trip, found

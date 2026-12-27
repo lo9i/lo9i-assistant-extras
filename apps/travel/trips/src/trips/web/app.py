@@ -6,7 +6,7 @@ It listens only on a Unix socket that only lo9i's daemon reaches, so it has no l
 user's paired devices through. The daemon serves it under a path (/trips/) and says which in X-Forwarded-Prefix;
 pages link relative to it (<base> in base.html).
 
-One page: the trips as cards, and the picked one beside them: its map, itinerary, bookings, budget and travelers.
+One page: the trips as cards when there are several, and the picked one under them: what it lacks, its map, itinerary, bookings, budget and travelers.
 Everything is added and changed in a popup (#panel in trips.html): saving draws the page again, and a form that fails
 comes back in the popup with its error and the values typed.
 
@@ -36,7 +36,21 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import airports, background, calendar_sync, db, entry, packing, places, rates, service, share, status, view
+from .. import (
+    airports,
+    background,
+    calendar_sync,
+    db,
+    entry,
+    packing,
+    places,
+    rates,
+    service,
+    share,
+    status,
+    todos,
+    view,
+)
 from ..service import NotFound, TripsError, ValidationError
 from ..words import Words, language
 
@@ -421,12 +435,13 @@ def _part_routes(app: FastAPI) -> None:
     """What belongs to a trip: bookings, itinerary items and expenses (`Part`)."""
 
     @app.get("/trips/{id}/{part}/new", response_class=HTMLResponse)
-    def new(request: Request, id: str, part: Part, day: str = "") -> HTMLResponse:
+    def new(
+        request: Request, id: str, part: Part, day: str = "", type: str = "", start: str = "", end: str = ""
+    ) -> HTMLResponse:
         with _db() as conn:
-            start = service.get_trip(conn, id)["start_date"]
-        return _panel(
-            request, f"_{part}_form.html", {"date": day or start} if part == "itinerary" else {}, **_at(id, part)
-        )
+            first = service.get_trip(conn, id)["start_date"]
+        v = {"itinerary": {"date": day or first}, "bookings": {"type": type, "start_date": start, "end_date": end}}
+        return _panel(request, f"_{part}_form.html", v.get(part, {}), **_at(id, part))
 
     @app.post("/trips/{id}/{part}/new", response_class=HTMLResponse)
     async def add(request: Request, id: str, part: Part) -> HTMLResponse:
@@ -535,6 +550,16 @@ def _more_routes(app: FastAPI) -> None:
         with _db() as conn:
             service.plan_spot(conn, number, form["day"], trip_id=id)
             return _saved(request, conn, id, "added")
+
+    @app.post("/trips/{id}/todos/{action}", response_class=HTMLResponse)
+    async def todo(request: Request, id: str, action: Literal["dismiss", "restore"]) -> HTMLResponse:
+        key = (await _form(request, ("key",)))["key"]
+        with _db() as conn:
+            if action == "dismiss":
+                todos.dismiss(conn, id, key)
+            else:
+                todos.restore(conn, id)
+            return _page(request, conn, id)
 
     @app.post("/trips/{id}/calendar", response_class=HTMLResponse)
     def in_calendar(request: Request, id: str, on: bool) -> HTMLResponse:
