@@ -159,6 +159,130 @@ TEXTS = {
         "badge_other": "{n} flights to check in for",
         "error_bad_airport": "Pick the airport from the list, or write its 3-letter code.",
         "error_checkin_after": "Check-in has to open before the flight departs.",
+        "pack_passport": "Passport",
+        "pack_id_card": "ID card",
+        "pack_cards": "Cards and some cash",
+        "pack_insurance": "Travel insurance",
+        "pack_adapter": "Plug adapter",
+        "pack_license": "Driving license",
+        "pack_underwear": "Underwear",
+        "pack_socks": "Socks",
+        "pack_tshirts": "T-shirts",
+        "pack_trousers": "Trousers",
+        "pack_shoes": "Comfortable shoes",
+        "pack_sleepwear": "Sleepwear",
+        "pack_toiletries": "Toiletries",
+        "pack_medicine": "Medicines",
+        "pack_charger": "Phone charger",
+        "pack_power_bank": "Power bank",
+        "pack_headphones": "Headphones",
+        "pack_sunscreen": "Sunscreen",
+        "pack_sunglasses": "Sunglasses",
+        "pack_cap": "Cap",
+        "pack_shorts": "Shorts",
+        "pack_swimsuit": "Swimsuit",
+        "pack_sandals": "Sandals",
+        "pack_sweater": "Sweater",
+        "pack_jacket": "Jacket",
+        "pack_thermals": "Thermal clothing",
+        "pack_gloves": "Gloves",
+        "pack_beanie": "Warm hat",
+        "pack_scarf": "Scarf",
+        "pack_raincoat": "Raincoat",
+        "pack_umbrella": "Umbrella",
+        "pack_neck_pillow": "Neck pillow",
+        "pack_liquids_bag": "Clear bag for liquids",
+        "packing": "Packing list",
+        "packing_suggest": "Suggest",
+        "packing_suggest_hint": "From how long the trip is, its weather and whether it's abroad",
+        "packing_empty": "Suggest one from the weather and the days, or write your own.",
+        "packing_add": "Add to the list…",
+        "templates": "Templates",
+        "template_name": "Save this list as",
+        "template_use": "Add to this trip",
+        "no_templates": "No templates yet. Save this list to use it on another trip.",
+        "close": "Close",
+        "spots": "Saved places",
+        "no_spots": "Restaurants and sights you may go to, on the map.",
+        "add_spot": "Add place",
+        "spot_name": "Name",
+        "spot_food": "Food",
+        "spot_sight": "Sight",
+        "spot_shop": "Shop",
+        "spot_other": "Other",
+        "spot_day": "Put on a day…",
+        "weather_usual": "usual",
+        "weather_usual_hint": "What these days are usually like; the forecast comes 15 days before",
+        "weather_rain": "{n}% chance of rain",
+        "rain_one": "rain on 1 day",
+        "rain_other": "rain on {n} days",
+        "w_sun": "Sunny",
+        "w_partly": "Partly cloudy",
+        "w_cloud": "Cloudy",
+        "w_fog": "Fog",
+        "w_rain": "Rain",
+        "w_snow": "Snow",
+        "w_storm": "Storm",
+        "leave_at": "Leave from {origin} at {time}",
+        "leave_why": "{drive} by car with traffic + {there} at the airport",
+        "leave_home": "home",
+        "airport_field": "Hours at the airport before departure",
+        "notice_leave": "🚗 Leave from {origin} at {time} for {flight}",
+        "notice_leave_why": "Departs {when}: {why}",
+        "fs_canceled": "Canceled",
+        "fs_diverted": "Diverted to another airport",
+        "fs_late": "Delayed {time}: departs {at}",
+        "fs_early": "Moved {time} earlier: departs {at}",
+        "fs_on_time": "On time",
+        "fs_on_time_again": "Back on time: departs {at}",
+        "fs_air": "In the air, lands {at}",
+        "fs_landed": "Landed",
+        "fs_gate": "Gate {gate}",
+        "fs_terminal": "Terminal {terminal}",
+        "fs_terminal_changed": "Now from terminal {terminal}",
+        "watch_number": "Add its number with the airline's code (like {example}) to be told of delays.",
+        "watch_no_key": "To be told of delays, cancellations and gates, add the free AeroDataBox key in Plugins › Trips.",
+        "watch_bad_key": "AeroDataBox doesn't take the key in Plugins › Trips: flights aren't being watched.",
+        "watch_used_up": "This month's free flight lookups are used up: flights aren't being watched.",
+        "nationality": "Nationality",
+        "nationality_hint": "For what they need to get in",
+        "entry_free": "no visa, up to {days} days",
+        "entry_free_open": "no visa",
+        "entry_on_arrival": "visa on arrival",
+        "entry_eta": "online travel permit before the trip",
+        "entry_e_visa": "online visa before the trip",
+        "entry_visa": "visa needed before the trip",
+        "entry_refused": "entry may be refused",
+        "entry_source": "A guide from",
+        "entry_confirm": "confirm it with IATA",
+        "entry_missing": "Add each traveler's nationality to see what they may need to enter.",
+        "calendar": "Calendar",
+        "calendar_on": "In your calendar: take it out",
+        "calendar_off": "Put the flights, hotels and itinerary in your calendar",
+        "calendar_problem": "The calendar couldn't be updated; it's tried again by itself. {why}",
+        "calendar_turned_on": "It goes into your calendar in about a minute.",
+        "calendar_turned_off": "It comes out of your calendar in about a minute.",
+        "share": "Share",
+        "share_title": "Share this trip",
+        "share_what": "Read only: the itinerary, flights and hotels. No costs, booking codes, documents or notes.",
+        "share_file": "Download as a page",
+        "share_file_hint": "A file to send by chat. It doesn't change after you send it.",
+        "share_start": "Create link",
+        "share_stop": "Stop sharing",
+        "share_link": "Link, always up to date",
+        "share_no_url": "A link needs a public address, set once in Plugins › Trips.",
+        "share_updated": "Always up to date",
+        "flights": "Flights",
+        "hotels": "Hotels",
+        "unconverted": "Without a rate yet: {amounts}",
+        "rate_of": "1 {to} = {rate} {currency}, {day}",
+        "summary_spent": "Spent",
+        "summary_nights": "Nights",
+        "summary_cities": "Cities",
+        "summary_km": "Flown",
+        "summary_flights_one": "1 flight",
+        "summary_flights_other": "{n} flights",
+        "summary_of": "of {budget}",
     },
     "es": {
         "title": "Viajes",
@@ -312,6 +436,130 @@ TEXTS = {
         "badge_other": "{n} vuelos con check-in pendiente",
         "error_bad_airport": "Elige el aeropuerto de la lista, o escribe su código de 3 letras.",
         "error_checkin_after": "El check-in tiene que abrir antes de que salga el vuelo.",
+        "pack_passport": "Pasaporte",
+        "pack_id_card": "DNI",
+        "pack_cards": "Tarjetas y algo de efectivo",
+        "pack_insurance": "Seguro de viaje",
+        "pack_adapter": "Adaptador de enchufe",
+        "pack_license": "Licencia de conducir",
+        "pack_underwear": "Ropa interior",
+        "pack_socks": "Medias",
+        "pack_tshirts": "Remeras",
+        "pack_trousers": "Pantalones",
+        "pack_shoes": "Zapatillas cómodas",
+        "pack_sleepwear": "Pijama",
+        "pack_toiletries": "Artículos de higiene",
+        "pack_medicine": "Medicamentos",
+        "pack_charger": "Cargador del celular",
+        "pack_power_bank": "Batería externa",
+        "pack_headphones": "Auriculares",
+        "pack_sunscreen": "Protector solar",
+        "pack_sunglasses": "Anteojos de sol",
+        "pack_cap": "Gorra",
+        "pack_shorts": "Shorts",
+        "pack_swimsuit": "Traje de baño",
+        "pack_sandals": "Ojotas",
+        "pack_sweater": "Buzo",
+        "pack_jacket": "Campera",
+        "pack_thermals": "Ropa térmica",
+        "pack_gloves": "Guantes",
+        "pack_beanie": "Gorro de lana",
+        "pack_scarf": "Bufanda",
+        "pack_raincoat": "Piloto",
+        "pack_umbrella": "Paraguas",
+        "pack_neck_pillow": "Almohada de cuello",
+        "pack_liquids_bag": "Bolsa transparente para líquidos",
+        "packing": "Para la valija",
+        "packing_suggest": "Sugerir",
+        "packing_suggest_hint": "Según la duración, el clima y si es al exterior",
+        "packing_empty": "Pide una sugerida según el clima y los días, o escribe la tuya.",
+        "packing_add": "Agregar a la lista…",
+        "templates": "Plantillas",
+        "template_name": "Guardar esta lista como",
+        "template_use": "Agregar a este viaje",
+        "no_templates": "Todavía no hay plantillas. Guarda esta lista para usarla en otro viaje.",
+        "close": "Cerrar",
+        "spots": "Lugares guardados",
+        "no_spots": "Restaurantes y lugares a los que quizás vayan, en el mapa.",
+        "add_spot": "Agregar lugar",
+        "spot_name": "Nombre",
+        "spot_food": "Comida",
+        "spot_sight": "Para visitar",
+        "spot_shop": "Compras",
+        "spot_other": "Otro",
+        "spot_day": "Poner en un día…",
+        "weather_usual": "habitual",
+        "weather_usual_hint": "Lo habitual en estos días; el pronóstico llega 15 días antes",
+        "weather_rain": "{n}% de probabilidad de lluvia",
+        "rain_one": "lluvia 1 día",
+        "rain_other": "lluvia {n} días",
+        "w_sun": "Soleado",
+        "w_partly": "Algo nublado",
+        "w_cloud": "Nublado",
+        "w_fog": "Niebla",
+        "w_rain": "Lluvia",
+        "w_snow": "Nieve",
+        "w_storm": "Tormenta",
+        "leave_at": "Salir de {origin} a las {time}",
+        "leave_why": "{drive} en auto con tráfico + {there} en el aeropuerto",
+        "leave_home": "casa",
+        "airport_field": "Horas en el aeropuerto antes de salir",
+        "notice_leave": "🚗 Hay que salir de {origin} a las {time} para {flight}",
+        "notice_leave_why": "Sale el {when}: {why}",
+        "fs_canceled": "Cancelado",
+        "fs_diverted": "Desviado a otro aeropuerto",
+        "fs_late": "Demorado {time}: sale {at}",
+        "fs_early": "Adelantado {time}: sale {at}",
+        "fs_on_time": "En horario",
+        "fs_on_time_again": "De nuevo en horario: sale {at}",
+        "fs_air": "En vuelo, llega {at}",
+        "fs_landed": "Aterrizó",
+        "fs_gate": "Puerta {gate}",
+        "fs_terminal": "Terminal {terminal}",
+        "fs_terminal_changed": "Ahora sale de la terminal {terminal}",
+        "watch_number": "Agrega su número con el código de la aerolínea (como {example}) para que te avise de demoras.",
+        "watch_no_key": "Para que te avise de demoras, cancelaciones y puertas, agrega la clave gratuita de AeroDataBox en Plugins › Trips.",
+        "watch_bad_key": "AeroDataBox no acepta la clave de Plugins › Trips: no se están siguiendo los vuelos.",
+        "watch_used_up": "Se acabaron las consultas gratuitas de vuelos de este mes: no se están siguiendo los vuelos.",
+        "nationality": "Nacionalidad",
+        "nationality_hint": "Para saber qué necesita para entrar",
+        "entry_free": "sin visa, hasta {days} días",
+        "entry_free_open": "sin visa",
+        "entry_on_arrival": "visa al llegar",
+        "entry_eta": "permiso electrónico antes de viajar",
+        "entry_e_visa": "visa electrónica antes de viajar",
+        "entry_visa": "necesita visa antes de viajar",
+        "entry_refused": "podrían no dejarle entrar",
+        "entry_source": "Orientativo, según",
+        "entry_confirm": "confírmalo en IATA",
+        "entry_missing": "Agrega la nacionalidad de cada viajero para ver qué podría necesitar para entrar.",
+        "calendar": "Calendario",
+        "calendar_on": "Está en tu calendario: quitarlo",
+        "calendar_off": "Poner los vuelos, hoteles e itinerario en tu calendario",
+        "calendar_problem": "No se pudo actualizar el calendario; se intenta de nuevo solo. {why}",
+        "calendar_turned_on": "En un minuto está en tu calendario.",
+        "calendar_turned_off": "En un minuto sale de tu calendario.",
+        "share": "Compartir",
+        "share_title": "Compartir este viaje",
+        "share_what": "Solo lectura: el itinerario, los vuelos y los hoteles. Sin costos, códigos de reserva, documentos ni notas.",
+        "share_file": "Descargar como página",
+        "share_file_hint": "Un archivo para mandar por chat. No cambia después de enviarlo.",
+        "share_start": "Crear enlace",
+        "share_stop": "Dejar de compartir",
+        "share_link": "Enlace, siempre al día",
+        "share_no_url": "Un enlace necesita una dirección pública, que se configura una vez en Plugins › Trips.",
+        "share_updated": "Siempre al día",
+        "flights": "Vuelos",
+        "hotels": "Hoteles",
+        "unconverted": "Todavía sin cotización: {amounts}",
+        "rate_of": "1 {to} = {rate} {currency}, {day}",
+        "summary_spent": "Gastado",
+        "summary_nights": "Noches",
+        "summary_cities": "Ciudades",
+        "summary_km": "Volados",
+        "summary_flights_one": "1 vuelo",
+        "summary_flights_other": "{n} vuelos",
+        "summary_of": "de {budget}",
     },
 }
 MONTHS = {
@@ -448,3 +696,87 @@ class Words:
             first += f", {self('notice_from', time=stay['start_time'])}"
         code = self("notice_code", code=stay["confirmation_code"]) if stay["confirmation_code"] else ""
         return "\n".join(line for line in (first, stay["address"], code, stay["trip_name"]) if line)
+
+    # --- When to leave, and how a flight goes ---
+
+    def leaving(self, planned: dict) -> dict[str, str]:
+        """`says` when to leave and from where, `why` how it comes out (leave.py's plan)."""
+        at = str(planned["leave_at"])
+        origin = planned["origin"] or self("leave_home")
+        why = self("leave_why", drive=self.duration(planned["drive"]), there=self.duration(planned["there"]))
+        return {"says": self("leave_at", origin=origin, time=at[11:16]), "why": why}
+
+    def leave_notice(self, flight: dict, planned: dict) -> str:
+        origin, at = planned["origin"] or self("leave_home"), planned["leave_at"].strftime("%H:%M")
+        first = self("notice_leave", origin=origin, time=at, flight=self.flight(flight))
+        why = self.leaving(planned | {"leave_at": planned["leave_at"].isoformat()})["why"]
+        lines = [first, self("notice_leave_why", when=self.leaves(flight), why=why)]
+        return "\n".join([*lines, flight["trip_name"]])
+
+    def flight_state(self, state: dict | None) -> dict[str, str] | None:
+        """How it goes (status.py), in a few words, with the `tone` they're shown in; None when there's nothing."""
+        if not state:
+            return None
+        status, delay = state["status"], state["delay"] or 0
+        if status in ("Canceled", "Diverted"):
+            return {"says": self(f"fs_{status.lower()}"), "tone": "danger"}
+        if status == "Arrived":
+            return {"says": self("fs_landed"), "tone": "ok"}
+        if status in ("Departed", "EnRoute", "Approaching"):
+            at = (state["arrives"] or "")[11:]
+            return {"says": self("fs_air", at=at), "tone": "ok"} if at else None
+        if state["departs"] is None:
+            return None
+        if abs(delay) < 10:
+            return {"says": self("fs_on_time"), "tone": "ok"}
+        return {"says": self._delay(state), "tone": "warn"}
+
+    def _delay(self, state: dict) -> str:
+        key = "fs_late" if state["delay"] > 0 else "fs_early"
+        return self(key, time=self.duration(abs(state["delay"])), at=state["departs"][11:])
+
+    def door(self, state: dict | None) -> str:
+        """Terminal A · Gate 12."""
+        names = [n for n in ("terminal", "gate") if state and state[n]]
+        return " · ".join(self(f"fs_{n}", **{n: state[n]}) for n in names) if state else ""
+
+    def flight_notice(self, flight: dict, state: dict, changes: list[str]) -> str:
+        """What changed (status.py's news), one to a line."""
+        said = {
+            "canceled": lambda: f"❌ {self('fs_canceled')}",
+            "diverted": lambda: f"⚠️ {self('fs_diverted')}",
+            "delay": lambda: (
+                f"🕒 {self._delay(state)}" if abs(state["delay"]) >= 10
+                else f"🕒 {self('fs_on_time_again', at=state['departs'][11:])}"
+            ),
+            "gate": lambda: f"🚪 {self('fs_gate', gate=state['gate'])}",
+            "terminal": lambda: f"🚪 {self('fs_terminal_changed', terminal=state['terminal'])}",
+        }  # fmt: skip
+        return "\n".join([f"✈️ {self.flight(flight)}", *(said[c]() for c in changes), flight["trip_name"]])
+
+    # --- The weather, and what they need to get in ---
+
+    def forecast(self, days: list[dict]) -> str:
+        """Several days in one: "13° – 30° · rain on 2 days"."""
+        if not days:
+            return ""
+        wet = sum((d["rain"] or 0) >= 50 for d in days)
+        low, high = min(d["low"] for d in days), max(d["high"] for d in days)
+        parts = [f"{low}° – {high}°", self.count("rain", wet) if wet else ""]
+        return " · ".join(p for p in parts if p) + (f" ({self('weather_usual')})" if days[0]["usual"] else "")
+
+    def weather(self, day: dict) -> str:
+        """A day's, in words, for its icon."""
+        said = [self(f"w_{day['kind']}"), self("weather_rain", n=str(day["rain"])) if day["rain"] else ""]
+        return ". ".join(p for p in (*said, self("weather_usual_hint") if day["usual"] else "") if p)
+
+    def entry(self, note: dict) -> str:
+        if note["needs"] == "free":
+            return self("entry_free", days=str(note["days"])) if note["days"] else self("entry_free_open")
+        return self(f"entry_{note['needs']}")
+
+    def rate(self, converted: dict, currency: str) -> str:
+        """1 USD = 950.40 CLP, 5 Jan 2027."""
+        day = self.day(converted["rate_date"])
+        rate = self.number(converted["rate"]) if converted["rate"] >= 1 else f"{converted['rate']:.4g}"
+        return self("rate_of", to=converted["currency"], rate=rate, currency=currency, day=day)

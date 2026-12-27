@@ -1,0 +1,16 @@
+{% import "_macros.html" as m %}
+{% set url = 'trips/' ~ trip_id ~ '/share' %}
+<div id="form">
+  <h2 id="dialog-title">{{ t('share_title') }}</h2>
+  <p class="text-meta">{{ t('share_what') }}</p>
+  {% if public %}
+  {% if link %}
+  <label><span>{{ t('share_link') }}</span><span class="line"><input class="mono" value="{{ link }}" readonly onfocus="this.select()"><button type="button" class="small" onclick="copyCode(this)" data-code="{{ link }}">{{ m.icon('copy') }}{{ t('copy') }}</button></span></label>
+  {% else %}<button type="button" class="primary small" hx-post="{{ url }}?on=true" hx-target="#panel" hx-swap="innerHTML">{{ t('share_start') }}</button>{% endif %}
+  {% else %}<p class="text-caption">{{ t('share_no_url') }}</p>{% endif %}
+  <p class="line"><a class="button small" href="{{ url }}/file" download>{{ t('share_file') }}</a><span class="text-caption">{{ t('share_file_hint') }}</span></p>
+  <div class="buttons">
+    {% if token %}<button type="button" class="ghost small" hx-post="{{ url }}?on=false" hx-target="#panel" hx-swap="innerHTML">{{ t('share_stop') }}</button>{% endif %}
+    <span class="spacer"></span><button type="button" class="ghost small" onclick="closePanel()">{{ t('close') }}</button>
+  </div>
+</div>

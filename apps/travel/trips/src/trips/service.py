@@ -16,11 +16,13 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from . import airports, checkin, places, stays
+from . import airports, checkin, places, rates, stays
 
 STATUSES = ("idea", "planned", "booked", "done")
 BOOKING_TYPES = ("flight", "hotel", "rental", "other")
-CURRENCIES = ("ARS", "USD")
+# A budget's; what's spent can be in any of rates.CURRENCIES.
+BUDGETS = ("ARS", "USD")
+SPOT_KINDS = ("food", "sight", "shop", "other")
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 # Many countries want a passport that lasts this long after the trip.
 DOCUMENT_MARGIN = timedelta(days=183)
@@ -109,6 +111,13 @@ def _airport(value: Any, field: str) -> str | None:
     )
 
 
+def _country(value: Any) -> str:
+    code = _text(value).upper()
+    if code and code not in airports.countries():
+        raise ValidationError(f"nationality must be a two-letter country code like AR, got {value!r}")
+    return code
+
+
 def _checkin_minutes(row: dict) -> int | None:
     """The flight's own check-in time: `checkin_opens_at`, a local date and time, when it's being changed (None for the
     airline's), else what it had."""
@@ -125,6 +134,17 @@ def _checkin_minutes(row: dict) -> int | None:
     if left is None:
         raise ValidationError("checkin_opens_at needs the flight's start_date and start_time", "time_alone")
     return _before(checkin.minutes_before(left, text))
+
+
+def _airport_minutes(row: dict) -> int | None:
+    """How long before departure they want to be at the airport: `airport_hours` when it's being changed (None for the
+    settings'), else what it had."""
+    if "airport_hours" not in row:
+        return row.get("airport_minutes")
+    hours = _amount(row["airport_hours"], "airport_hours")
+    if hours is not None and hours > 12:
+        raise ValidationError("airport_hours must be 12 at most", "bad_amount")
+    return None if hours is None else round(60 * hours)
 
 
 def _before(minutes: int) -> int:
@@ -180,13 +200,15 @@ def _clean_booking(row: dict) -> dict:
         )
     cost = _amount(row["cost"], "cost")
     # Only a flight has these: one changed to something else loses them.
-    flight = {"flight_number": "", "from_airport": None, "to_airport": None, "checkin_minutes": None, "checked_in": 0}
+    flight = {"flight_number": "", "from_airport": None, "to_airport": None, "checkin_minutes": None, "checked_in": 0,
+              "airport_minutes": None}  # fmt: skip
     if kind == "flight":
         flight = {
             "flight_number": _text(row.get("flight_number")),
             "from_airport": _airport(row.get("from_airport"), "from_airport"),
             "to_airport": _airport(row.get("to_airport"), "to_airport"),
             "checked_in": int(bool(row.get("checked_in"))),
+            "airport_minutes": _airport_minutes(row),
         }
         times = {"start_date": start, "start_time": start_time, "from_airport": flight["from_airport"]}
         flight["checkin_minutes"] = _checkin_minutes(row | times)
@@ -199,10 +221,18 @@ def _clean_booking(row: dict) -> dict:
         "end_date": end,
         "end_time": end_time,
         "cost": cost,
-        "currency": None if cost is None else _choice(row["currency"], CURRENCIES, "currency"),
+        "currency": None if cost is None else _choice(row["currency"], rates.CURRENCIES, "currency"),
+        "priced_on": _priced_on(row, None) if cost is not None else None,
         "address": _text(row.get("address")),
         "notes": _text(row["notes"]),
     }
+
+
+def _priced_on(row: dict, day: str | None) -> str:
+    """The day whose rate an amount is converted at: its own, or, without one or with one to come, the day it was
+    written (kept while the amount is the same: `update_part` leaves it out of a row it changed)."""
+    today = date.today().isoformat()
+    return min(day, today) if day else row.get("priced_on") or today
 
 
 def _clean_expense(row: dict) -> dict:
@@ -213,7 +243,17 @@ def _clean_expense(row: dict) -> dict:
         "description": _required(row["description"], "description"),
         "date": _date(row["date"], "date"),
         "amount": amount,
-        "currency": _choice(row["currency"], CURRENCIES, "currency"),
+        "currency": _choice(row["currency"], rates.CURRENCIES, "currency"),
+        "priced_on": _priced_on(row, _date(row["date"], "date")),
+    }
+
+
+def _clean_spot(row: dict) -> dict:
+    return {
+        "name": _required(row["name"], "name"),
+        "kind": _choice(row.get("kind") or "other", SPOT_KINDS, "kind"),
+        "address": _text(row.get("address")),
+        "notes": _text(row.get("notes")),
     }
 
 
@@ -222,6 +262,7 @@ _PARTS: dict[str, tuple[Callable[[dict], dict], str, str]] = {
     "itinerary": (_clean_item, "date, time, id", "itinerary item"),
     "bookings": (_clean_booking, "start_date IS NULL, start_date, start_time, id", "booking"),
     "expenses": (_clean_expense, "date IS NULL, date, id", "expense"),
+    "spots": (_clean_spot, "kind, name, id", "saved place"),
 }
 PARTS = tuple(_PARTS)
 
@@ -290,11 +331,12 @@ def _trip_row(conn: sqlite3.Connection, id: str) -> sqlite3.Row:
 
 
 def _trip(conn: sqlite3.Connection, row: sqlite3.Row, today: date | None = None) -> dict:
-    trip = {k: row[k] for k in row.keys() if k not in ("budget_ars", "budget_usd", "created_at")}
+    trip = {k: row[k] for k in row.keys() if k not in ("budget_ars", "budget_usd", "created_at", "share")}
     flights = conn.execute("SELECT * FROM bookings WHERE trip_id = ? AND type = 'flight'", (row["id"],))
     return (
         trip
-        | {"travelers": json.loads(row["travelers"]), "budget": _budget(conn, row)}
+        | {"travelers": json.loads(row["travelers"]), "calendar": bool(row["calendar"])}
+        | _money(conn, row)
         | _phase(row, today or date.today())
         | {"checkins_open": sum(_seen(conn, dict(f))["checkin"]["state"] == "open" for f in flights)}
     )
@@ -312,24 +354,52 @@ def _phase(row: sqlite3.Row, today: date) -> dict:
     return {"phase": "upcoming", "days": days} if days > 0 else {"phase": "ongoing", "days": 1 - days}
 
 
-def _budget(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, dict]:
-    """By currency, those with a budget or something spent: the budget (None without one), what was spent (the
-    bookings' costs and the extra expenses) and what's left of the budget, below zero when it's over."""
-    spent = dict.fromkeys(CURRENCIES, 0.0)
-    amounts = conn.execute(
-        """SELECT currency, cost AS amount FROM bookings WHERE trip_id = :id AND cost IS NOT NULL
-           UNION ALL SELECT currency, amount FROM expenses WHERE trip_id = :id""",
-        {"id": row["id"]},
-    )
-    for currency, amount in amounts:
-        spent[currency] = round(spent[currency] + amount, 2)
+def _amounts(conn: sqlite3.Connection, trip_id: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        """SELECT currency, cost AS amount, priced_on FROM bookings WHERE trip_id = :id AND cost IS NOT NULL
+           UNION ALL SELECT currency, amount, priced_on FROM expenses WHERE trip_id = :id""",
+        {"id": trip_id},
+    ).fetchall()
+
+
+def _into(row: sqlite3.Row, currency: str) -> str:
+    """The currency an amount counts in: its own when the trip has a budget in it, else the budget's (dollars, when it
+    has both). Without any budget, pesos and dollars are their own and the rest counts in dollars."""
+    budgets = [c for c in BUDGETS if row[f"budget_{c.lower()}"] is not None] or list(BUDGETS)
+    return currency if currency in budgets else "USD" if "USD" in budgets else budgets[0]
+
+
+def _money(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
+    """`budget`, by currency, those with a budget or something spent: the budget (None without one), what was spent (the
+    bookings' costs and the extra expenses, those in another currency converted at their day's rate) and what's left,
+    below zero when it's over. `unconverted`: the amounts left out, by currency, while their rate isn't known."""
+    spent, unconverted = {str(c): 0.0 for c in BUDGETS}, dict[str, float]()
+    for a in _amounts(conn, row["id"]):
+        into, amount = _into(row, a["currency"]), a["amount"]
+        if into != a["currency"]:
+            found = rates.convert(conn, amount, a["currency"], into, a["priced_on"])
+            if not found:
+                unconverted[a["currency"]] = round(unconverted.get(a["currency"], 0) + amount, 2)
+                continue
+            amount = found["amount"]
+        spent[into] = round(spent[into] + amount, 2)
     out = {}
-    for currency in CURRENCIES:
+    for currency in BUDGETS:
         budget = row[f"budget_{currency.lower()}"]
         if budget is not None or spent[currency]:
             left = None if budget is None else round(budget - spent[currency], 2)
             out[currency] = {"budget": budget, "spent": spent[currency], "left": left}
-    return out
+    return {"budget": out, "unconverted": unconverted}
+
+
+def _converted(conn: sqlite3.Connection, part: dict) -> dict:
+    """An amount's `converted`, in the budget's currency; None when it's in it already, or its rate isn't known."""
+    amount, found = part["cost"] if "cost" in part else part["amount"], None
+    if amount is not None:
+        into = _into(_trip_row(conn, part["trip_id"]), part["currency"])
+        if into != part["currency"]:
+            found = rates.convert(conn, amount, part["currency"], into, part["priced_on"])
+    return {k: v for k, v in part.items() if k != "priced_on"} | {"converted": found}
 
 
 # --- What belongs to a trip ---
@@ -338,14 +408,27 @@ def _budget(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, dict]:
 def list_parts(conn: sqlite3.Connection, part: str, trip_id: str) -> list[dict]:
     order = _PARTS[part][1]
     rows = conn.execute(f"SELECT * FROM {part} WHERE trip_id = ? ORDER BY {order}", (trip_id,)).fetchall()
-    return [_seen(conn, dict(r)) if part == "bookings" else dict(r) for r in rows]
+    return [_shown(conn, part, dict(r)) for r in rows]
+
+
+def _shown(conn: sqlite3.Connection, part: str, row: dict) -> dict:
+    if part in ("bookings", "expenses"):
+        row = _converted(conn, row)
+    return _seen(conn, row) if part == "bookings" else row
 
 
 def _seen(conn: sqlite3.Connection, booking: dict, now: datetime | None = None) -> dict:
     """A booking as it's shown: a flight with its check-in (checkin.py) and its time in the air, any other without
     a flight's fields."""
     if booking["type"] != "flight":
-        flight_only = ("flight_number", "from_airport", "to_airport", "checkin_minutes", "checked_in")
+        flight_only = (
+            "flight_number",
+            "from_airport",
+            "to_airport",
+            "checkin_minutes",
+            "checked_in",
+            "airport_minutes",
+        )
         return {k: v for k, v in booking.items() if k not in flight_only}
     told = conn.execute(
         "SELECT 1 FROM reminders WHERE booking_id = ? AND kind = 'checkin' AND event = ?",
@@ -382,7 +465,7 @@ def list_bookings(
            ORDER BY b.start_date IS NULL, b.start_date, b.start_time, b.id""",
         {"trip": trip_id, "type": type, "day": _date(from_date, "from_date")},
     ).fetchall()
-    return [_seen(conn, dict(r)) for r in rows]
+    return [_shown(conn, "bookings", dict(r)) for r in rows]
 
 
 def add_part(conn: sqlite3.Connection, part: str, trip_id: str, **fields: Any) -> dict:
@@ -395,8 +478,7 @@ def add_part(conn: sqlite3.Connection, part: str, trip_id: str, **fields: Any) -
 
 def get_part(conn: sqlite3.Connection, part: str, id: int, trip_id: str | None = None) -> dict:
     """One by its id; with `trip_id`, only when it's that trip's."""
-    row = _part_row(conn, part, id, trip_id)
-    return _seen(conn, row) if part == "bookings" else row
+    return _shown(conn, part, _part_row(conn, part, id, trip_id))
 
 
 def _part_row(conn: sqlite3.Connection, part: str, id: int, trip_id: str | None = None) -> dict:
@@ -406,9 +488,27 @@ def _part_row(conn: sqlite3.Connection, part: str, id: int, trip_id: str | None 
     return dict(row)
 
 
+def plan_spot(conn: sqlite3.Connection, id: int, day: str, trip_id: str | None = None) -> dict:
+    """Put a saved place on a day: an itinerary item with its name and address, which is then its own."""
+    spot = _part_row(conn, "spots", id, trip_id)
+    place = spot["address"] or spot["name"]
+    return add_part(
+        conn, "itinerary", spot["trip_id"], title=spot["name"], date=day, time=None, place=place, notes=spot["notes"]
+    )
+
+
+def days_to_price(conn: sqlite3.Connection, trip_id: str) -> set[str]:
+    """The days whose rates the trip's amounts need."""
+    row = _trip_row(conn, trip_id)
+    return {a["priced_on"] for a in _amounts(conn, trip_id) if _into(row, a["currency"]) != a["currency"]}
+
+
 def update_part(conn: sqlite3.Connection, part: str, id: int, **changes: Any) -> dict:
     row = _part_row(conn, part, id)
-    values = _PARTS[part][0]({**row, **changes})
+    changed = {**row, **changes}
+    if any(changed.get(k) != row.get(k) for k in ("cost", "amount", "currency")):
+        changed["priced_on"] = None
+    values = _PARTS[part][0](changed)
     # A flight that moved has its check-in to do again.
     if part == "bookings" and "checked_in" not in changes and departure_key(values) != departure_key(row):
         values["checked_in"] = 0
@@ -446,7 +546,12 @@ def use_for_airline(conn: sqlite3.Connection, id: int) -> None:
 
 
 def set_document(
-    conn: sqlite3.Connection, traveler: str, document: str, expires: str | None = None, notes: str = ""
+    conn: sqlite3.Connection,
+    traveler: str,
+    document: str,
+    expires: str | None = None,
+    notes: str = "",
+    nationality: str = "",
 ) -> dict:
     """A traveler's document for all their trips, by their name as the trips have it. It replaces the one they had."""
     values = (
@@ -454,10 +559,11 @@ def set_document(
         _required(document, "document"),
         _date(expires, "expires"),
         _text(notes),
+        _country(nationality),
     )
     with conn:
-        conn.execute("INSERT OR REPLACE INTO documents VALUES (?, ?, ?, ?)", (_person(traveler), *values[1:]))
-    return dict(zip(("traveler", "document", "expires", "notes"), values, strict=True))
+        conn.execute("INSERT OR REPLACE INTO documents VALUES (?, ?, ?, ?, ?)", (_person(traveler), *values[1:]))
+    return dict(zip(("traveler", "document", "expires", "notes", "nationality"), values, strict=True))
 
 
 def remove_document(conn: sqlite3.Connection, traveler: str) -> None:
@@ -477,7 +583,7 @@ def _documents(conn: sqlite3.Connection, trip: dict) -> list[dict]:
     out = []
     for name in trip["travelers"]:
         row = conn.execute("SELECT * FROM documents WHERE traveler = ?", (_person(name),)).fetchone()
-        found = dict(row) if row else {"document": None, "expires": None, "notes": ""}
+        found = dict(row) if row else {"document": None, "expires": None, "notes": "", "nationality": ""}
         problem = None
         if found["expires"]:
             expires = date.fromisoformat(found["expires"])

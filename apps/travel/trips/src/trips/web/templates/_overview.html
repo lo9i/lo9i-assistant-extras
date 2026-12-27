@@ -6,8 +6,24 @@
       <p class="text-label">{{ [trip.destination, t.days(trip.start_date, trip.end_date), t.count('nights', t.nights(trip)) if t.nights(trip)] | select | join(' · ') }}</p>
       {% if trip.notes %}<p class="text-meta note">{{ trip.notes }}</p>{% endif %}
     </div>
-    <button class="small" {{ m.opens('trips/' ~ trip.id ~ '/edit') }}>{{ m.icon('edit') }}{{ t('edit_trip') }}</button>
+    <div class="actions">
+      {% set says = t('calendar_on') if trip.calendar else t('calendar_off') %}
+      <button class="small toggle" aria-pressed="{{ 'true' if trip.calendar else 'false' }}" hx-post="trips/{{ trip.id }}/calendar?on={{ 'false' if trip.calendar else 'true' }}" {{ m.redraws() }} title="{{ says }}">{{ m.icon('calendar') }}<span>{{ t('calendar') }}</span></button>
+      <button class="small" {{ m.opens('trips/' ~ trip.id ~ '/share') }} title="{{ t('share_title') }}">{{ m.icon('share') }}<span>{{ t('share') }}</span></button>
+      <button class="small" {{ m.opens('trips/' ~ trip.id ~ '/edit') }} title="{{ t('edit_trip') }}">{{ m.icon('edit') }}<span>{{ t('edit') }}</span></button>
+    </div>
   </header>
+  {% if trip.calendar_problem %}<p class="text-caption warn calendar-problem">{{ t('calendar_problem', why=trip.calendar_problem) }}</p>{% endif %}
+  {% if trip.summary %}{% set s = trip.summary %}
+  <dl class="summary">
+    {% for currency, b in trip.budget.items() if b.spent %}
+    <div><dt>{{ t('summary_spent') }}</dt><dd class="{{ 'over' if b.left is not none and b.left < 0 }}">{{ t.money(b.spent, currency) }}</dd>{% if b.budget is not none %}<dd class="text-caption">{{ t('summary_of', budget=t.number(b.budget)) }}</dd>{% endif %}</div>
+    {% endfor %}
+    {% if s.nights %}<div><dt>{{ t('summary_nights') }}</dt><dd>{{ s.nights }}</dd></div>{% endif %}
+    {% if s.cities %}<div><dt>{{ t('summary_cities') }}</dt><dd>{{ s.cities | length }}</dd><dd class="text-caption">{{ s.cities | join(', ') }}</dd></div>{% endif %}
+    {% if s.km %}<div><dt>{{ t('summary_km') }}</dt><dd>{{ t.number(s.km) }} km</dd><dd class="text-caption">{{ t.count('summary_flights', s.flights) }}</dd></div>{% endif %}
+  </dl>
+  {% endif %}
   {% for b in trip.bookings if b.type == 'flight' and b.checkin.state == 'open' %}
   <div class="checkin-open">
     {{ m.icon('flight') }}
@@ -35,6 +51,7 @@
         <strong>{{ t.stay_name(s) }}</strong>
         <span class="text-meta">{{ t.count('nights', s.nights) ~ ' · ' ~ t.days(s.start_date, s.end_date) if s.nights else t('no_nights') }}</span>
         {% if t.stay_hotels(s) and trip.phase != 'past' %}<span class="text-caption">{{ t.stay_hotels(s) }}</span>{% endif %}
+        {% if stay_weather[loop.index0] and trip.phase != 'past' %}<span class="text-caption" title="{{ t('weather_usual_hint') if t('weather_usual') in stay_weather[loop.index0] }}">{{ stay_weather[loop.index0] }}</span>{% endif %}
         {% if s.timezone %}<span class="text-caption">{{ t.difference(s.difference_minutes, s.compared_to) }}<span data-clock="{{ s.timezone }}" data-says="{{ t('now_there', time='{time}') }}"></span></span>{% endif %}
       </span>
     </button>

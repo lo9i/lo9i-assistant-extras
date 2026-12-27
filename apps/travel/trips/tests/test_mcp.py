@@ -4,7 +4,9 @@ import json
 import pytest
 from mcp import Client
 
+from trips import rates
 from trips.mcp_server import mcp
+from trips.online import OnlineError
 
 pytestmark = pytest.mark.usefixtures("path")
 
@@ -107,3 +109,30 @@ def test_only_read_tools_are_read_only():
 
     read_only = {t.name for t in asyncio.run(run()) if t.annotations and t.annotations.read_only_hint}
     assert read_only == {"list_trips", "get_trip", "list_bookings", "today", "badge"}
+
+
+def test_places_packing_and_other_currencies(monkeypatch):
+    def offline(*_):
+        raise OnlineError("offline")
+
+    monkeypatch.setattr(rates, "read", offline)
+    monkeypatch.delenv("TRIPS_SHARE_URL", raising=False)
+    results = call(
+        ("add_trip", {"name": "Chile", "start_date": "2027-01-06", "end_date": "2027-01-10"}),
+        ("save_place", {"trip_id": "chile", "name": "Bar Liguria", "kind": "food"}),
+        ("plan_place", {"id": 1, "date": "2027-01-07"}),
+        ("add_to_packing_list", {"trip_id": "chile", "items": ["Libro"], "suggested": True}),
+        ("update_packing_item", {"id": 1}),
+        ("save_packing_template", {"trip_id": "chile", "name": "Summer"}),
+        ("add_expense", {"trip_id": "chile", "description": "Dinner", "amount": 9500, "currency": "CLP"}),
+        ("set_trip_calendar", {"trip_id": "chile", "on": True}),
+        ("share_trip", {"trip_id": "chile"}),
+        ("get_trip", {"id": "chile"}),
+        ("remove_place", {"id": 1}),
+    )
+    trip = payload(results[9])
+    assert not any(r.is_error for r in results)
+    assert trip["spots"][0]["name"] == trip["itinerary"][0]["title"] == "Bar Liguria"
+    assert trip["packing"][0] == {"id": 1, "item": "Libro", "done": True} and len(trip["packing"]) > 10
+    assert trip["unconverted"] == {"CLP": 9500} and trip["calendar"] is True and trip["share_link"] == ""
+    assert "no link" in results[8].content[0].text

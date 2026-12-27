@@ -98,6 +98,93 @@ MIGRATIONS = (
     );
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     """,
+    # 2: amounts in any currency, with the day whose rate they're converted at; saved places, packing lists, what's read
+    # outside (online.py), how the flights go, the calendar's events and sharing.
+    """
+    CREATE TABLE bookings_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        type TEXT NOT NULL CHECK (type IN ('flight', 'hotel', 'rental', 'other')),
+        provider TEXT NOT NULL,
+        confirmation_code TEXT NOT NULL DEFAULT '',
+        start_date TEXT,
+        start_time TEXT,
+        end_date TEXT,
+        end_time TEXT,
+        cost REAL,
+        currency TEXT,
+        notes TEXT NOT NULL DEFAULT '',
+        flight_number TEXT NOT NULL DEFAULT '',
+        from_airport TEXT,
+        to_airport TEXT,
+        address TEXT NOT NULL DEFAULT '',
+        checkin_minutes INTEGER,
+        checked_in INTEGER NOT NULL DEFAULT 0,
+        -- How long before departure they want to be at the airport, when it isn't the settings' (leave.py).
+        airport_minutes INTEGER,
+        priced_on TEXT,
+        CHECK (cost IS NULL OR currency IS NOT NULL)
+    );
+    INSERT INTO bookings_new SELECT id, trip_id, type, provider, confirmation_code, start_date, start_time, end_date,
+        end_time, cost, currency, notes, flight_number, from_airport, to_airport, address, checkin_minutes, checked_in,
+        NULL, CASE WHEN cost IS NULL THEN NULL ELSE date('now') END FROM bookings;
+    DROP TABLE bookings;
+    ALTER TABLE bookings_new RENAME TO bookings;
+    CREATE INDEX idx_bookings_trip ON bookings (trip_id);
+    CREATE TABLE expenses_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        description TEXT NOT NULL,
+        date TEXT,
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL,
+        priced_on TEXT
+    );
+    INSERT INTO expenses_new SELECT id, trip_id, description, date, amount, currency,
+        MIN(COALESCE(date, date('now')), date('now')) FROM expenses;
+    DROP TABLE expenses;
+    ALTER TABLE expenses_new RENAME TO expenses;
+    CREATE INDEX idx_expenses_trip ON expenses (trip_id);
+    -- Restaurants and sights they may go to; one put on a day is an itinerary item too.
+    CREATE TABLE spots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        address TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE packing (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        item TEXT NOT NULL,
+        done INTEGER NOT NULL DEFAULT 0
+    );
+    -- `items`: a JSON list.
+    CREATE TABLE packing_templates (name TEXT PRIMARY KEY, items TEXT NOT NULL);
+    CREATE TABLE kept (key TEXT PRIMARY KEY, value TEXT NOT NULL, read_at TEXT NOT NULL, tried_at TEXT);
+    -- `event`: the departure it's of. `state` and what of it was told: JSON.
+    CREATE TABLE flight_status (
+        booking_id INTEGER PRIMARY KEY REFERENCES bookings(id) ON DELETE CASCADE,
+        event TEXT NOT NULL,
+        state TEXT NOT NULL,
+        told TEXT,
+        checked_at TEXT NOT NULL
+    );
+    -- The calendar's events made for each trip. They outlive it: a removed trip's are still to be taken out there.
+    CREATE TABLE events (
+        trip_id TEXT NOT NULL,
+        key TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        content TEXT NOT NULL,
+        PRIMARY KEY (trip_id, key)
+    );
+    ALTER TABLE trips ADD COLUMN calendar INTEGER NOT NULL DEFAULT 0;
+    -- The shared page's token (share.py).
+    ALTER TABLE trips ADD COLUMN share TEXT;
+    -- ISO country code, for what they need to get in (entry.py).
+    ALTER TABLE documents ADD COLUMN nationality TEXT NOT NULL DEFAULT '';
+    """,
 )
 _ROUTE = re.compile(r"\b([A-Z]{3})\s*(?:→|->|–|-|>)\s*([A-Z]{3})\b")
 
@@ -124,6 +211,8 @@ def connect(path: str | None = None) -> sqlite3.Connection:
 def _migrate(conn: sqlite3.Connection) -> None:
     if conn.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS):
         return
+    # Off while a table is made again, or dropping the old one would take what refers to it; it can't change later.
+    conn.execute("PRAGMA foreign_keys = OFF")
     # The server and the page may open a database at once: the second waits here, and finds it done.
     conn.execute("BEGIN IMMEDIATE")
     with conn:
@@ -135,6 +224,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         if done < 1:
             _airports_from_notes(conn)
         conn.execute(f"PRAGMA user_version = {len(MIGRATIONS)}")
+    conn.execute("PRAGMA foreign_keys = ON")
 
 
 def _airports_from_notes(conn: sqlite3.Connection) -> None:

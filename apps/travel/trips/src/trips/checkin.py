@@ -55,6 +55,11 @@ def minutes_before(left: datetime, opens: str) -> int:
     return round((left.astimezone(UTC) - moment.astimezone(UTC)).total_seconds() / 60)
 
 
+def before(left: datetime, minutes: int) -> datetime:
+    """That long before departure in real time, on the same clock."""
+    return (left.astimezone(UTC) - timedelta(minutes=minutes)).astimezone(left.tzinfo)
+
+
 def opening(conn: sqlite3.Connection, flight: dict, airline: str) -> datetime | None:
     """`airline` is its name's slug."""
     left = departure(flight)
@@ -64,7 +69,7 @@ def opening(conn: sqlite3.Connection, flight: dict, airline: str) -> datetime | 
     if minutes is None:
         row = conn.execute("SELECT checkin_minutes FROM airlines WHERE airline = ?", (airline,)).fetchone()
         minutes = row["checkin_minutes"] if row else DEFAULT_MINUTES
-    return (left.astimezone(UTC) - timedelta(minutes=minutes)).astimezone(left.tzinfo)
+    return before(left, minutes)
 
 
 def describe(conn: sqlite3.Connection, flight: dict, airline: str, now: datetime) -> dict:

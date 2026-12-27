@@ -12,8 +12,12 @@
   <nav class="trips" aria-label="{{ t('your_trips') }}">{% for r in trips %}{% include "_card.html" %}{% endfor %}</nav>
   <div class="trip" id="trip" data-trip="{{ trip.id }}">
     {% include "_overview.html" %}
-    <div class="parts">
-      {% include "_timeline.html" %}
+    <div class="parts" id="parts">
+      <div class="stack">
+        {% include "_timeline.html" %}
+        {% include "_spots.html" %}
+        {% include "_packing.html" %}
+      </div>
       <div class="stack">
         {% include "_bookings.html" %}
         {% include "_budget.html" %}

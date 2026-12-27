@@ -1,0 +1,20 @@
+{% import "_macros.html" as m %}
+{% set url = 'trips/' ~ trip_id ~ '/packing/templates' %}
+<div id="form">
+  <h2 id="dialog-title">{{ t('templates') }}</h2>
+  {% if names %}
+  <ul class="rows">
+    {% for name in names %}
+    <li><form class="line" hx-post="{{ url }}/use" {{ m.redraws() }}><input type="hidden" name="name" value="{{ name }}"><strong>{{ name }}</strong><span class="spacer"></span>
+      <button type="button" class="ghost small" hx-post="{{ url }}/remove" hx-include="closest form" {{ m.redraws() }}>{{ t('remove') }}</button>
+      <button type="submit" class="small">{{ t('template_use') }}</button></form></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-meta">{{ t('no_templates') }}</p>{% endif %}
+  {% if has %}
+  <form class="fields" hx-post="{{ url }}/save" {{ m.redraws() }}>
+    <label><span>{{ t('template_name') }}</span><span class="line"><input name="name" required maxlength="60" autocomplete="off"><button type="submit" class="primary small">{{ t('save') }}</button></span></label>
+  </form>
+  {% endif %}
+  <div class="buttons"><span class="spacer"></span><button type="button" class="ghost small" onclick="closePanel()">{{ t('close') }}</button></div>
+</div>

@@ -15,10 +15,11 @@
     {{ m.bar(b) }}
   </div>
   {% else %}<p class="text-caption">{{ t('no_budget') }} {{ t('nothing_spent') }}</p>{% endfor %}
+  {% if trip.unconverted %}<p class="text-caption">{% set amounts = [] %}{% for c, a in trip.unconverted.items() %}{% set _ = amounts.append(t.money(a, c)) %}{% endfor %}{{ t('unconverted', amounts=amounts | join(', ')) }}</p>{% endif %}
   {% if trip.expenses %}
   <ul class="rows">
     {% for x in trip.expenses %}
-    <li class="line"><span>{{ x.description }}</span>{% if x.date %}<span class="text-caption">{{ t.moment(x.date) }}</span>{% endif %}<span class="spacer"></span><span class="num">{{ t.money(x.amount, x.currency) }}</span>{{ m.edit(t, url ~ '/expenses/' ~ x.id, x.description) }}</li>
+    <li class="line"><span>{{ x.description }}</span>{% if x.date %}<span class="text-caption">{{ t.moment(x.date) }}</span>{% endif %}<span class="spacer"></span>{{ m.money(t, x.amount, x) }}{{ m.edit(t, url ~ '/expenses/' ~ x.id, x.description) }}</li>
     {% endfor %}
   </ul>
   {% endif %}

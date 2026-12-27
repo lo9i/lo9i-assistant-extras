@@ -264,11 +264,44 @@
         draw(layer, data);
         say();
       }
-      // Which place each night is in takes where the places are.
-      if (looked && box.isConnected) htmx.ajax("GET", `trips/${encodeURIComponent(trip)}`, { target: "#stays", select: "#stays", swap: "outerHTML" });
+      // The weather, the rates and the drive to the airport are read once the places are known (app.py's `fresh`), and
+      // which place each night is in takes where they are too.
+      const url = `trips/${encodeURIComponent(trip)}`;
+      const ask = async (path) => {
+        const answer = await fetch(`${url}/${path}`, { headers: { "X-Trips-Language": document.documentElement.lang } });
+        if (!answer.ok) throw new Error();
+        return answer.json();
+      };
+      let changed = false;
+      try {
+        ({ changed } = await ask("fresh"));
+        if (changed) data = await ask("map");
+      } catch {
+        // It's shown as it was, and asked for again the next time.
+      }
+      if (!box.isConnected || !(looked || changed)) return;
+      if (changed) draw(layer, data);
+      await htmx.ajax("GET", url, { target: "#stays", select: "#stays", swap: "outerHTML" });
+      // Not under what's being typed or picked.
+      const busy = document.getElementById("parts")?.contains(document.activeElement);
+      if (box.isConnected && !busy) htmx.ajax("GET", url, { target: "#parts", select: "#parts", swap: "outerHTML" });
     })();
   }
 
+  // Countries by their name in the page's language, sorted by it where they're picked from.
+  const countries = new Intl.DisplayNames([document.documentElement.lang], { type: "region" });
+  function nameCountries() {
+    for (const el of document.querySelectorAll("[data-country]")) el.textContent = countries.of(el.dataset.country);
+    for (const select of document.querySelectorAll("[data-countries]:not([data-named])")) {
+      select.dataset.named = "1";
+      const options = [...select.options].slice(1);
+      for (const option of options) option.textContent = countries.of(option.value);
+      select.append(...options.sort((a, b) => a.textContent.localeCompare(b.textContent)));
+    }
+  }
+
+  document.body.addEventListener("htmx:afterSettle", nameCountries);
+  nameCountries();
   document.body.addEventListener("htmx:afterSettle", start);
   setInterval(tick, 15000);
   start();

@@ -10,7 +10,11 @@ One page: the trips as cards, and the picked one beside them: its map, itinerary
 Everything is added and changed in a popup (#panel in trips.html): saving draws the page again, and a form that fails
 comes back in the popup with its error and the values typed.
 
-This process also sends the reminders (reminders.py), since lo9i keeps it running while the plugin is on.
+What comes from elsewhere (the weather, the rates, the drive to the airport) is shown as it was last read, and the page
+asks for what's missing once it's drawn (`fresh`).
+
+This process also does what the plugin does on its own (background.py) and serves the trips shared (share.py), since
+lo9i keeps it running while the plugin is on.
 """
 
 import argparse
@@ -23,7 +27,7 @@ import re
 import socket
 import sqlite3
 from collections.abc import AsyncIterator, Iterator
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -32,7 +36,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import airports, db, places, reminders, service, stays
+from .. import airports, background, calendar_sync, db, entry, packing, places, rates, service, share, status, view
 from ..service import NotFound, TripsError, ValidationError
 from ..words import Words, language
 
@@ -44,9 +48,11 @@ LANGUAGE_HEADER = "X-Trips-Language"
 THOUSANDS = re.compile(r"[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*")
 DECIMAL = re.compile(r"\d+([.,]\d{1,2})?")
 
-Part = Literal["bookings", "itinerary", "expenses"]
+Part = Literal["bookings", "itinerary", "expenses", "spots"]
 # The map's keys (places.trip_map) that are a part with its form.
-PARTS_ON_MAP = ("bookings/", "itinerary/")
+PARTS_ON_MAP = ("bookings/", "itinerary/", "spots/")
+# Up to this many days, the itinerary shows those with nothing planned too.
+EVERY_DAY = 21
 
 
 def asset_url(name: str) -> str:
@@ -61,7 +67,12 @@ templates.env.globals |= {
     "asset": asset_url,
     "STATUSES": service.STATUSES,
     "BOOKING_TYPES": service.BOOKING_TYPES,
-    "CURRENCIES": service.CURRENCIES,
+    "CURRENCIES": rates.CURRENCIES,
+    "BUDGETS": service.BUDGETS,
+    "SPOT_KINDS": service.SPOT_KINDS,
+    "COUNTRIES": airports.countries(),
+    "ENTRY_SOURCE": entry.SOURCE_PAGE,
+    "ENTRY_CONFIRM": entry.CONFIRM,
 }
 
 
@@ -100,7 +111,8 @@ def _typed(part: str, form: dict[str, str]) -> dict[str, Any]:
     """A part's fields from its form, each empty one as None."""
     values: dict[str, Any] = {k: v.strip() or None for k, v in form.items()}
     amount = {"bookings": "cost", "expenses": "amount"}.get(part)
-    return values | ({amount: parse_amount(form.get(amount, ""))} if amount else {})
+    values |= {amount: parse_amount(form.get(amount, ""))} if amount else {}
+    return values | ({"airport_hours": parse_amount(form.get("airport_hours", ""))} if part == "bookings" else {})
 
 
 async def _form(request: Request, fields: tuple[str, ...]) -> dict[str, str]:
@@ -111,14 +123,16 @@ async def _form(request: Request, fields: tuple[str, ...]) -> dict[str, str]:
 
 TRIP_FIELDS = ("name", "destination", "start_date", "end_date", "travelers", "status", "notes")
 BUDGET_FIELDS = ("budget_ars", "budget_usd")
-DOCUMENT_FIELDS = ("traveler", "document", "expires", "notes")
+DOCUMENT_FIELDS = ("traveler", "document", "expires", "nationality", "notes")
 PART_FIELDS = {
     "bookings": (
         "type", "provider", "flight_number", "from_airport", "to_airport", "address", "confirmation_code",
-        "start_date", "start_time", "end_date", "end_time", "checkin_opens_at", "cost", "currency", "notes",
+        "start_date", "start_time", "end_date", "end_time", "checkin_opens_at", "airport_hours", "cost", "currency",
+        "notes",
     ),
     "itinerary": ("title", "date", "time", "place", "notes"),
     "expenses": ("description", "date", "amount", "currency"),
+    "spots": ("name", "kind", "address", "notes"),
 }  # fmt: skip
 
 
@@ -148,7 +162,8 @@ def _timeline(trip: dict) -> list[dict]:
     """The trip day by day: its itinerary, with where the bookings start and end among it. Each entry says what it is
     (`event`), and opens what it comes from."""
     entries = [
-        {"date": i["date"], "time": i["time"], "event": "place", "title": i["title"], "detail": i["place"],
+        {"date": i["date"], "time": i["time"], "event": "place", "title": i["title"],
+         "detail": i["place"] if i["place"] != i["title"] else "",
          "notes": i["notes"], "part": "itinerary", "id": i["id"]}
         for i in trip["itinerary"]
     ]  # fmt: skip
@@ -162,9 +177,14 @@ def _timeline(trip: dict) -> list[dict]:
         if ends and b["end_date"]:
             entries.append(base | {"date": b["end_date"], "time": b["end_time"], "event": ends})
     days: dict[str, list[dict]] = {}
-    for entry in sorted(entries, key=lambda e: (e["date"], e["time"] or "")):
-        days.setdefault(entry["date"], []).append(entry)
+    # A hotel without a time comes after the flight that gets there.
+    for e in sorted(entries, key=lambda e: (e["date"], e["time"] or ("~" if e["event"] == "check_in" else ""))):
+        days.setdefault(e["date"], []).append(e)
     first = date.fromisoformat(trip["start_date"]) if trip["start_date"] else None
+    if first and trip["end_date"]:
+        last = (date.fromisoformat(trip["end_date"]) - first).days
+        for n in range(last + 1) if last < EVERY_DAY else ():
+            days.setdefault((first + timedelta(days=n)).isoformat(), [])
     today = date.today().isoformat()
     return [
         {
@@ -173,27 +193,43 @@ def _timeline(trip: dict) -> list[dict]:
             "today": day == today,
             "entries": found,
         }
-        for day, found in days.items()
+        for day, found in sorted(days.items())
     ]
+
+
+def _stay_weather(t: Words, trip: dict, stay: dict) -> str:
+    """The weather while they're in a place, in a line."""
+    days = [
+        w for day, w in trip["weather"].items()
+        if stay["start_date"] and w["place"] == stay["place"] and stay["start_date"] <= day <= stay["end_date"]
+    ]  # fmt: skip
+    return t.forecast(days)
 
 
 def _map(t: Words, trip: dict, found: dict) -> dict:
     """The trip's map with what each point and route says when it's picked (`lines`), and the form it opens."""
     lines: dict[str, list[str]] = {}
-    for s in stays.of(trip, found):
+    for s in trip["stays"]:
         nights = f"{t.count('nights', s['nights'])} · {t.days(s['start_date'], s['end_date'])}" if s["nights"] else ""
         # A place gone back to has more than one.
         said = lines.setdefault(s["key"] or "", [])
-        said += [line for line in (nights, t.difference(s["difference_minutes"], s["compared_to"])) if line not in said]
+        about = (nights, t.difference(s["difference_minutes"], s["compared_to"]), _stay_weather(t, trip, s))
+        said += [line for line in about if line not in said]
     for b in trip["bookings"]:
         nights = t.count("nights", t.nights(b)) if b["type"] == "hotel" and t.nights(b) else ""
         said = [" · ".join(p for p in (t.when(b), nights) if p)]
         if b["type"] == "flight":
             said += [t.duration(b["minutes_in_air"]) if b["minutes_in_air"] else ""]
             said += [t.difference(b["time_difference_minutes"], b["from_airport"])]
+            said += [(t.flight_state(b["status"]) or {}).get("says", ""), t.door(b["status"])]
         lines[f"bookings/{b['id']}"] = [*said, b["confirmation_code"]]
     for i in trip["itinerary"]:
-        lines[f"itinerary/{i['id']}"] = [t.moment(f"{i['date']}T{i['time'] or ''}"), i["notes"]]
+        day = trip["weather"].get(i["date"])
+        lines[f"itinerary/{i['id']}"] = [
+            t.moment(f"{i['date']}T{i['time'] or ''}"), t.forecast([day]) if day else "", i["notes"],
+        ]  # fmt: skip
+    for s in trip["spots"]:
+        lines[f"spots/{s['id']}"] = [t(f"spot_{s['kind']}"), s["notes"]]
 
     def told(item: dict) -> dict:
         key = item["key"]
@@ -201,6 +237,14 @@ def _map(t: Words, trip: dict, found: dict) -> dict:
         return item | {"lines": [line for line in lines.get(key, []) if line], "edit": edit}
 
     return found | {kind: [told(i) for i in found[kind]] for kind in ("points", "routes")}
+
+
+def _watching(conn: sqlite3.Connection, trip: dict) -> str | None:
+    """Why the trip's flights to come aren't watched (status.py): `number` when all it takes is theirs."""
+    coming = [b for b in trip["bookings"] if b["type"] == "flight" and b["checkin"]["state"] != "departed"]
+    if not coming or trip["phase"] == "past":
+        return None
+    return status.problem(conn) or (None if all(status.number(b) for b in coming) else "number")
 
 
 def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HTMLResponse:
@@ -212,8 +256,17 @@ def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HT
         trip_id = trips[0]["id"]
     ctx: dict[str, Any] = {"t": _words(request), "trips": trips, "trip": None}
     if trip_id:
-        trip = service.get_trip(conn, trip_id)
-        ctx |= {"trip": trip, "days": _timeline(trip), "map": _map(ctx["t"], trip, places.trip_map(conn, trip))}
+        t = ctx["t"]
+        trip, found = view.get(conn, trip_id)
+        ctx |= {
+            "trip": trip,
+            "days": _timeline(trip),
+            "map": _map(t, trip, found),
+            "stay_weather": [_stay_weather(t, trip, s) for s in trip["stays"]],
+            "watching": _watching(conn, trip),
+            "planned": {(i["title"], i["place"]): i["date"] for i in trip["itinerary"]},
+            "templates": packing.templates(conn),
+        }
     return templates.TemplateResponse(request, "trips.html", ctx)
 
 
@@ -277,10 +330,16 @@ def _trip_routes(app: FastAPI) -> None:
         with _db() as conn:
             try:
                 trip = service.get_trip(conn, id)
-                found = places.trip_map(conn, trip, places.ask, places.MOST)
-                return JSONResponse(_map(_words(request), trip, found))
+                places.trip_map(conn, trip, places.ask, places.MOST)
+                return JSONResponse(_map(_words(request), *view.get(conn, id)))
             except places.MapError as e:
                 return JSONResponse({"error": str(e)}, status_code=502)
+
+    @app.get("/trips/{id}/fresh")
+    def fresh(id: str) -> JSONResponse:
+        """Read what goes with the trip that's missing or old (view.py), once it's drawn; whether to draw it again."""
+        with _db() as conn:
+            return JSONResponse({"changed": view.update(conn, id)})
 
     @app.get("/trips/{id}/edit", response_class=HTMLResponse)
     def edit(request: Request, id: str) -> HTMLResponse:
@@ -385,9 +444,10 @@ def _part_routes(app: FastAPI) -> None:
         with _db() as conn:
             v = service.get_part(conn, part, number, trip_id=id)
         opens = (v.get("checkin") or {}).get("opens_at")
-        return _panel(
-            request, f"_{part}_form.html", v | {"checkin_opens_at": opens}, was=opens, **_at(id, part, number)
-        )
+        shown: dict[str, Any] = {"checkin_opens_at": opens}
+        if v.get("airport_minutes") is not None:
+            shown["airport_hours"] = v["airport_minutes"] / 60
+        return _panel(request, f"_{part}_form.html", v | shown, was=opens, **_at(id, part, number))
 
     @app.post("/trips/{id}/{part}/{number}", response_class=HTMLResponse)
     async def save(request: Request, id: str, part: Part, number: int) -> HTMLResponse:
@@ -419,6 +479,108 @@ def _part_routes(app: FastAPI) -> None:
             service.get_part(conn, "bookings", number, trip_id=id)
             service.update_part(conn, "bookings", number, checked_in=done)
             return _saved(request, conn, id, "saved")
+
+
+def _more_routes(app: FastAPI) -> None:
+    """The packing list, a saved place's day, the calendar and sharing. Before the parts' routes, whose paths these
+    also fit."""
+
+    @app.post("/trips/{id}/packing/suggest", response_class=HTMLResponse)
+    def suggest(request: Request, id: str) -> HTMLResponse:
+        with _db() as conn:
+            trip, _ = view.get(conn, id)
+            packing.add(conn, id, packing.suggested(_words(request), trip, trip["weather"]))
+            return _page(request, conn, id)
+
+    @app.post("/trips/{id}/packing/add", response_class=HTMLResponse)
+    async def pack(request: Request, id: str) -> HTMLResponse:
+        form = await _form(request, ("item",))
+        with _db() as conn:
+            packing.add(conn, id, [form["item"]])
+            return _page(request, conn, id)
+
+    @app.get("/trips/{id}/packing/templates", response_class=HTMLResponse)
+    def templates_form(request: Request, id: str) -> HTMLResponse:
+        with _db() as conn:
+            has = bool(packing.of(conn, id))
+            return _panel(request, "_templates_form.html", {}, names=packing.templates(conn), trip_id=id, has=has)
+
+    @app.post("/trips/{id}/packing/templates/{action}", response_class=HTMLResponse)
+    async def template(request: Request, id: str, action: Literal["save", "use", "remove"]) -> HTMLResponse:
+        name = (await _form(request, ("name",)))["name"]
+        with _db() as conn:
+            if action == "save":
+                packing.save_template(conn, id, name)
+            elif action == "use":
+                packing.add(conn, id, packing.template(conn, name))
+            else:
+                packing.remove_template(conn, name)
+            return _saved(request, conn, id, {"save": "saved", "use": "added", "remove": "removed"}[action])
+
+    @app.post("/trips/{id}/packing/{number}", response_class=HTMLResponse)
+    def packed(request: Request, id: str, number: int, done: bool) -> HTMLResponse:
+        with _db() as conn:
+            packing.mark(conn, number, done, trip_id=id)
+            return _page(request, conn, id)
+
+    @app.post("/trips/{id}/packing/{number}/remove", response_class=HTMLResponse)
+    def unpack(request: Request, id: str, number: int) -> HTMLResponse:
+        with _db() as conn:
+            packing.remove(conn, number, trip_id=id)
+            return _page(request, conn, id)
+
+    @app.post("/trips/{id}/spots/{number}/day", response_class=HTMLResponse)
+    async def plan(request: Request, id: str, number: int) -> HTMLResponse:
+        form = await _form(request, ("day",))
+        with _db() as conn:
+            service.plan_spot(conn, number, form["day"], trip_id=id)
+            return _saved(request, conn, id, "added")
+
+    @app.post("/trips/{id}/calendar", response_class=HTMLResponse)
+    def in_calendar(request: Request, id: str, on: bool) -> HTMLResponse:
+        with _db() as conn:
+            calendar_sync.turn(conn, id, on)
+            return _saved(request, conn, id, "calendar_turned_on" if on else "calendar_turned_off")
+
+    def sharing(request: Request, conn: sqlite3.Connection, id: str) -> HTMLResponse:
+        token = share.token_of(conn, id)
+        ctx = {"trip_id": id, "token": token, "link": share.link(token), "public": bool(share.base())}
+        return _panel(request, "_share_form.html", {}, **ctx)
+
+    @app.get("/trips/{id}/share", response_class=HTMLResponse)
+    def shared(request: Request, id: str) -> HTMLResponse:
+        with _db() as conn:
+            return sharing(request, conn, id)
+
+    @app.post("/trips/{id}/share", response_class=HTMLResponse)
+    def turn_sharing(request: Request, id: str, on: bool) -> HTMLResponse:
+        with _db() as conn:
+            share.turn(conn, id, on)
+            return sharing(request, conn, id)
+
+    @app.get("/trips/{id}/share/file")
+    def shared_file(request: Request, id: str) -> Response:
+        """What the link shows, as a file."""
+        with _db() as conn:
+            page = shared_page(share.seen(service.get_trip(conn, id)), _words(request).lang)
+        headers = {"Content-Disposition": f'attachment; filename="{id}.html"', "Cache-Control": "no-store"}
+        return HTMLResponse(page, headers=headers)
+
+
+def shared_page(trip: dict, lang: str) -> str:
+    """The page for the family (share.py), whole in one file."""
+    events = [
+        {"date": f["start_date"], "time": f["start_time"], "icon": "✈️", "title": Words.flight(f), "detail": ""}
+        for f in trip["flights"]
+    ] + [
+        {"date": i["date"], "time": i["time"], "icon": "📍", "title": i["title"],
+         "detail": i["place"] if i["place"] != i["title"] else ""}
+        for i in trip["itinerary"]
+    ]  # fmt: skip
+    days: dict[str, list[dict]] = {}
+    for event in sorted((e for e in events if e["date"]), key=lambda e: (e["date"], e["time"] or "")):
+        days.setdefault(event["date"], []).append(event)
+    return templates.get_template("shared.html").render(t=Words(lang), trip=trip, days=days)
 
 
 def _at(id: str, part: str, number: int | None = None) -> dict[str, Any]:
@@ -456,17 +618,17 @@ class ForwardedPrefix:
         await self.app(scope, receive, send)
 
 
-def create_app(remind: bool = False) -> FastAPI:
-    """`remind`: send the reminders while it runs, which tests don't."""
+def create_app(alone: bool = False) -> FastAPI:
+    """`alone`: do what the plugin does on its own while it runs, and serve the trips shared, which tests don't."""
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        reminding = asyncio.create_task(reminders.run()) if remind else None
+        jobs = [asyncio.create_task(job) for job in (background.run(), share.serve(shared_page))] if alone else []
         yield
-        if reminding:
-            reminding.cancel()
+        for job in jobs:
+            job.cancel()
             with contextlib.suppress(asyncio.CancelledError):
-                await reminding
+                await job
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
@@ -482,6 +644,7 @@ def create_app(remind: bool = False) -> FastAPI:
     _trip_routes(app)
     _budget_routes(app)
     _document_routes(app)
+    _more_routes(app)
     _part_routes(app)
     return app
 
@@ -495,7 +658,7 @@ def main() -> None:
     import uvicorn
 
     sock = listen(args.socket)  # Kept referenced: closing it would close the fd uvicorn serves.
-    uvicorn.run(create_app(remind=True), fd=sock.fileno())
+    uvicorn.run(create_app(alone=True), fd=sock.fileno())
 
 
 def listen(path: str) -> socket.socket:

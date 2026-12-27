@@ -1,0 +1,20 @@
+{# Restaurants and sights they may go to: pins on the map (places.py), each to be put on a day of the itinerary. #}
+{% set url = 'trips/' ~ trip.id %}
+<section class="card part-card" id="spots">
+  <header><h2 class="text-heading">{{ t('spots') }}</h2>{{ m.add(url ~ '/spots/new', t('add')) }}</header>
+  {% if trip.spots %}
+  <ul class="rows">
+    {% for s in trip.spots %}{% set day = planned.get((s.name, s.address or s.name)) %}
+    <li class="line" data-key="spots/{{ s.id }}">
+      <span class="dot kind-spot" title="{{ t('spot_' ~ s.kind) }}">{{ m.icon('spot_' ~ s.kind) }}</span>
+      <span class="what"><strong>{{ s.name }}</strong>{% if s.address or s.notes %}<span class="text-caption">{{ [s.address, s.notes] | select | join(' · ') }}</span>{% endif %}</span>
+      <span class="spacer"></span>
+      {% if day %}<span class="text-caption num">{{ t.moment(day) }}</span>
+      {% elif days %}<select class="day-of" name="day" aria-label="{{ t('spot_day') }} {{ s.name }}" hx-post="{{ url }}/spots/{{ s.id }}/day" {{ m.redraws() }}><option value="">{{ t('spot_day') }}</option>{% for d in days %}<option value="{{ d.date }}">{{ t.moment(d.date) }}</option>{% endfor %}</select>{% endif %}
+      {{ m.locate(t, 'spots/' ~ s.id, s.name) }}
+      {{ m.edit(t, url ~ '/spots/' ~ s.id, s.name) }}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-caption">{{ t('no_spots') }}</p>{% endif %}
+</section>

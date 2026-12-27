@@ -128,3 +128,26 @@ def test_a_database_of_the_first_version_keeps_what_it_has(path):
         ("AEP", "SCL", ""), ("SCL", "EZE", notes[1]), (None, None, notes[2]),
     ]  # fmt: skip
     conn.close()
+
+
+def test_a_database_of_the_second_version_keeps_its_bookings_and_what_was_told(path, monkeypatch):
+    steps = db.MIGRATIONS
+    monkeypatch.setattr(db, "MIGRATIONS", steps[:1])
+    old = db.connect()
+    old.execute("INSERT INTO trips (id, name) VALUES ('t', 'T')")
+    old.execute(
+        "INSERT INTO bookings (id, trip_id, type, provider, cost, currency, flight_number, checked_in)"
+        " VALUES (7, 't', 'flight', 'X', 10, 'USD', 'XX1', 1)"
+    )
+    old.execute("INSERT INTO reminders VALUES (7, 'checkin', 'e', '2027-01-01T00:00:00+00:00')")
+    old.commit()
+    old.close()
+    monkeypatch.setattr(db, "MIGRATIONS", steps)
+    conn = db.connect()
+    booking = service.get_part(conn, "bookings", 7)
+    assert (booking["cost"], booking["flight_number"], booking["checked_in"]) == (10, "XX1", True)
+    assert conn.execute("SELECT count(*) FROM reminders").fetchone()[0] == 1
+    # What refers to a booking still goes with it.
+    service.remove_trip(conn, "t")
+    assert conn.execute("SELECT count(*) FROM reminders").fetchone()[0] == 0
+    conn.close()

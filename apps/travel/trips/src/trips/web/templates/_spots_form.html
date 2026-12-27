@@ -1,0 +1,15 @@
+{% import "_macros.html" as m %}
+<div id="form">
+  <h2 id="dialog-title">{{ v.name if number else t('add_spot') }}</h2>
+  <form {{ m.form(url, number, error) }}>
+    <div class="form-grid">
+      <label><span>{{ t('spot_name') }}</span><input name="name" value="{{ v.name or '' }}" required autocomplete="off" autofocus></label>
+      <label><span>{{ t('type') }}</span>
+        <select name="kind">{% for k in SPOT_KINDS %}<option value="{{ k }}" {{ 'selected' if k == (v.kind or 'food') }}>{{ t('spot_' ~ k) }}</option>{% endfor %}</select>
+      </label>
+      <label class="wide"><span>{{ t('address') }}</span><input name="address" value="{{ v.address or '' }}" autocomplete="off"></label>
+      {{ m.notes(t, v.notes) }}
+    </div>
+    {{ m.foot(t, error, url ~ '/remove' if number else '') }}
+  </form>
+</div>

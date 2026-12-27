@@ -3,10 +3,10 @@
 # its own environment (built from its uv.lock), {socket} where the web page listens.
 name: trips
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.3.2
-# The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}.
-format: 2
-description: Your trips and vacations on a map, with their itinerary, bookings (flights, hotels, rentals) and budget, and a message on your chat when a flight's web check-in opens
+version: 0.4.0
+# The plugin format (lo9i's core/repositories/formats.py): 9 for calls.
+format: 9
+description: Your trips and vacations on a map, with their itinerary, bookings (flights, hotels, rentals) and budget, their weather, packing lists and saved places, and messages on your chat when check-in opens, when to leave for the airport and when a flight changes
 # Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
 icon: luggage
 command: "{bin}/trips-mcp"
@@ -17,7 +17,15 @@ trusted: false
 # a notice on their chat (lo9i's docs/plugin-notices.md, src/trips/reminders.py). The page's process looks for them.
 notify: true
 fields:
-  - {key: TRIPS_CHANNELS, label: "Where reminders go, separated by commas: telegram, slack, whatsapp, email (every chat you have connected if empty)", optional: true}
+  - {key: TRIPS_HOME, label: "Your home's address or neighborhood, to tell you when to leave for the airport", optional: true}
+  - {key: TRIPS_AIRPORT_HOURS_DOMESTIC, label: "Hours at the airport before a domestic flight (1.5 if empty)", optional: true}
+  - {key: TRIPS_AIRPORT_HOURS_INTERNATIONAL, label: "Hours at the airport before an international flight (2.5 if empty)", optional: true}
+  - {key: TRIPS_FLIGHT_KEY, label: "AeroDataBox key, to be told of delays, cancellations and gates: free, the Basic plan at rapidapi.com/aedbx-aedbx/api/aerodatabox", secret: true, optional: true}
+  - {key: TRIPS_CHANNELS, label: "Where messages go, separated by commas: telegram, slack, whatsapp, email (telegram if empty)", optional: true}
+  - {key: TRIPS_SHARE_URL, label: "Public address of the trips you share, https (see the plugin's README)", optional: true}
+# The drive to the airport is the maps plugin's (lo9i's docs/plugin-calls.md, src/trips/leave.py).
+calls:
+  maps: [route]
 # The day's flights, check-ins to do and stays, in the morning briefing and on Home (lo9i's docs/today-lists.md), and
 # the flights to check in for, counted beside the page in the sidebar (its docs/plugin-badges.md). lo9i calls both
 # itself; the assistant never gets them.
@@ -35,6 +43,11 @@ page:
 # Its description in Spanish, for the apps shown in Spanish.
 translations:
   es:
-    description: "Tus viajes y vacaciones en un mapa, con su itinerario, reservas (vuelos, hoteles, alquileres) y presupuesto, y un mensaje en tu chat cuando abre el check-in web de un vuelo"
+    description: "Tus viajes y vacaciones en un mapa, con su itinerario, reservas (vuelos, hoteles, alquileres), presupuesto, clima, valija y lugares guardados, y mensajes en tu chat cuando abre el check-in, cuándo salir al aeropuerto y si cambia un vuelo"
     fields:
-      TRIPS_CHANNELS: {label: "Por dónde llegan los recordatorios, separados por comas: telegram, slack, whatsapp, email (todos los chats que tengas conectados si está vacío)"}
+      TRIPS_HOME: {label: "La dirección o el barrio de tu casa, para avisarte cuándo salir al aeropuerto"}
+      TRIPS_AIRPORT_HOURS_DOMESTIC: {label: "Horas en el aeropuerto antes de un vuelo nacional (1,5 si está vacío)"}
+      TRIPS_AIRPORT_HOURS_INTERNATIONAL: {label: "Horas en el aeropuerto antes de un vuelo internacional (2,5 si está vacío)"}
+      TRIPS_FLIGHT_KEY: {label: "Clave de AeroDataBox, para avisarte de demoras, cancelaciones y puertas: gratis, el plan Basic en rapidapi.com/aedbx-aedbx/api/aerodatabox"}
+      TRIPS_CHANNELS: {label: "Por dónde llegan los mensajes, separados por comas: telegram, slack, whatsapp, email (telegram si está vacío)"}
+      TRIPS_SHARE_URL: {label: "Dirección pública de los viajes que compartes, https (ver el README del plugin)"}

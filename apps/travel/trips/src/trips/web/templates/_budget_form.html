@@ -3,7 +3,7 @@
   <h2 id="dialog-title">{{ t('edit_budget') }}</h2>
   <form {{ m.form('trips/' ~ trip.id ~ '/budget', True, error) }}>
     <div class="form-grid">
-      {% for currency in CURRENCIES %}{% set field = 'budget_' ~ currency | lower %}
+      {% for currency in BUDGETS %}{% set field = 'budget_' ~ currency | lower %}
       <label><span>{{ t('budget_in', currency=currency) }}</span><input name="{{ field }}" inputmode="decimal" value="{{ t.plain(v[field]) }}" autocomplete="off"></label>
       {% endfor %}
     </div>

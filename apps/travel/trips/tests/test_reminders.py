@@ -81,7 +81,7 @@ ENV = {"LO9I_URL": "http://lo9i", "LO9I_PLUGIN": "trips", "LO9I_PLUGIN_TOKEN": "
 
 
 @pytest.mark.parametrize(("oks", "went"), [([True, False], True), ([False, False], False)])
-def test_a_notice_goes_through_lo9i_to_every_chat(monkeypatch, oks, went):
+def test_a_notice_goes_through_lo9i_to_telegram_unless_told_otherwise(monkeypatch, oks, went):
     asked = {}
 
     def post(url, **request):
@@ -93,7 +93,7 @@ def test_a_notice_goes_through_lo9i_to_every_chat(monkeypatch, oks, went):
     assert reminders.send("Hi", ENV) is went
     assert asked["url"] == "http://lo9i/plugins/trips/notices"
     assert asked["headers"] == {"Authorization": "Bearer secret", "X-Lo9i-Client": "trips"}
-    assert asked["json"] == {"text": "Hi", "channels": ["telegram", "slack", "whatsapp"]}
+    assert asked["json"] == {"text": "Hi", "channels": ["telegram"]}
     assert reminders.channels({"TRIPS_CHANNELS": "Telegram, email"}) == ["telegram", "email"]
 
 

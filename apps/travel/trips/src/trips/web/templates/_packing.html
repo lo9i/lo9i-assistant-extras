@@ -1,0 +1,23 @@
+{# The packing list (packing.py); changing it draws only this card again. #}
+{% set url = 'trips/' ~ trip.id ~ '/packing' %}
+<section class="card part-card" id="packing">
+  <header>
+    <h2 class="text-heading">{{ t('packing') }}{% if trip.packing %} <span class="text-caption">{{ trip.packing | selectattr('done') | list | length }}/{{ trip.packing | length }}</span>{% endif %}</h2>
+    {% if trip.packing or templates %}<button class="ghost small" {{ m.opens(url ~ '/templates') }}>{{ t('templates') }}</button>{% endif %}
+    <button class="small" hx-post="{{ url }}/suggest" {{ m.repacks() }} title="{{ t('packing_suggest_hint') }}">{{ t('packing_suggest') }}</button>
+  </header>
+  {% if trip.packing %}
+  <ul class="pack">
+    {% for p in trip.packing %}
+    <li class="{{ 'done' if p.done }}">
+      <label class="tick"><input type="checkbox" id="pack-{{ p.id }}" {{ 'checked' if p.done }} hx-post="{{ url }}/{{ p.id }}?done={{ 'false' if p.done else 'true' }}" {{ m.repacks() }}><span>{{ p.item }}</span></label>
+      <button class="icon-button" type="button" hx-post="{{ url }}/{{ p.id }}/remove" {{ m.repacks() }} title="{{ t('remove') }}" aria-label="{{ t('remove') }}: {{ p.item }}">{{ m.icon('close') }}</button>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-caption">{{ t('packing_empty') }}</p>{% endif %}
+  <form class="line" hx-post="{{ url }}/add" {{ m.repacks() }}>
+    <input id="pack-item" name="item" placeholder="{{ t('packing_add') }}" aria-label="{{ t('packing_add') }}" maxlength="200" required autocomplete="off">
+    <button class="small" type="submit" aria-label="{{ t('add') }}" title="{{ t('add') }}">{{ m.icon('add') }}</button>
+  </form>
+</section>

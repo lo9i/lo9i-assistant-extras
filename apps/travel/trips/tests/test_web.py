@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from trips import places, service
+from trips import packing, places, service, view
 from trips.service import ValidationError
 from trips.web.app import create_app, parse_amount
 from trips.words import TEXTS, Words
@@ -189,3 +189,43 @@ def test_an_amount_in_a_field_reads_back_the_same():
     for lang in TEXTS:
         for amount in (0.0, 0.5, 1234.5, 1000.0, 12.25):
             assert parse_amount(Words(lang).plain(amount)) == amount
+
+
+def test_the_packing_list_and_saved_places_on_the_page(client, conn, trip):
+    assert "Passport" not in client.get("/trips/madrid").text
+    assert "Underwear × 8" in client.post("/trips/madrid/packing/suggest").text
+    client.post("/trips/madrid/packing/add", data={"item": "Book <b>"})
+    items = packing.of(conn, "madrid")
+    assert items[-1]["item"] == "Book <b>"
+    assert "1/" in client.post(f"/trips/madrid/packing/{items[0]['id']}?done=true").text
+    client.post("/trips/madrid/packing/templates/save", data={"name": "Summer"})
+    client.post(f"/trips/madrid/packing/{items[0]['id']}/remove")
+    assert "Summer" in client.get("/trips/madrid/packing/templates").text
+    client.post("/trips/madrid/packing/templates/use", data={"name": "Summer"})
+    assert len(packing.of(conn, "madrid")) == len(items)
+    client.post("/trips/madrid/spots/new", data={"name": "Botín", "kind": "food", "address": "Cuchilleros 17"})
+    assert "Put on a day" in client.get("/trips/madrid").text
+    page = client.post("/trips/madrid/spots/1/day", data={"day": "2027-05-03"}).text
+    assert "Put on a day" not in page and service.get_trip(conn, "madrid")["itinerary"][0]["date"] == "2027-05-03"
+    assert client.post("/trips/other/spots/1/day", data={"day": "2027-05-03"}).status_code == 404
+
+
+def test_every_day_of_a_short_trip_is_there(client, trip):
+    assert client.get("/trips/madrid").text.count('class="day ') == 10
+
+
+def test_the_page_asks_for_whats_missing_after(client, trip, monkeypatch):
+    monkeypatch.setattr(view, "update", lambda conn, id: True)
+    assert client.get("/trips/madrid/fresh").json() == {"changed": True}
+
+
+def test_the_calendar_switch(client, conn, trip):
+    assert 'aria-pressed="true"' in client.post("/trips/madrid/calendar?on=true").text
+    assert service.get_trip(conn, "madrid")["calendar"]
+
+
+def test_a_past_trip_says_what_it_was(client, conn, trip):
+    client.post("/trips/madrid/bookings/new", data=FLIGHT)
+    assert 'class="summary"' not in client.get("/trips/madrid").text
+    service.update_trip(conn, "madrid", status="done")
+    assert 'class="summary"' in client.get("/trips/madrid").text

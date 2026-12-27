@@ -24,6 +24,7 @@ class Place(NamedTuple):
     # The map's point it's at (places.py).
     key: str | None = None
     timezone: str | None = None
+    country: str | None = None
 
 
 ON_BOARD, UNKNOWN = Place("flight", ""), Place("unknown", "")
@@ -57,6 +58,7 @@ def of(trip: dict, found: dict, today: date | None = None) -> list[dict]:
     for leg in legs:
         day = leg["start_date"] or trip["start_date"] or (today or date.today()).isoformat()
         leg["difference_minutes"] = _difference(day, leg["timezone"], where.home["tz"] if where.home else None)
+        leg["home_country"] = where.home["country"] if where.home else None
         leg["compared_to"] = (where.home["city"] or where.home["iata"]) if where.home else None
     return legs
 
@@ -64,7 +66,8 @@ def of(trip: dict, found: dict, today: date | None = None) -> list[dict]:
 def _leg(place: Place) -> dict:
     return {
         "kind": place.kind, "place": place.name, "key": place.key, "timezone": place.timezone,
-        "nights": 0, "start_date": None, "end_date": None, "hotels": [], "nights_without_hotel": 0,
+        "country": place.country, "nights": 0, "start_date": None, "end_date": None, "hotels": [],
+        "nights_without_hotel": 0,
     }  # fmt: skip
 
 
@@ -81,6 +84,10 @@ def _nights(trip: dict) -> Iterator[date]:
     while night < date.fromisoformat(last):
         yield night
         night += timedelta(days=1)
+
+
+def nights_of(trip: dict) -> int:
+    return sum(1 for _ in _nights(trip))
 
 
 def _difference(day: str, there: str | None, home: str | None) -> int | None:
@@ -131,7 +138,7 @@ class _Where:
     def destination(self, name: str) -> Place:
         key = f"destination/{name}"
         spot = self.spots.get(key)
-        return Place("place", name, key, airports.timezone(*spot) if spot else None)
+        return _placed(name, key, spot)
 
     def _hotel(self, hotel: dict, airport: dict | None) -> Place:
         key = f"bookings/{hotel['id']}"
@@ -142,14 +149,16 @@ class _Where:
             return self._airport(airport)
         if not spot and len(self.names) == 1:
             return self.destination(self.names[0])
-        return Place("place", hotel["provider"], key, airports.timezone(*spot) if spot else None)
+        return _placed(hotel["provider"], key, spot)
 
     def _airport(self, airport: dict) -> Place:
         name = self._destination_of(_spot(airport), airport["city"])
         if name:
             place = self.destination(name)
-            return place if place.timezone else place._replace(timezone=airport["tz"])
-        return Place("place", airport["city"] or airport["iata"], f"airport/{airport['iata']}", airport["tz"])
+            return place if place.timezone else place._replace(timezone=airport["tz"], country=airport["country"])
+        return Place(
+            "place", airport["city"] or airport["iata"], f"airport/{airport['iata']}", airport["tz"], airport["country"]
+        )
 
     def _is_home(self, airport: dict) -> bool:
         return self.home is not None and km(_spot(airport), _spot(self.home)) <= NEAR_KM
@@ -161,6 +170,11 @@ class _Where:
             return min(near)[1]
         unplaced = [n for n in self.names if f"destination/{n}" not in self.spots]
         return next((n for n in unplaced if city and airports.plain(city) in airports.plain(n)), None)
+
+
+def _placed(name: str, key: str, spot: Point | None) -> Place:
+    near = airports.nearest(*spot) if spot else {"tz": None, "country": None}
+    return Place("place", name, key, near["tz"], near["country"])
 
 
 def _spot(airport: dict) -> Point:

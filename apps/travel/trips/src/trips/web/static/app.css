@@ -333,13 +333,14 @@ button.primary:disabled:hover { filter: none; }
 .kind-hotel { --kind: var(--kind-hotel); }
 .kind-rental { --kind: var(--kind-rental); }
 .kind-place { --kind: var(--kind-place); }
+.kind-spot { --kind: var(--color-warn); }
 .kind-other { --kind: var(--color-text-muted); }
 .dot { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, var(--color-bg-page)); }
 
 /* The cards under the map. */
 .part-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 14px; min-width: 0; }
 .part-card > * + * { margin-top: 0; }
-.part-card > header { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.part-card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 30px; }
 .part-card > header h2 { flex: 1; }
 .part-card button.small { padding: 5px 10px; }
 .part-card p { margin: 0; }
@@ -375,6 +376,43 @@ li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px;
 .route .air { flex: 1; align-items: center; gap: 3px; }
 .route .air i { width: 100%; border-top: 2px dashed color-mix(in srgb, var(--upcoming) 55%, transparent); }
 .checkin .icon { margin-right: 4px; }
+
+.leave { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.tone-ok { color: var(--color-success); }
+.tone-warn { color: var(--color-warn); }
+.tone-danger { color: var(--color-danger); }
+.weather { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; }
+.weather + .icon-button { margin-left: 0 !important; }
+
+/* On in the calendar. */
+.toggle[aria-pressed="true"] { color: var(--color-success); border-color: color-mix(in srgb, var(--color-success) 45%, transparent); }
+.overview .actions { flex: none; }
+.overview .actions button.small { padding: 6px 10px; }
+.calendar-problem { margin: 0; padding: 0 16px 10px; }
+
+/* What a trip was, once it's over. */
+.summary { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; padding: 2px 16px 14px; }
+.summary dt { font-size: var(--font-size-xs); color: var(--color-text-faint); }
+.summary dd { margin: 0; font-variant-numeric: tabular-nums; }
+.summary dt + dd { font-size: var(--font-size-lg); font-weight: 600; line-height: 1.25; }
+
+/* Saved places, the packing list and what each traveler needs to get in. */
+#spots .what { min-width: 0; display: flex; flex-direction: column; }
+#spots li { padding: 4px 0; }
+#spots strong { font-weight: 500; overflow-wrap: anywhere; }
+select.day-of { width: auto; flex: 0 1 120px; min-width: 0; min-height: 28px; padding: 3px 6px; font-size: var(--font-size-xs); }
+.pack { list-style: none; margin: 0; padding: 0; columns: 2 170px; column-gap: 20px; }
+.pack li { display: flex; align-items: center; gap: 4px; break-inside: avoid; min-height: 28px; }
+.pack label { flex: 1; min-width: 0; flex-direction: row; align-items: center; gap: 8px; font-size: var(--font-size-sm); }
+.pack label > span { font-weight: 400; overflow-wrap: anywhere; }
+.pack input { flex: none; width: auto; min-height: 0; margin: 0; accent-color: var(--color-accent); }
+.pack .done span { color: var(--color-text-faint); text-decoration: line-through; }
+.pack .icon-button { opacity: 0; }
+.pack li:hover .icon-button, .pack .icon-button:focus-visible { opacity: 1; }
+@media (hover: none) { .pack .icon-button { opacity: 0.6; } }
+#packing form input { min-height: 32px; padding: 5px 10px; }
+.entry-notes { list-style: none; margin: 0; padding: 0; }
+a.button { display: inline-flex; flex: none; padding: 7px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg-card-hover); color: inherit; font-size: var(--font-size-xs); font-weight: 600; text-decoration: none; }
 
 /* lo9i's segmented tabs (its app.css's .tabs). */
 .tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--radius-md); }
@@ -418,4 +456,5 @@ form[data-type="other"] [data-for]:not([data-for~="other"]) { display: none; }
   .trip-card { flex: 0 0 240px; }
   .trip { flex: none; overflow: visible; }
   #map { height: 240px; }
+  .overview .actions button span { display: none; }
 }

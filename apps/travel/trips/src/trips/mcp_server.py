@@ -14,8 +14,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import db, service
+from . import calendar_sync, db, packing, rates, service, share, view
 from . import today as today_list
+from .online import OnlineError
+from .words import Words
 
 INSTRUCTIONS = """\
 The user's trips: dates, travelers, a day-by-day itinerary, bookings (flights,
@@ -25,9 +27,14 @@ hotels, rentals) with their confirmation codes, and a budget.
 - Dates are YYYY-MM-DD and times HH:MM, 24-hour, local to the place.
 - A flight's airports are IATA codes; its web check-in opens 48 h before
   departure unless its airline or the flight says otherwise, and lo9i tells
-  the user on their chat when it does: never schedule a job for that.
-- Amounts are plain numbers in ARS or USD, never converted. Spent is the
-  bookings' costs plus the extra expenses, per currency.
+  the user on their chat when it does, when to leave for the airport, and
+  when the flight is delayed, canceled or changes gate: never schedule a job
+  for any of that.
+- Budgets are in ARS or USD; costs and expenses in the currency paid, converted
+  by itself to the budget's at that day's rate. Spent is the bookings' costs
+  plus the extra expenses.
+- What travelers need to enter a country (`entry`) is a hint: always say to
+  confirm it.
 - Add bookings only from what the user sends or says, never guessing a code,
   a date or an amount.
 
@@ -42,7 +49,8 @@ READ_ONLY = ToolAnnotations(read_only_hint=True)
 
 Status = Literal["idea", "planned", "booked", "done"]
 BookingType = Literal["flight", "hotel", "rental", "other"]
-Currency = Literal["ARS", "USD"]
+Currency = Annotated[str, Field(description="The one paid, like CLP, EUR or USD: converted by itself, never by you")]
+SpotKind = Literal["food", "sight", "shop", "other"]
 Day = Annotated[str | None, Field(description="YYYY-MM-DD")]
 Time = Annotated[str | None, Field(description="HH:MM, 24-hour, local to the place")]
 
@@ -68,6 +76,17 @@ def _changes(clear: list[str] | None, clearable: set[str], **given: Any) -> dict
             raise ToolError(f"cannot clear {f!r}, clearable fields: {sorted(clearable)}")
         out[f] = None
     return out
+
+
+def _priced(conn: sqlite3.Connection, part: str, row: dict) -> dict:
+    """With what its amount is in the budget's currency, reading that day's rate when it's the first of the day; without
+    it when it can't be read now, which the page does later."""
+    try:
+        if rates.update(conn, service.days_to_price(conn, row["trip_id"])):
+            return service.get_part(conn, part, row["id"])
+    except OnlineError:
+        pass
+    return row
 
 
 def _on_page(trip: dict) -> dict:
@@ -115,9 +134,12 @@ def list_trips(status: Status | None = None) -> list[dict]:
 def get_trip(id: str) -> dict:
     """Everything in one trip: its details, budget, itinerary, bookings, extra expenses and its travelers' documents,
     each with its problem when it expires before the trip ends or soon after. `stays` are the nights in each place, from
-    the flights and hotels, how many have no hotel, and how far its clock is ahead of `compared_to` (home when null)."""
+    the flights and hotels, how many have no hotel, and how far its clock is ahead of `compared_to` (home when null).
+    `weather` by day (`usual`: not a forecast yet), each flight's `leave` (when to leave for the airport) and `status`
+    (its delay, gate and terminal, from the day before), `spots` saved to go to, the `packing` list, what travelers need
+    to enter (`entry`), and a `summary` once it's over."""
     with _db() as conn:
-        return _on_page(service.get_trip(conn, id))
+        return _on_page(view.get(conn, id)[0])
 
 
 @mcp.tool()
@@ -261,7 +283,7 @@ def add_booking(
     end_time: Time = None,
     cost: Annotated[float | None, Field(description="The total; needs currency")] = None,
     currency: Currency | None = None,
-    flight_number: str = "",
+    flight_number: Annotated[str, Field(description="With the airline's code, like IB6844")] = "",
     from_airport: Annotated[str | None, Field(description="IATA code, like EZE")] = None,
     to_airport: Annotated[str | None, Field(description="IATA code")] = None,
     address: Annotated[str, Field(description="The hotel's or the pick-up's, for the map")] = "",
@@ -269,12 +291,15 @@ def add_booking(
         str | None,
         Field(description="YYYY-MM-DDTHH:MM at the departure airport, only when it isn't the airline's usual time"),
     ] = None,
+    airport_hours: Annotated[
+        float | None, Field(description="Hours at the airport before departure, only when not the usual")
+    ] = None,
     notes: Annotated[str, Field(description="Terminal, seat, baggage, cancellation deadline...")] = "",
 ) -> dict:
     """Add a flight, hotel, rental or other booking to a trip. One per flight leg. A flight's check-in reminder comes
     with it."""
     with _db() as conn:
-        return service.add_part(
+        added = service.add_part(
             conn,
             "bookings",
             trip_id,
@@ -292,8 +317,10 @@ def add_booking(
             to_airport=to_airport,
             address=address,
             checkin_opens_at=checkin_opens_at,
+            airport_hours=airport_hours,
             notes=notes,
         )
+        return _priced(conn, "bookings", added)
 
 
 @mcp.tool()
@@ -308,7 +335,7 @@ def update_booking(
     end_time: Time = None,
     cost: float | None = None,
     currency: Currency | None = None,
-    flight_number: str | None = None,
+    flight_number: Annotated[str | None, Field(description="With the airline's code, like IB6844")] = None,
     from_airport: Annotated[str | None, Field(description="IATA code, like EZE")] = None,
     to_airport: Annotated[str | None, Field(description="IATA code")] = None,
     address: Annotated[str | None, Field(description="The hotel's or the pick-up's, for the map")] = None,
@@ -316,20 +343,31 @@ def update_booking(
         str | None,
         Field(description="YYYY-MM-DDTHH:MM at the departure airport, only when it isn't the airline's usual time"),
     ] = None,
+    airport_hours: Annotated[float | None, Field(description="Hours at the airport before departure")] = None,
     checked_in: Annotated[bool | None, Field(description="Whether the user checked in for this flight")] = None,
     notes: Annotated[str | None, Field(description="Replaces the notes")] = None,
     clear: Annotated[
         list[str] | None,
         Field(
             description="Fields to empty: start_date, start_time, end_date, end_time, cost, from_airport, to_airport, "
-            "checkin_opens_at (back to the airline's)"
+            "checkin_opens_at (back to the airline's), airport_hours (back to the usual)"
         ),
     ] = None,
 ) -> dict:
     """Change a booking. Omitted fields stay as they are. A flight's check-in and its reminder move with it."""
     changes = _changes(
         clear,
-        {"start_date", "start_time", "end_date", "end_time", "cost", "from_airport", "to_airport", "checkin_opens_at"},
+        {
+            "start_date",
+            "start_time",
+            "end_date",
+            "end_time",
+            "cost",
+            "from_airport",
+            "to_airport",
+            "checkin_opens_at",
+            "airport_hours",
+        },
         type=type,
         provider=provider,
         confirmation_code=confirmation_code,
@@ -344,11 +382,12 @@ def update_booking(
         to_airport=to_airport,
         address=address,
         checkin_opens_at=checkin_opens_at,
+        airport_hours=airport_hours,
         checked_in=checked_in,
         notes=notes,
     )
     with _db() as conn:
-        return service.update_part(conn, "bookings", id, **changes)
+        return _priced(conn, "bookings", service.update_part(conn, "bookings", id, **changes))
 
 
 @mcp.tool()
@@ -378,11 +417,14 @@ def set_traveler_document(
     traveler: Annotated[str, Field(description="Their name, as in the trip's travelers")],
     document: Annotated[str, Field(description='What they travel with, like "Passport"')],
     expires: Day = None,
+    nationality: Annotated[
+        str, Field(description="Two-letter country code, like AR; for what they need to enter")
+    ] = "",
     notes: Annotated[str, Field(description="Visa, second nationality...")] = "",
 ) -> dict:
     """Keep a traveler's document and when it expires, for all their trips. Replaces the one they had."""
     with _db() as conn:
-        return service.set_document(conn, traveler, document, expires, notes)
+        return service.set_document(conn, traveler, document, expires, notes, nationality)
 
 
 @mcp.tool()
@@ -406,9 +448,10 @@ def add_expense(
 ) -> dict:
     """Add something spent on a trip besides its bookings, which already count as spent."""
     with _db() as conn:
-        return service.add_part(
+        added = service.add_part(
             conn, "expenses", trip_id, description=description, amount=amount, currency=currency, date=date
         )
+        return _priced(conn, "expenses", added)
 
 
 @mcp.tool()
@@ -423,7 +466,7 @@ def update_expense(
     """Change a trip's extra expense. Omitted fields stay as they are."""
     changes = _changes(clear, {"date"}, description=description, amount=amount, currency=currency, date=date)
     with _db() as conn:
-        return service.update_part(conn, "expenses", id, **changes)
+        return _priced(conn, "expenses", service.update_part(conn, "expenses", id, **changes))
 
 
 @mcp.tool()
@@ -432,6 +475,102 @@ def remove_expense(id: int) -> str:
     with _db() as conn:
         service.remove_part(conn, "expenses", id)
     return f"removed expense {id}"
+
+
+# --- Saved places ---
+
+
+@mcp.tool()
+def save_place(
+    trip_id: str,
+    name: str,
+    kind: SpotKind = "other",
+    address: Annotated[str, Field(description="With its city, for the map")] = "",
+    notes: str = "",
+) -> dict:
+    """Save a restaurant or sight they may go to: a pin on the trip's map, without a day yet."""
+    with _db() as conn:
+        return service.add_part(conn, "spots", trip_id, name=name, kind=kind, address=address, notes=notes)
+
+
+@mcp.tool()
+def plan_place(id: int, date: Annotated[str, Field(description="YYYY-MM-DD")]) -> dict:
+    """Put a saved place (get_trip's `spots`) on a day of the itinerary. update_itinerary_item gives it a time."""
+    with _db() as conn:
+        return service.plan_spot(conn, id, date)
+
+
+@mcp.tool()
+def remove_place(id: int) -> str:
+    """Forget a saved place. What was put in the itinerary stays."""
+    with _db() as conn:
+        service.remove_part(conn, "spots", id)
+    return f"removed saved place {id}"
+
+
+# --- Packing ---
+
+
+@mcp.tool()
+def add_to_packing_list(
+    trip_id: str,
+    items: Annotated[list[str] | None, Field(description="In the user's language")] = None,
+    suggested: Annotated[bool, Field(description="Add what the days, weather and destination call for")] = False,
+    template: Annotated[str | None, Field(description="Add a saved template's items, by its name")] = None,
+) -> list[dict]:
+    """Add to a trip's packing list, which it answers whole; what's there already isn't repeated."""
+    with _db() as conn:
+        wanted = list(items or [])
+        if suggested:
+            trip, _ = view.get(conn, trip_id)
+            wanted += packing.suggested(Words(db.setting(conn, "language")), trip, trip["weather"])
+        if template:
+            wanted += packing.template(conn, template)
+        return packing.add(conn, trip_id, wanted)
+
+
+@mcp.tool()
+def update_packing_item(id: int, packed: bool = True, remove: bool = False) -> str:
+    """Tick an item of a packing list (get_trip's `packing`), untick it, or remove it."""
+    with _db() as conn:
+        if remove:
+            packing.remove(conn, id)
+        else:
+            packing.mark(conn, id, packed)
+    return f"{'removed' if remove else 'packed' if packed else 'unpacked'} item {id}"
+
+
+@mcp.tool()
+def save_packing_template(trip_id: str, name: str) -> list[str]:
+    """Keep a trip's packing list by a name, to use on others. Answers the templates there are."""
+    with _db() as conn:
+        packing.save_template(conn, trip_id, name)
+        return packing.templates(conn)
+
+
+# --- The calendar and sharing ---
+
+
+@mcp.tool()
+def set_trip_calendar(trip_id: str, on: bool) -> str:
+    """Keep a trip's flights, hotels and itinerary in the user's calendar, up to date by itself, or take them out. Only
+    when the user asks. Never create those events yourself."""
+    with _db() as conn:
+        calendar_sync.turn(conn, trip_id, on)
+    return "in about a minute they're in the calendar" if on else "in about a minute they're out of the calendar"
+
+
+@mcp.tool()
+def share_trip(trip_id: str, on: bool = True) -> str:
+    """A read-only link to a trip for the family (itinerary, flights and hotels; no costs, codes or documents), or stop
+    sharing it. Only when the user asks: whoever has the link sees it."""
+    with _db() as conn:
+        if on and not share.base():
+            return (
+                "no link: the plugin's TRIPS_SHARE_URL isn't set. The Trips page's Share button downloads it as a file"
+            )
+        token = share.token_of(conn, trip_id) if on else None
+        return share.link(token or share.turn(conn, trip_id, on)) or "it isn't shared any more"
 
 
 def main() -> None:

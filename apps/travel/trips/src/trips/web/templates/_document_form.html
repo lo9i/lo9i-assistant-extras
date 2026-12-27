@@ -7,6 +7,10 @@
     <div class="form-grid">
       <label><span>{{ t('document') }}</span><input name="document" value="{{ v.document or '' }}" placeholder="{{ t('document_hint') }}" required autocomplete="off" autofocus></label>
       <label><span>{{ t('expires') }}</span><input type="date" name="expires" value="{{ v.expires or '' }}"></label>
+      <label class="wide"><span>{{ t('nationality') }}</span>
+        <select name="nationality" data-countries><option value="">—</option>{% for c in COUNTRIES %}<option value="{{ c }}" {{ 'selected' if c == v.nationality }}>{{ c }}</option>{% endfor %}</select>
+        <small class="hint">{{ t('nationality_hint') }}</small>
+      </label>
       {{ m.notes(t, v.notes) }}
     </div>
     {{ m.foot(t, error, url ~ '/remove' if kept else '') }}

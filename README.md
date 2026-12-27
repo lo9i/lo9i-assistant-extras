@@ -55,14 +55,22 @@ newer version later.
   Channels are added from an @handle or a link, and their latest uploads are read from YouTube when
   asked. Its tools, a **Watchlist** page in the web app, and a skill. It asks for a free
   [TMDB](https://www.themoviedb.org/settings/api) API key.
-- **trips** (`apps/travel/trips`): your trips and vacations: destination, dates, travelers and status, a day-by-day
-  itinerary, bookings (flights, hotels, rentals) with their confirmation codes and costs, and a budget in ARS or USD
-  against what the bookings and other expenses add up to, each currency on its own. Send the assistant a confirmation
-  (an email, a PDF, a screenshot) and it files the booking; it never searches your email for them. It works out when each
-  flight's web check-in opens (48 hours before, or what you set for the flight or its airline) and tells you on your
-  chat channels when it does, and in the morning of a hotel or rental. Its tools, a **Trips** page in the web app, in
-  English and Spanish, with a map of each trip, the nights in each place and its time difference with home, and a skill, which uses the maps plugin for addresses and travel times
-  and the calendar plugin to add a trip's dates and flights when you ask. The map is
+- **trips** (`apps/travel/trips`): your trips and vacations: a day-by-day itinerary with its weather, bookings (flights,
+  hotels, rentals) with their confirmation codes and costs, and a budget in ARS or USD against what they and other
+  expenses add up to, each in the currency it was paid in and converted at that day's rate. Send the assistant a
+  confirmation (an email, a PDF, a screenshot) and it files the booking; it never searches your email for them. It
+  tells you on your chat when a flight's web check-in opens, when to leave for the airport (your home and the hours you
+  want there are in its settings), and in the morning of a hotel or rental; and, with a free
+  [AeroDataBox](https://rapidapi.com/aedbx-aedbx/api/aerodatabox) key, when a flight is delayed, canceled or changes
+  gate. Its tools, a **Trips** page in the web app, in English and Spanish, with a map of each trip, the nights in each
+  place, saved places, a packing list with templates, what each traveler may need to enter (a hint to confirm), and a
+  summary once it's over, and a skill. It uses the maps plugin for addresses and travel times, and the calendar plugin
+  to keep a trip in your calendar when you turn that on for it. A trip can be shared read-only, without costs, codes or
+  documents: as a file, or as a link, which needs a public address: `tailscale funnel --bg 8790` gives one (that port
+  serves only the shared trips), to enter in the plugin's settings. The weather is
+  [Open-Meteo](https://open-meteo.com)'s, the rates
+  [currency-api](https://github.com/fawazahmed0/exchange-api)'s and the entry hints the
+  [Passport Index dataset](https://github.com/ilyankou/passport-index-dataset)'s. The map is
   [Leaflet](https://leafletjs.com) (BSD-2-Clause, included) over OpenStreetMap's tiles; the destinations and addresses
   on it are looked up once in OpenStreetMap's Nominatim and kept. It shares nothing with expenses. Needs lo9i with the
   `apps/travel` category.

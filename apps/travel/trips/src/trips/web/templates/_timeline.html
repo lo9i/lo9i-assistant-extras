@@ -7,6 +7,8 @@
     <header>
       <h3>{{ t.moment(d.date) }}</h3>
       {% if d.today %}<span class="pill pill--ok">{{ t('today') }}</span>{% elif d.number %}<span class="text-caption">{{ t('day_n', n=d.number | string) }}</span>{% endif %}
+      {% set w = trip.weather.get(d.date) %}
+      {% if w %}<span class="weather text-caption" title="{{ t.weather(w) }}">{{ m.icon('w_' ~ w.kind) }}<span>{{ w.high }}° / {{ w.low }}°{% if w.rain and w.rain >= 30 %} · {{ w.rain }}%{% endif %}{% if w.usual %} · {{ t('weather_usual') }}{% endif %}</span></span>{% endif %}
       <button class="icon-button" {{ m.opens(url ~ '/itinerary/new?day=' ~ d.date) }} title="{{ t('add_item') }}" aria-label="{{ t('add_item') }}: {{ t.moment(d.date) }}">{{ m.icon('add') }}</button>
     </header>
     <ol>

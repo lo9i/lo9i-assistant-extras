@@ -1,4 +1,5 @@
 {# Who goes, each with the document they travel with; amber when it expires within 6 months of the trip, red before. #}
+{% set abroad = trip.stays | selectattr('home_country') | rejectattr('country', 'none') | list | length and trip.stays | map(attribute='country') | select | reject('equalto', trip.stays[0].home_country) | list %}
 <section class="card part-card" id="travelers">
   <header><h2 class="text-heading">{{ t('documents') }}</h2></header>
   {% if trip.documents %}
@@ -14,5 +15,11 @@
     </li>
     {% endfor %}
   </ul>
+  {% if trip.entry %}
+  <ul class="entry-notes text-meta">
+    {% for n in trip.entry %}<li>{{ n.traveler }} · <span data-country="{{ n.country }}">{{ n.country }}</span>: <span class="{{ 'warn' if n.needs in ('visa', 'e_visa', 'eta', 'refused') }}">{{ t.entry(n) }}</span></li>{% endfor %}
+  </ul>
+  <p class="text-caption">{{ t('entry_source') }} <a href="{{ ENTRY_SOURCE }}" target="_blank" rel="noopener">Passport Index</a>; <a href="{{ ENTRY_CONFIRM }}" target="_blank" rel="noopener">{{ t('entry_confirm') }}</a>.</p>
+  {% elif abroad and trip.phase != 'past' and not trip.documents | selectattr('nationality') | list %}<p class="text-caption">{{ t('entry_missing') }}</p>{% endif %}
   {% else %}<p class="text-caption">{{ t('no_travelers') }}</p>{% endif %}
 </section>

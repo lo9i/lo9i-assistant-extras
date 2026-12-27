@@ -14,9 +14,9 @@ from datetime import UTC, datetime, timedelta
 import httpx
 
 from . import airports
+from .online import USER_AGENT, OnlineError
 
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
-USER_AGENT = "lo9i-trips/1.0 (https://github.com/lo9i/lo9i-assistant-extras)"
 INTERVAL = 1.1
 # Looked up in one go, so the page's request is answered in a few seconds; it asks again for the rest.
 MOST = 6
@@ -38,7 +38,7 @@ _pace = threading.Lock()
 _last = 0.0
 
 
-class MapError(Exception):
+class MapError(OnlineError):
     """OpenStreetMap couldn't be asked."""
 
 
@@ -96,6 +96,18 @@ class _Waiting(Exception):
     pass
 
 
+def kept(conn: sqlite3.Connection, text: str) -> Point | None:
+    """Where a place is, when it was looked up already."""
+    try:
+        return _Finder(conn, ask, 0).find(text)
+    except _Waiting:
+        return None
+
+
+def locate(conn: sqlite3.Connection, text: str, search: Search = ask) -> Point | None:
+    return _Finder(conn, search, 1).find(text)
+
+
 def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: int = 0) -> dict:
     """What the map shows: `points` (key, kind, title, detail, lat, lon), `routes` between airports, the names of the
     `destinations`, the places not found (`missing`), and `pending` when some weren't looked up yet. It looks up to
@@ -146,6 +158,12 @@ def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: i
                 i["place"],
                 [f"{i['place']}, {n}" for n in names] + [i["place"]],
             )
+    # Saved places, but those already on a day.
+    planned = {(i["title"], i["place"]) for i in trip["itinerary"]}
+    for s in trip["spots"]:
+        if (s["name"], s["address"] or s["name"]) not in planned:
+            texts = [s["address"]] if s["address"] else []
+            add(f"spots/{s['id']}", "spot", s["name"], s["address"], texts + [f"{s['name']}, {n}" for n in names])
     points += [
         {"key": f"airport/{k}", "kind": "airport", "title": k, "detail": a["name"], "lat": a["lat"], "lon": a["lon"]}
         for k, a in used.items()

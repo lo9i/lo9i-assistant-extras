@@ -1,14 +1,13 @@
 """What the user is told without asking, through lo9i's plugin notices (lo9i's docs/plugin-notices.md): a flight's
-web check-in opening, and, the morning of a hotel or rental, its code and address. The server.yaml declares
-`notify: true`, so lo9i gives the plugin's processes its address and a token for this alone, and sends each notice to
-the user's own chat on the channels named.
+web check-in opening, when to leave for its airport (leave.py), and, the morning of a hotel or rental, its code and
+address. The server.yaml declares `notify: true`, so lo9i gives the plugin's processes its address and a token for this
+alone, and sends each notice to the user's own chat on the channels named.
 
-Nothing is scheduled ahead: the page's process, which runs while the plugin is on, looks every EVERY seconds at what's
-due by the bookings as they are (`run`). So a flight that's added, moved or removed has its reminder added, moved or
-removed with it, and one due while the computer slept goes out when it wakes, if it's still of use. What was sent is
-kept (the `reminders` table), so it's told once; one no channel took is tried again."""
+Nothing is scheduled ahead: background.py looks every minute at what's due by the bookings as they are (`tell`). So a
+flight that's added, moved or removed has its reminder added, moved or removed with it, and one due while the computer
+slept goes out when it wakes, if it's still of use. What was sent is kept (the `reminders` table), so it's told once;
+one no channel took is tried again."""
 
-import asyncio
 import logging
 import os
 import sqlite3
@@ -18,20 +17,19 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from . import checkin, db, service
+from . import checkin, db, leave, service
 from .words import Words
 
 log = logging.getLogger(__name__)
 
-EVERY = 60.0
-# After a notice no channel took.
-RETRY = 300.0
 TIMEOUT = 90.0
-# Every chat channel lo9i has; the ones that aren't connected are passed over.
-CHANNELS = ("telegram", "slack", "whatsapp")
+# Unless the settings say others. WhatsApp's is the user's chat with themself, which doesn't ring.
+CHANNELS = ("telegram",)
 # A stay's reminder: from when on its day, and how long it's still of use.
 STAY_HOUR = "09:00"
 STAY_USEFUL = timedelta(hours=8)
+# How long after it was time to leave it still says so.
+LEAVE_USEFUL = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -56,6 +54,7 @@ def due(conn: sqlite3.Connection, now: datetime | None = None) -> list[Reminder]
     ).fetchall()
     for row in map(dict, rows):
         if row["type"] == "flight":
+            found += _to_leave(conn, t, row, now)
             at, until = checkin.opening(conn, row, service.slugify(row["provider"])), checkin.departure(row)
             if row["checked_in"] or not at:
                 continue
@@ -69,6 +68,19 @@ def due(conn: sqlite3.Connection, now: datetime | None = None) -> list[Reminder]
         if until and at <= now < until and not _told(conn, reminder, at):
             found.append(reminder)
     return found
+
+
+def _to_leave(conn: sqlite3.Connection, t: Words, flight: dict, now: datetime) -> list[Reminder]:
+    left = checkin.departure(flight)
+    if not left or not left - timedelta(days=1) <= now < left:
+        return []
+    planned = leave.plan(conn, service.get_trip(conn, flight["trip_id"]), flight)
+    if not planned or not leave.reminder_at(planned) <= now < planned["leave_at"] + LEAVE_USEFUL:
+        return []
+    # Told once a departure, though the drive is read again and comes out a little different.
+    event = service.departure_key(flight)
+    reminder = Reminder(flight["id"], "leave", event, t.leave_notice(flight, planned))
+    return [] if _told(conn, reminder, left - timedelta(days=2)) else [reminder]
 
 
 def _arrived_at(conn: sqlite3.Connection, stay: dict) -> str | None:
@@ -141,14 +153,3 @@ def tell(sender: Callable[[str], bool] = send) -> bool:
         return True
     finally:
         conn.close()
-
-
-async def run() -> None:
-    while True:
-        try:
-            went = await asyncio.to_thread(tell)
-        except Exception:
-            # One round that fails (a locked database) doesn't end the reminders.
-            log.exception("Looking for reminders")
-            went = False
-        await asyncio.sleep(EVERY if went else RETRY)

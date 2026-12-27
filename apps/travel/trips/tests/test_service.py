@@ -39,13 +39,13 @@ def test_the_next_trips_come_first_then_undated_then_past(conn):
 
 
 def test_spent_is_bookings_and_expenses_by_currency(conn, trip):
-    service.update_trip(conn, "t", budget_usd=1000)
+    service.update_trip(conn, "t", budget_usd=1000, budget_ars=20000)
     booking(conn, cost=800.1, currency="USD")
     booking(conn)
     service.add_part(conn, "expenses", "t", description="Tours", amount=300.2, currency="USD", date=None)
     service.add_part(conn, "expenses", "t", description="Taxi", amount=15000, currency="ARS", date="2027-03-05")
     assert service.get_trip(conn, "t")["budget"] == {
-        "ARS": {"budget": None, "spent": 15000, "left": None},
+        "ARS": {"budget": 20000, "spent": 15000, "left": 5000},
         "USD": {"budget": 1000, "spent": 1100.3, "left": -100.3},
     }
 
@@ -58,7 +58,7 @@ def test_spent_is_bookings_and_expenses_by_currency(conn, trip):
         ({"start_date": "2027-03-05", "start_time": "25:00"}, "bad_time"),
         ({"cost": -1, "currency": "USD"}, "bad_amount"),
         ({"cost": 10}, ""),
-        ({"cost": 10, "currency": "EUR"}, ""),
+        ({"cost": 10, "currency": "XYZ"}, ""),
         ({"provider": " "}, "required"),
         ({"type": "hotel", "start_date": "2027-03-05", "end_date": "2027-03-04"}, "end_before_start"),
     ],

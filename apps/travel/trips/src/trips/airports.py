@@ -71,15 +71,21 @@ def find(code: str | None) -> dict | None:
 
 
 @cache
-def timezone(lat: float, lon: float) -> str:
-    """The nearest airport's: right but for a few places by a border."""
+def countries() -> list[str]:
+    """Their two-letter codes."""
+    return sorted({a["country"] for a in _all().values() if a["country"]})
+
+
+@cache
+def nearest(lat: float, lon: float) -> dict:
+    """Whose timezone and country a place has: right but for a few by a border."""
 
     # Flat, but near enough to tell which is nearest.
     def far(a: dict) -> float:
         across = abs(a["lon"] - lon) % 360
         return (a["lat"] - lat) ** 2 + (min(across, 360 - across) * math.cos(math.radians(lat))) ** 2
 
-    return min(_all().values(), key=far)["tz"]
+    return min(_all().values(), key=far)
 
 
 def plain(text: str) -> str:

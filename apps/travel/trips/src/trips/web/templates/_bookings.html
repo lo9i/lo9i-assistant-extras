@@ -19,6 +19,9 @@
       <div><strong>{{ b.end_time or '—' }}{% if b.end_date and b.start_date and b.end_date > b.start_date %}<sup title="{{ t.moment(b.end_date) }}">+1</sup>{% endif %}</strong><span class="text-meta">{{ b.to_airport or '—' }}</span></div>
     </div>
     {% if b.time_difference_minutes is not none %}{% set ahead = t.difference(b.time_difference_minutes, b.from_airport) %}<p class="text-meta">{{ t('on_arrival', difference=ahead[0] | lower ~ ahead[1:]) }}</p>{% endif %}
+    {% set goes = t.flight_state(b.status) %}
+    {% if goes or t.door(b.status) %}<p class="text-meta">{% if goes %}<strong class="tone-{{ goes.tone }}">{{ goes.says }}</strong>{% endif %}{{ ' · ' if goes and t.door(b.status) }}{{ t.door(b.status) }}</p>{% endif %}
+    {% if b.leave %}{% set go = t.leaving(b.leave) %}<p class="text-meta leave" title="{{ go.why }}">{{ m.icon('car') }}{{ go.says }} <span class="faint">({{ go.why }})</span></p>{% endif %}
     {% set c = b.checkin %}
     {% if c.state == 'open' %}
     <div class="line checkin"><span class="pill open">{{ t('checkin_open') }}</span><span class="spacer"></span><button class="small" hx-post="{{ url }}{{ b.id }}/checked-in" {{ m.redraws() }}>{{ t('mark_checked') }}</button></div>
@@ -33,7 +36,8 @@
     {% if b.start_date or b.end_date %}<p class="text-meta">{{ t.when(b) }}{% if b.type == 'hotel' and t.nights(b) %} · {{ t.count('nights', t.nights(b)) }}{% endif %}</p>{% endif %}
     {% if b.address %}<p class="text-meta">{{ b.address }}</p>{% endif %}
     {% endif %}
-    {% if b.cost is not none or b.notes %}<p class="line text-caption"><span class="note">{{ b.notes }}</span><span class="spacer"></span>{% if b.cost is not none %}<span class="num">{{ t.money(b.cost, b.currency) }}</span>{% endif %}</p>{% endif %}
+    {% if b.cost is not none or b.notes %}<p class="line text-caption"><span class="note">{{ b.notes }}</span><span class="spacer"></span>{% if b.cost is not none %}{{ m.money(t, b.cost, b) }}{% endif %}</p>{% endif %}
   </article>
   {% else %}<p class="text-caption">{{ t('no_bookings') }}</p>{% endfor %}
+  {% if watching %}<p class="text-caption {{ 'warn' if watching in ('bad_key', 'used_up') }}">{{ t('watch_' ~ watching, example='IB6844') }}</p>{% endif %}
 </section>

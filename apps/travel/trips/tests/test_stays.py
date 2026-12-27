@@ -113,4 +113,4 @@ def test_the_difference_is_that_of_the_day(conn):
 
 @pytest.mark.parametrize(("spot", "zone"), [((-33.4, -70.6), "America/Santiago"), ((-17.8, 179.9), "Pacific/Fiji")])
 def test_a_places_timezone_is_its_nearest_airports(spot, zone):
-    assert airports.timezone(*spot) == zone
+    assert airports.nearest(*spot)["tz"] == zone
