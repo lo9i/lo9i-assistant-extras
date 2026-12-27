@@ -23,7 +23,8 @@ checks; one in `currentColor` takes the theme's colour). Without one, its catego
 from Simple Icons (CC0).
 
 Plugins share no code: each one is complete in its folder. What lo9i does for them (running a chat, a
-coding agent's tasks) is in lo9i, and they talk to it through the protocols in lo9i's `docs/`. The code a
+coding agent's tasks) is in lo9i, and they talk to it through the protocols in lo9i's `docs/`, whose `index.md` lists
+everything it already offers: read it before writing a plugin or changing one. The code a
 protocol needs is copied into each plugin that speaks it (the channels' `daemon.py` and `runner.py`, the
 agents' `task_folder.py`); `tests/test_shared_code.py` fails when the copies differ, so a change made in
 one is made in all, and lists the differences that are meant to be there. The pre-commit hook runs it;

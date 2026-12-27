@@ -8,7 +8,7 @@ Claude Code is a coding agent. lo9i's task tools hand it a task (`start_task` wi
 ## How to work
 
 1. Find the repository's absolute path (ask the user if it isn't clear) and check it with `ls`.
-2. Write the whole brief: Claude Code knows nothing of this conversation. Say the goal, the files or area involved, constraints (what not to touch, style, no commits unless asked), how to check the work (which tests to run), and what to report back.
+2. Write the whole brief: Claude Code knows nothing of this conversation. Say the goal, the files or area involved, constraints (what not to touch, style, no commits unless asked), how to check the work (which tests to run), and what to report back. For work on lo9i itself or its plugins, use the working-on-lo9i skill first: the brief must say to read lo9i's `docs/index.md` (give its full path) before starting and to reuse what exists.
 3. `start_task` with the repository and the brief. It returns a task id at once.
 4. Follow it with `task_status`. While the user waits for it, pass `wait_seconds` (up to 600) and call again until it ends. Otherwise tell the user it's running and check when they ask.
 5. When it ends, tell the user what it changed and what it verified, in a few lines, and check the result yourself if it matters (`git -C <repo> diff --stat`, run the tests).
