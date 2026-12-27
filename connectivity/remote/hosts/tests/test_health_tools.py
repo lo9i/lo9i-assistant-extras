@@ -221,11 +221,9 @@ async def test_the_ask_card_gets_the_picked_hosts_health(page):
     assert client.get("/hosts/nobody/ask-context").status_code == 404
 
 
-def test_the_ask_card_is_on_the_hosts_page_and_beside_the_terminal(page):
+def test_the_hosts_page_and_the_terminal_offer_the_ask_card(page):
     client, _ = page
     hosts = client.get("/").text
-    assert '<div id="ask" data-ask></div>' in hosts and "/_lo9i/ask-card.js" in hosts and "ask.js" in hosts
-    # Outside the picked host's cards, which change as rows are clicked.
-    assert hosts.index('id="ask"') > hosts.index('id="details"')
+    assert "/_lo9i/ask-card.js" in hosts and "ask.js" in hosts and "data-details=" in hosts
     terminal = client.get("/hosts/pi").text
-    assert 'data-ask data-host="pi"' in terminal and "/_lo9i/ask-card.js" in terminal
+    assert "/_lo9i/ask-card.js" in terminal and "ask.js" in terminal and 'id="terminal" data-host="pi"' in terminal

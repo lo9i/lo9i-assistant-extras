@@ -273,6 +273,7 @@
   // The page.
 
   function render() {
+    document.dispatchEvent(new Event("radar:shown"));
     const problem = state.error;
     $("problem").hidden = !problem;
     $("content").hidden = !!problem;
@@ -623,6 +624,8 @@
   window.radar = {
     // Each part of the page says what it shows (`name: () => text`), which the Ask card sends with a question.
     context: { networks: describeNetworks },
+    // The network it's on, which names the page there; radar:shown says it may have changed.
+    connected: () => state?.networks?.find((n) => n.current)?.ssid ?? "",
     language,
     el,
     svg,

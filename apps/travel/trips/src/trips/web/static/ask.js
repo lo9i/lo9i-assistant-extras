@@ -1,21 +1,23 @@
-// lo9i's Ask card (its docs/ask-card.md): questions about a trip go to the assistant, in this page's own conversation,
-// with which trip is picked (app.py's ask-context). The page is drawn again when the assistant changes something.
+// lo9i's Ask card (its docs/ask-card.md), which lo9i draws at the page's edge: questions about a trip go to the assistant,
+// in this page's own conversation, with which trip is picked (app.py's ask-context). The page is drawn again when the
+// assistant changes something.
 (() => {
   const EVERY_MS = 4000;
-  const slot = document.getElementById("ask");
-  const picked = () => document.getElementById("trip")?.dataset.trip;
+  const shown = () => document.getElementById("trip")?.dataset;
+  const picked = () => shown()?.trip;
 
-  // A lo9i from before the card has no /_lo9i/ask-card.js: the page goes on without it.
-  if (slot && window.lo9i?.mountAskCard) {
-    window.lo9i.mountAskCard(slot, {
-      getContext: async () => {
-        const trip = picked();
-        if (!trip) return "The Trips page has no trips yet.";
-        const answer = await fetch(`trips/${encodeURIComponent(trip)}/ask-context`);
-        return answer.ok ? answer.text() : `The trip picked on the Trips page has the id ${trip}.`;
-      },
-    });
-  }
+  // A lo9i from before this has no offerAsk: the page goes on without the card.
+  const ask = window.lo9i?.offerAsk?.({
+    about: shown()?.name,
+    getContext: async () => {
+      const trip = picked();
+      if (!trip) return "The Trips page has no trips yet.";
+      const answer = await fetch(`trips/${encodeURIComponent(trip)}/ask-context`);
+      return answer.ok ? answer.text() : `The trip picked on the Trips page has the id ${trip}.`;
+    },
+  });
+  // Another trip picked, or this one renamed, draws #screen again.
+  document.body.addEventListener("htmx:afterSettle", () => ask?.about(shown()?.name));
 
   // Not under a form that's open, what's being typed or a save on its way.
   const busy = () =>

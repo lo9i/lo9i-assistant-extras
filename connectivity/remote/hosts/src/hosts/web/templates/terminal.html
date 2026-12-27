@@ -37,8 +37,6 @@
     {# The host's health: its Monitoring switch and what the last check found (_health.html). #}
     <aside id="health" class="tunnels-panel health-panel surface--glass" hidden>
       <div hx-get="{{ path }}/health" hx-trigger="load" hx-swap="outerHTML"></div>
-      {# lo9i's Ask card, about this host (ask.js). #}
-      <div class="ask-slot" data-ask data-host="{{ h.name }}"></div>
     </aside>
     {# The host's tunnels: they run on this Mac, so they go on when the terminal disconnects. #}
     <aside id="tunnels" class="tunnels-panel surface--glass" hidden>

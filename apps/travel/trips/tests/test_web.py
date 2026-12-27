@@ -276,7 +276,7 @@ def test_the_ask_card_knows_the_picked_trip(client, conn, trip):
     client.post("/trips/madrid/bookings/new", data=FLIGHT)
     page = client.get("/").text
     # Outside #screen, which is drawn again with each change.
-    assert re.search(r'</section>\s*<div id="ask" class="ask-slot"></div>\s*<dialog', page)
+    assert 'data-trip="madrid" data-name="' in page
     assert 'src="/_lo9i/ask-card.js"' in page and "static/ask.js?v=" in page
     context = client.get("/trips/madrid/ask-context").text
     assert context.startswith("The trip picked on the Trips page: Madrid (id: madrid).")
