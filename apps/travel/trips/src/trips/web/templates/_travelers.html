@@ -1,0 +1,18 @@
+{# Who goes, each with the document they travel with; amber when it expires within 6 months of the trip, red before. #}
+<section class="card part-card" id="travelers">
+  <header><h2 class="text-heading">{{ t('documents') }}</h2></header>
+  {% if trip.documents %}
+  <ul class="rows">
+    {% for d in trip.documents %}{% set url = 'trips/' ~ trip.id ~ '/document?traveler=' ~ d.traveler | urlencode %}
+    <li class="line">
+      <span>{{ d.traveler }}</span>
+      <span class="spacer"></span>
+      {% if d.document %}
+      <span class="text-meta {{ {'expired': 'over', 'soon': 'warn'}.get(d.problem, '') }}" title="{{ t({'expired': 'doc_expired', 'soon': 'doc_soon'}[d.problem]) if d.problem else d.notes }}">{{ d.document }}{% if d.expires %} · {{ t('expires_on', when=t.day(d.expires)) }}{% endif %}</span>
+      {{ m.edit(t, url, d.traveler) }}
+      {% else %}<button class="ghost small" {{ m.opens(url) }}>{{ t('add_document') }}</button>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-caption">{{ t('no_travelers') }}</p>{% endif %}
+</section>

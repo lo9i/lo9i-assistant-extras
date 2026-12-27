@@ -1,25 +1,29 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m %}
 {% block content %}
-{# The trips as lo9i lays a list out (its Devices page): the page's title with its action, then a table, and the
-   picked trip's cards to the right. Picking one, New trip and adding one draw #screen again. #}
+{# The page's title with its action, then the trips as cards and the picked one beside them, its parts laid out as
+   lo9i's cards. Picking a trip and saving anything draw #screen again; forms open in the popup. #}
 <header class="page-head">
   <h1>{{ t('title') }}</h1>
-  <div class="page-actions">
-    <button class="primary" hx-get="new" hx-target="#screen" hx-select="#screen" hx-swap="outerHTML">{{ t('new_trip') }}</button>
-  </div>
+  <div class="page-actions"><button class="primary" {{ m.opens('new') }}>{{ t('new_trip') }}</button></div>
 </header>
 <section id="screen" class="screen">
-  {% include "_table.html" %}
-  <aside class="column">
-    {% if new %}{% include "_new.html" %}
-    {% elif trip %}
-      {% include "_trip.html" %}
-      {% include "_bookings.html" %}
-      {% include "_itinerary.html" %}
-      {% include "_budget.html" %}
-    {% else %}
-    <section class="details card"><p class="text-caption">{{ t('none_picked') }}</p></section>
-    {% endif %}
-  </aside>
+  {% if trips %}
+  <nav class="trips" aria-label="{{ t('your_trips') }}">{% for r in trips %}{% include "_card.html" %}{% endfor %}</nav>
+  <div class="trip" id="trip" data-trip="{{ trip.id }}">
+    {% include "_overview.html" %}
+    <div class="parts">
+      {% include "_timeline.html" %}
+      <div class="stack">
+        {% include "_bookings.html" %}
+        {% include "_budget.html" %}
+        {% include "_travelers.html" %}
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <section class="card blank"><p class="muted">{{ t('empty') }}</p></section>
+  {% endif %}
 </section>
+<dialog id="dialog" class="modal" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
 {% endblock %}

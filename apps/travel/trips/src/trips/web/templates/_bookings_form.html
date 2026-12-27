@@ -1,0 +1,32 @@
+{% import "_macros.html" as m %}
+{# One form for every type: what's not of the one picked is hidden (data-for, app.css), and the service drops it. #}
+{% set type = v.type or 'flight' %}
+{% macro named(names) %}{% for kind, key in names.items() %}<span data-for="{{ kind }}">{{ t(key) }}</span>{% endfor %}{% endmacro %}
+<div id="form">
+  <h2 id="dialog-title">{{ v.provider if number else t('add_booking') }}</h2>
+  <form data-type="{{ type }}" {{ m.form(url, number, error) }}>
+    <div class="form-grid">
+      <label><span>{{ t('type') }}</span>
+        <select name="type" onchange="this.form.dataset.type = this.value">{% for k in BOOKING_TYPES %}<option value="{{ k }}" {{ 'selected' if k == type }}>{{ t('type_' ~ k) }}</option>{% endfor %}</select>
+      </label>
+      <label>{{ named({'flight': 'airline', 'hotel': 'hotel', 'rental': 'company', 'other': 'provider'}) }}<input name="provider" value="{{ v.provider or '' }}" required autocomplete="off"></label>
+      <label data-for="flight"><span>{{ t('from') }}</span><input name="from_airport" list="airports" value="{{ v.from_airport or '' }}" placeholder="{{ t('airport_hint') }}" autocomplete="off" spellcheck="false" data-airport></label>
+      <label data-for="flight"><span>{{ t('to') }}</span><input name="to_airport" list="airports" value="{{ v.to_airport or '' }}" placeholder="{{ t('airport_hint') }}" autocomplete="off" spellcheck="false" data-airport></label>
+      <label data-for="flight"><span>{{ t('flight_number') }}</span><input name="flight_number" value="{{ v.flight_number or '' }}" autocomplete="off" spellcheck="false"></label>
+      <label><span>{{ t('code') }}</span><input class="mono" name="confirmation_code" value="{{ v.confirmation_code or '' }}" autocomplete="off" spellcheck="false"></label>
+      <label data-for="hotel rental other" class="wide"><span>{{ t('address') }}</span><input name="address" value="{{ v.address or '' }}" autocomplete="off"></label>
+      <label>{{ named({'flight': 'departure', 'hotel': 'check_in', 'rental': 'pick_up', 'other': 'start'}) }}<input type="date" name="start_date" value="{{ v.start_date or '' }}"></label>
+      <label><span>{{ t('time') }}</span><input type="time" name="start_time" value="{{ v.start_time or '' }}"></label>
+      <label>{{ named({'flight': 'arrival', 'hotel': 'check_out', 'rental': 'return', 'other': 'end'}) }}<input type="date" name="end_date" value="{{ v.end_date or '' }}"></label>
+      <label><span>{{ t('time') }}</span><input type="time" name="end_time" value="{{ v.end_time or '' }}"></label>
+      <label data-for="flight" class="wide"><span>{{ t('checkin_field') }}</span><input type="datetime-local" name="checkin_opens_at" value="{{ v.checkin_opens_at or '' }}"><small class="hint">{{ t('checkin_field_hint') }}</small></label>
+      <label data-for="flight" class="wide tick"><input type="checkbox" name="whole_airline" value="1"><span>{{ t('checkin_all') }}</span></label>
+      <label><span>{{ t('cost') }}</span><input name="cost" inputmode="decimal" value="{{ t.plain(v.cost) }}" autocomplete="off"></label>
+      {{ m.currencies(t, v.currency) }}
+      {{ m.notes(t, v.notes) }}
+    </div>
+    <input type="hidden" name="checkin_was" value="{{ was or '' }}">
+    <datalist id="airports"></datalist>
+    {{ m.foot(t, error, url ~ '/remove' if number else '') }}
+  </form>
+</div>

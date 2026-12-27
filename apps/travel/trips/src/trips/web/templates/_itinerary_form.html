@@ -1,0 +1,14 @@
+{% import "_macros.html" as m %}
+<div id="form">
+  <h2 id="dialog-title">{{ v.title if number else t('add_item') }}</h2>
+  <form {{ m.form(url, number, error) }}>
+    <div class="form-grid">
+      <label class="wide"><span>{{ t('item_title') }}</span><input name="title" value="{{ v.title or '' }}" required autocomplete="off" autofocus></label>
+      <label><span>{{ t('date') }}</span><input type="date" name="date" value="{{ v.date or '' }}" required></label>
+      <label><span>{{ t('time') }}</span><input type="time" name="time" value="{{ v.time or '' }}"></label>
+      <label class="wide"><span>{{ t('place') }}</span><input name="place" value="{{ v.place or '' }}" autocomplete="off"></label>
+      {{ m.notes(t, v.notes) }}
+    </div>
+    {{ m.foot(t, error, url ~ '/remove' if number else '') }}
+  </form>
+</div>

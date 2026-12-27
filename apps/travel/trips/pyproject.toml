@@ -4,10 +4,13 @@ version = "0.1.0"
 description = "Trips with their itinerary, bookings and budget"
 requires-python = ">=3.12"
 dependencies = [
+    "airportsdata>=20261207",
     "fastapi>=0.142.2",
+    "httpx>=0.29.0",
     "jinja2>=3.1.6",
     "mcp>=2.2.0",
     "python-multipart>=0.0.32",
+    "tzdata>=2026.6",
     "uvicorn>=0.54.0",
 ]
 
@@ -30,3 +33,4 @@ packages = ["src/trips"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]

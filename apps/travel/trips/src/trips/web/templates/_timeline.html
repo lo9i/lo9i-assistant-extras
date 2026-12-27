@@ -1,0 +1,31 @@
+{# The trip day by day: the itinerary, with the bookings where they start and end (app.py's _timeline). #}
+{% set url = 'trips/' ~ trip.id %}
+<section class="card part-card" id="itinerary">
+  <header><h2 class="text-heading">{{ t('itinerary') }}</h2>{{ m.add(url ~ '/itinerary/new', t('add')) }}</header>
+  {% for d in days %}
+  <section class="day {{ 'is-today' if d.today }}">
+    <header>
+      <h3>{{ t.moment(d.date) }}</h3>
+      {% if d.today %}<span class="pill pill--ok">{{ t('today') }}</span>{% elif d.number %}<span class="text-caption">{{ t('day_n', n=d.number | string) }}</span>{% endif %}
+      <button class="icon-button" {{ m.opens(url ~ '/itinerary/new?day=' ~ d.date) }} title="{{ t('add_item') }}" aria-label="{{ t('add_item') }}: {{ t.moment(d.date) }}">{{ m.icon('add') }}</button>
+    </header>
+    <ol>
+      {% for e in d.entries %}
+      {% set kind = {'departure': 'flight', 'check_in': 'hotel', 'check_out': 'hotel', 'pick_up': 'rental', 'return': 'rental'}.get(e.event, e.event) %}
+      <li>
+        <button class="entry" {{ m.opens(url ~ '/' ~ e.part ~ '/' ~ e.id) }}>
+          <span class="time">{{ e.time or '' }}</span>
+          <span class="dot kind-{{ kind }}">{{ m.icon(kind) }}</span>
+          <span class="what">
+            <strong>{{ e.title }}</strong>
+            {% set detail = [t(e.event) if e.event not in ('place', 'other'), e.detail] | select | join(' · ') %}
+            {% if detail %}<span class="text-meta">{{ detail }}</span>{% endif %}
+            {% if e.notes %}<span class="text-caption note">{{ e.notes }}</span>{% endif %}
+          </span>
+        </button>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% else %}<p class="text-caption">{{ t('no_items') }}</p>{% endfor %}
+</section>

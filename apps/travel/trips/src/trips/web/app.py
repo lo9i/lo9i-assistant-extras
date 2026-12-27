@@ -6,12 +6,15 @@ It listens only on a Unix socket that only lo9i's daemon reaches, so it has no l
 user's paired devices through. The daemon serves it under a path (/trips/) and says which in X-Forwarded-Prefix;
 pages link relative to it (<base> in base.html).
 
-One page: the trips' table, and the picked trip's cards to its right. Each card saves on its own, and only that card
-is drawn again (_saved.html), with the table and what was spent, so what's typed in the others stays. A form that
-fails comes back with its error and the values typed.
+One page: the trips as cards, and the picked one beside them: its map, itinerary, bookings, budget and travelers.
+Everything is added and changed in a popup (#panel in trips.html): saving draws the page again, and a form that fails
+comes back in the popup with its error and the values typed.
+
+This process also sends the reminders (reminders.py), since lo9i keeps it running while the plugin is on.
 """
 
 import argparse
+import asyncio
 import contextlib
 import hashlib
 import json
@@ -19,30 +22,29 @@ import os
 import re
 import socket
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import db, service
+from .. import airports, db, places, reminders, service
 from ..service import NotFound, TripsError, ValidationError
-from .texts import Words, language
+from ..words import Words, language
 
 HERE = Path(__file__).parent
 # What the daemon may send as X-Forwarded-Prefix: path segments, like /trips.
 PREFIX = re.compile(r"^(/[A-Za-z0-9_-]+)*$")
-# Where the app's language is kept for the requests after the first (texts.py).
-LANG_COOKIE = "lo9i-trips-lang"
+# The page's language, on the requests it makes itself (base.html): lo9i lets no page set a cookie.
+LANGUAGE_HEADER = "X-Trips-Language"
 THOUSANDS = re.compile(r"[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*")
 DECIMAL = re.compile(r"\d+([.,]\d{1,2})?")
 
 Part = Literal["bookings", "itinerary", "expenses"]
-# The card each part is in.
-CARDS = {"bookings": "_bookings.html", "itinerary": "_itinerary.html", "expenses": "_budget.html"}
 
 
 def asset_url(name: str) -> str:
@@ -107,10 +109,11 @@ async def _form(request: Request, fields: tuple[str, ...]) -> dict[str, str]:
 
 TRIP_FIELDS = ("name", "destination", "start_date", "end_date", "travelers", "status", "notes")
 BUDGET_FIELDS = ("budget_ars", "budget_usd")
+DOCUMENT_FIELDS = ("traveler", "document", "expires", "notes")
 PART_FIELDS = {
     "bookings": (
-        "type", "provider", "confirmation_code", "start_date", "start_time", "end_date", "end_time", "cost",
-        "currency", "notes",
+        "type", "provider", "flight_number", "from_airport", "to_airport", "address", "confirmation_code",
+        "start_date", "start_time", "end_date", "end_time", "checkin_opens_at", "cost", "currency", "notes",
     ),
     "itinerary": ("title", "date", "time", "place", "notes"),
     "expenses": ("description", "date", "amount", "currency"),
@@ -125,7 +128,12 @@ def _trip_values(form: dict[str, str]) -> dict[str, Any]:
 
 
 def _words(request: Request) -> Words:
-    return Words(request.query_params.get("lang") or request.cookies.get(LANG_COOKIE) or "")
+    """In the app's language, which comes in the page's first address (?lang=es); without it, the last one it had."""
+    asked = request.query_params.get("lang") or request.headers.get(LANGUAGE_HEADER)
+    if asked:
+        return Words(asked)
+    with _db() as conn:
+        return Words(db.setting(conn, "language"))
 
 
 def _error(t: Words, e: TripsError) -> str:
@@ -134,20 +142,69 @@ def _error(t: Words, e: TripsError) -> str:
     return t(f"error_{key}") if key else str(e)
 
 
-def _render(request: Request, template: str, conn: sqlite3.Connection, trip_id: str | None, **ctx: Any) -> HTMLResponse:
-    """`form` and `error`: a form that failed, `failed` naming it: "new", "trip", "budget", or a part and its id
-    ("bookings 3", "bookings new")."""
+def _timeline(trip: dict) -> list[dict]:
+    """The trip day by day: its itinerary, with where the bookings start and end among it. Each entry says what it is
+    (`event`), and opens what it comes from."""
+    entries = [
+        {"date": i["date"], "time": i["time"], "event": "place", "title": i["title"], "detail": i["place"],
+         "notes": i["notes"], "part": "itinerary", "id": i["id"]}
+        for i in trip["itinerary"]
+    ]  # fmt: skip
+    events = {"flight": ("departure", None), "hotel": ("check_in", "check_out"), "rental": ("pick_up", "return")}
+    for b in trip["bookings"]:
+        starts, ends = events.get(b["type"], ("other", None))
+        title = Words.flight(b) if b["type"] == "flight" else b["provider"]
+        base = {"title": title, "detail": b["address"], "notes": "", "part": "bookings", "id": b["id"]}
+        if b["start_date"]:
+            entries.append(base | {"date": b["start_date"], "time": b["start_time"], "event": starts})
+        if ends and b["end_date"]:
+            entries.append(base | {"date": b["end_date"], "time": b["end_time"], "event": ends})
+    days: dict[str, list[dict]] = {}
+    for entry in sorted(entries, key=lambda e: (e["date"], e["time"] or "")):
+        days.setdefault(entry["date"], []).append(entry)
+    first = date.fromisoformat(trip["start_date"]) if trip["start_date"] else None
+    today = date.today().isoformat()
+    return [
+        {
+            "date": day,
+            "number": (date.fromisoformat(day) - first).days + 1 if first and day >= trip["start_date"] else None,
+            "today": day == today,
+            "entries": found,
+        }
+        for day, found in days.items()
+    ]
+
+
+def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HTMLResponse:
+    # Kept for the reminders, which nobody asks for.
+    if asked := request.query_params.get("lang"):
+        db.set_setting(conn, "language", language(asked))
     trips = service.list_trips(conn)
     if trip_id is None and trips:
         trip_id = trips[0]["id"]
-    trip = service.get_trip(conn, trip_id) if trip_id else None
-    base = {"t": _words(request), "trips": trips, "trip": trip, "new": False, "failed": "", "form": {}, "error": ""}
-    return templates.TemplateResponse(request, template, base | ctx)
+    ctx: dict[str, Any] = {"t": _words(request), "trips": trips, "trip": None}
+    if trip_id:
+        trip = service.get_trip(conn, trip_id)
+        ctx |= {"trip": trip, "days": _timeline(trip), "map": places.trip_map(conn, trip)}
+    return templates.TemplateResponse(request, "trips.html", ctx)
 
 
-def _told(response: HTMLResponse, message: str) -> HTMLResponse:
-    """The response, and a message the page shows at the bottom of the screen (base.html)."""
-    response.headers["HX-Trigger"] = json.dumps({"trips:told": message})
+def _saved(request: Request, conn: sqlite3.Connection, trip_id: str | None, done: str) -> HTMLResponse:
+    """The page after a change, and a message it shows at the bottom of the screen; the popup closes (base.html)."""
+    response = _page(request, conn, trip_id)
+    response.headers["HX-Trigger"] = json.dumps({"trips:told": _words(request)(done)})
+    return response
+
+
+def _panel(request: Request, template: str, v: dict, error: TripsError | None = None, **ctx: Any) -> HTMLResponse:
+    """A form in the popup, its fields filled with `v`; one that failed goes there instead of over the page."""
+    t = _words(request)
+    ctx |= {"t": t, "v": v, "error": _error(t, error) if error else ""}
+    response = templates.TemplateResponse(request, template, ctx)
+    if error:
+        response.headers["HX-Retarget"] = "#panel"
+        response.headers["HX-Reswap"] = "innerHTML"
+        response.headers["HX-Reselect"] = "#form"
     return response
 
 
@@ -157,95 +214,192 @@ def _told(response: HTMLResponse, message: str) -> HTMLResponse:
 def _trip_routes(app: FastAPI) -> None:
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request) -> HTMLResponse:
-        """The table and the current or next trip."""
+        """The trips and the current or next one."""
         with _db() as conn:
-            return _render(request, "trips.html", conn, None)
+            return _page(request, conn, None)
+
+    @app.get("/airports")
+    def find_airports(q: str = "") -> JSONResponse:
+        return JSONResponse(airports.search(q))
 
     @app.get("/new", response_class=HTMLResponse)
     def new(request: Request) -> HTMLResponse:
-        with _db() as conn:
-            return _render(request, "trips.html", conn, None, new=True)
-
-    @app.get("/trips/{id}", response_class=HTMLResponse)
-    def trip(request: Request, id: str) -> HTMLResponse:
-        with _db() as conn:
-            return _render(request, "trips.html", conn, id)
+        return _panel(request, "_trip_form.html", {}, trip=None)
 
     @app.post("/new", response_class=HTMLResponse)
     async def add(request: Request) -> HTMLResponse:
-        form, t = await _form(request, TRIP_FIELDS), _words(request)
+        form = await _form(request, TRIP_FIELDS)
         with _db() as conn:
             try:
                 added = service.add_trip(conn, **_trip_values(form))
             except ValidationError as e:
-                return _render(request, "trips.html", conn, None, new=True, failed="new", form=form, error=_error(t, e))
-            response = _told(_render(request, "trips.html", conn, added["id"]), t("added"))
+                return _panel(request, "_trip_form.html", form, e, trip=None)
+            response = _saved(request, conn, added["id"], "added")
         response.headers["HX-Push-Url"] = f"trips/{added['id']}"
         return response
+
+    @app.get("/trips/{id}", response_class=HTMLResponse)
+    def trip(request: Request, id: str) -> HTMLResponse:
+        with _db() as conn:
+            return _page(request, conn, id)
+
+    @app.get("/trips/{id}/map")
+    def look_up(id: str) -> JSONResponse:
+        """The map's places, looking up some of those that weren't yet (places.py); 502 when they can't be."""
+        with _db() as conn:
+            try:
+                return JSONResponse(places.trip_map(conn, service.get_trip(conn, id), places.ask, places.MOST))
+            except places.MapError as e:
+                return JSONResponse({"error": str(e)}, status_code=502)
+
+    @app.get("/trips/{id}/edit", response_class=HTMLResponse)
+    def edit(request: Request, id: str) -> HTMLResponse:
+        with _db() as conn:
+            trip = service.get_trip(conn, id)
+        return _panel(request, "_trip_form.html", trip, trip=trip)
 
     @app.post("/trips/{id}", response_class=HTMLResponse)
     async def save(request: Request, id: str) -> HTMLResponse:
         form = await _form(request, TRIP_FIELDS)
-        return _save(request, id, "_trip.html", "trip", form, lambda conn: service.update_trip(conn, id, **_trip_values(form)))
-
-    @app.post("/trips/{id}/budget", response_class=HTMLResponse)
-    async def save_budget(request: Request, id: str) -> HTMLResponse:
-        form = await _form(request, BUDGET_FIELDS)
-
-        def change(conn: sqlite3.Connection) -> None:
-            service.update_trip(conn, id, **{k: parse_amount(v) for k, v in form.items()})
-
-        return _save(request, id, "_budget.html", "budget", form, change)
+        with _db() as conn:
+            try:
+                service.update_trip(conn, id, **_trip_values(form))
+            except ValidationError as e:
+                return _panel(request, "_trip_form.html", form, e, trip=service.get_trip(conn, id))
+            return _saved(request, conn, id, "saved")
 
     @app.post("/trips/{id}/remove", response_class=HTMLResponse)
     def remove(request: Request, id: str) -> HTMLResponse:
         with _db() as conn:
             service.remove_trip(conn, id)
-            response = _told(_render(request, "trips.html", conn, None), _words(request)("removed"))
+            response = _saved(request, conn, None, "removed")
         response.headers["HX-Push-Url"] = "./"
         return response
 
 
+def _budget_routes(app: FastAPI) -> None:
+    @app.get("/trips/{id}/budget", response_class=HTMLResponse)
+    def edit(request: Request, id: str) -> HTMLResponse:
+        with _db() as conn:
+            trip = service.get_trip(conn, id)
+        v = {f"budget_{c.lower()}": b["budget"] for c, b in trip["budget"].items()}
+        return _panel(request, "_budget_form.html", v, trip=trip)
+
+    @app.post("/trips/{id}/budget", response_class=HTMLResponse)
+    async def save(request: Request, id: str) -> HTMLResponse:
+        form = await _form(request, BUDGET_FIELDS)
+        with _db() as conn:
+            try:
+                service.update_trip(conn, id, **{k: parse_amount(v) for k, v in form.items()})
+            except ValidationError as e:
+                return _panel(request, "_budget_form.html", form, e, trip=service.get_trip(conn, id))
+            return _saved(request, conn, id, "saved")
+
+
+def _document_routes(app: FastAPI) -> None:
+    def of(conn: sqlite3.Connection, trip_id: str, traveler: str) -> dict:
+        for document in service.get_trip(conn, trip_id)["documents"]:
+            if document["traveler"] == traveler:
+                return document
+        raise NotFound(f"{traveler!r} isn't in the trip")
+
+    @app.get("/trips/{id}/document", response_class=HTMLResponse)
+    def edit(request: Request, id: str, traveler: str) -> HTMLResponse:
+        with _db() as conn:
+            found = of(conn, id, traveler)
+        return _panel(request, "_document_form.html", found, trip_id=id, kept=bool(found["document"]))
+
+    @app.post("/trips/{id}/document", response_class=HTMLResponse)
+    async def save(request: Request, id: str) -> HTMLResponse:
+        form = await _form(request, DOCUMENT_FIELDS)
+        with _db() as conn:
+            kept = bool(of(conn, id, form["traveler"])["document"])
+            try:
+                service.set_document(conn, **form)
+            except ValidationError as e:
+                return _panel(request, "_document_form.html", form, e, trip_id=id, kept=kept)
+            return _saved(request, conn, id, "saved")
+
+    @app.post("/trips/{id}/document/remove", response_class=HTMLResponse)
+    async def remove(request: Request, id: str) -> HTMLResponse:
+        form = await _form(request, ("traveler",))
+        with _db() as conn:
+            service.remove_document(conn, form["traveler"])
+            return _saved(request, conn, id, "removed")
+
+
 def _part_routes(app: FastAPI) -> None:
-    @app.post("/trips/{id}/{part}", response_class=HTMLResponse)
+    """What belongs to a trip: bookings, itinerary items and expenses (`Part`)."""
+
+    @app.get("/trips/{id}/{part}/new", response_class=HTMLResponse)
+    def new(request: Request, id: str, part: Part, day: str = "") -> HTMLResponse:
+        with _db() as conn:
+            start = service.get_trip(conn, id)["start_date"]
+        return _panel(
+            request, f"_{part}_form.html", {"date": day or start} if part == "itinerary" else {}, **_at(id, part)
+        )
+
+    @app.post("/trips/{id}/{part}/new", response_class=HTMLResponse)
     async def add(request: Request, id: str, part: Part) -> HTMLResponse:
         form = await _form(request, PART_FIELDS[part])
+        with _db() as conn:
+            try:
+                added = service.add_part(conn, part, id, **_typed(part, form))
+            except ValidationError as e:
+                return _panel(request, f"_{part}_form.html", form, e, **_at(id, part))
+            await _airline_too(request, conn, part, added["id"])
+            return _saved(request, conn, id, "added")
 
-        def change(conn: sqlite3.Connection) -> None:
-            service.add_part(conn, part, id, **_typed(part, form))
-
-        return _save(request, id, CARDS[part], f"{part} new", form, change, "added")
+    @app.get("/trips/{id}/{part}/{number}", response_class=HTMLResponse)
+    def edit(request: Request, id: str, part: Part, number: int) -> HTMLResponse:
+        with _db() as conn:
+            v = service.get_part(conn, part, number, trip_id=id)
+        opens = (v.get("checkin") or {}).get("opens_at")
+        return _panel(
+            request, f"_{part}_form.html", v | {"checkin_opens_at": opens}, was=opens, **_at(id, part, number)
+        )
 
     @app.post("/trips/{id}/{part}/{number}", response_class=HTMLResponse)
     async def save(request: Request, id: str, part: Part, number: int) -> HTMLResponse:
         form = await _form(request, PART_FIELDS[part])
-
-        def change(conn: sqlite3.Connection) -> None:
+        was = str((await request.form()).get("checkin_was") or "")
+        with _db() as conn:
             service.get_part(conn, part, number, trip_id=id)
-            service.update_part(conn, part, number, **_typed(part, form))
-
-        return _save(request, id, CARDS[part], f"{part} {number}", form, change)
+            try:
+                values = _typed(part, form)
+                # Left as it was shown, it stays that long before departure, though the flight moved.
+                if form.get("checkin_opens_at") and form["checkin_opens_at"] == was:
+                    del values["checkin_opens_at"]
+                service.update_part(conn, part, number, **values)
+            except ValidationError as e:
+                return _panel(request, f"_{part}_form.html", form, e, was=was, **_at(id, part, number))
+            await _airline_too(request, conn, part, number)
+            return _saved(request, conn, id, "saved")
 
     @app.post("/trips/{id}/{part}/{number}/remove", response_class=HTMLResponse)
     def remove(request: Request, id: str, part: Part, number: int) -> HTMLResponse:
-        def change(conn: sqlite3.Connection) -> None:
+        with _db() as conn:
             service.get_part(conn, part, number, trip_id=id)
             service.remove_part(conn, part, number)
+            return _saved(request, conn, id, "removed")
 
-        return _save(request, id, CARDS[part], "", {}, change, "removed")
+    @app.post("/trips/{id}/bookings/{number}/checked-in", response_class=HTMLResponse)
+    def checked_in(request: Request, id: str, number: int, done: bool = True) -> HTMLResponse:
+        with _db() as conn:
+            service.get_part(conn, "bookings", number, trip_id=id)
+            service.update_part(conn, "bookings", number, checked_in=done)
+            return _saved(request, conn, id, "saved")
 
 
-def _save(
-    request: Request, id: str, card: str, name: str, form: dict[str, str], change: Any, done: str = "saved"
-) -> HTMLResponse:
-    """Make the change and draw its card again; with the form `name` as typed and its error when it's refused."""
-    t = _words(request)
-    with _db() as conn:
-        try:
-            change(conn)
-        except ValidationError as e:
-            return _render(request, "_saved.html", conn, id, card=card, failed=name, form=form, error=_error(t, e))
-        return _told(_render(request, "_saved.html", conn, id, card=card), t(done))
+def _at(id: str, part: str, number: int | None = None) -> dict[str, Any]:
+    """Where a part's form goes, and its id when it's there already."""
+    return {"url": f"trips/{id}/{part}/{number or 'new'}", "number": number}
+
+
+async def _airline_too(request: Request, conn: sqlite3.Connection, part: str, id: int) -> None:
+    """The flight's check-in time for all its airline's flights, when the form says so."""
+    if part == "bookings" and (await request.form()).get("whole_airline"):
+        service.use_for_airline(conn, id)
 
 
 # --- Serving under lo9i ---
@@ -272,8 +426,19 @@ class ForwardedPrefix:
         await self.app(scope, receive, send)
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+def create_app(remind: bool = False) -> FastAPI:
+    """`remind`: send the reminders while it runs, which tests don't."""
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        reminding = asyncio.create_task(reminders.run()) if remind else None
+        yield
+        if reminding:
+            reminding.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await reminding
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
     # Errors outside a form (a trip removed in another tab): the page shows the message (base.html).
     @app.exception_handler(TripsError)
@@ -282,18 +447,11 @@ def create_app() -> FastAPI:
             return Response(_words(request)("gone"), status_code=404, media_type="text/plain")
         return Response(str(exc), status_code=400, media_type="text/plain")
 
-    # The app's language comes in the first address only (?lang=es); kept for the requests after it.
-    @app.middleware("http")
-    async def keep_language(request: Request, call_next: Any) -> Response:
-        response = await call_next(request)
-        if asked := request.query_params.get("lang"):
-            path = request.scope.get("root_path") or "/"
-            response.set_cookie(LANG_COOKIE, language(asked), path=path, samesite="lax", max_age=365 * 86400)
-        return response
-
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.add_middleware(ForwardedPrefix)
     _trip_routes(app)
+    _budget_routes(app)
+    _document_routes(app)
     _part_routes(app)
     return app
 
@@ -307,7 +465,7 @@ def main() -> None:
     import uvicorn
 
     sock = listen(args.socket)  # Kept referenced: closing it would close the fd uvicorn serves.
-    uvicorn.run(create_app(), fd=sock.fileno())
+    uvicorn.run(create_app(remind=True), fd=sock.fileno())
 
 
 def listen(path: str) -> socket.socket:

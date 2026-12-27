@@ -1,9 +1,0 @@
-{# What was spent of each budget; drawn again out of place when a booking changes it (_saved.html). #}
-<div class="figures" id="figures" {{ 'hx-swap-oob=true' if card and card != '_budget.html' }}>
-  {% for currency, b in trip.budget.items() %}
-  <div class="line">
-    <span>{{ t('spent_of', spent=t.money(b.spent, currency), budget=t.number(b.budget)) if b.budget is not none else t.money(b.spent, currency) }}</span>
-    {% if b.left is not none %}<span class="{{ 'over' if b.left < 0 else 'muted' }}">{{ t('over', amount=t.number(-b.left)) if b.left < 0 else t('left', amount=t.number(b.left)) }}</span>{% endif %}
-  </div>
-  {% else %}<p class="text-caption">{{ t('nothing_spent') }}</p>{% endfor %}
-</div>

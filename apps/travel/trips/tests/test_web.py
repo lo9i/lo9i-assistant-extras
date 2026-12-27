@@ -1,12 +1,13 @@
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
-from trips import service
+from trips import places, service
 from trips.service import ValidationError
 from trips.web.app import create_app, parse_amount
-from trips.web.texts import TEXTS, Words
+from trips.words import TEXTS, Words
 
 
 @pytest.fixture
@@ -19,76 +20,114 @@ def trip(conn):
     return service.add_trip(conn, name="Madrid", start_date="2027-05-01", end_date="2027-05-10", status="booked")
 
 
-FLIGHT = {"type": "flight", "provider": "Iberia", "confirmation_code": "ABC123", "start_date": "2027-05-01",
-          "start_time": "21:30", "cost": "1,200.50", "currency": "USD"}  # fmt: skip
+FLIGHT = {"type": "flight", "provider": "Iberia", "confirmation_code": "ABC123", "from_airport": "eze",
+          "to_airport": "MAD", "start_date": "2027-05-01", "start_time": "21:30", "cost": "1,200.50",
+          "currency": "USD"}  # fmt: skip
 
 
 def test_an_empty_page_offers_a_new_trip(client):
     page = client.get("/").text
-    assert "No trips yet" in page and "New trip" in page and 'class="selected"' not in page
+    assert "No trips yet" in page and "New trip" in page
+    assert 'hx-post="new"' in client.get("/new").text
 
 
-def test_adding_a_trip_shows_it(client, conn):
+def test_adding_a_trip_shows_it_and_tells_the_page(client, conn):
     r = client.post("/new", data={"name": "Río <b>", "travelers": "Ana, , Juan", "status": "planned"})
-    assert r.headers["HX-Push-Url"] == "trips/rio-b"
-    assert "Río &lt;b&gt;" in r.text and "<b>" not in r.text and 'value="Ana, Juan"' in r.text
+    assert r.headers["HX-Push-Url"] == "trips/rio-b" and "trips:told" in r.headers["HX-Trigger"]
+    assert "Río &lt;b&gt;" in r.text and "<b>" not in r.text and "Ana, Juan" in r.text
     assert service.get_trip(conn, "rio-b")["travelers"] == ["Ana", "Juan"]
 
 
-def test_a_refused_trip_keeps_what_was_typed(client, conn):
+def test_a_refused_form_comes_back_in_the_popup_with_what_was_typed(client, conn):
     r = client.post("/new", data={"name": "X", "start_date": "2027-02-02", "end_date": "2027-02-01", "status": "idea"})
+    assert (r.headers["HX-Retarget"], r.headers["HX-Reselect"]) == ("#panel", "#form")
     assert "The end date is before the start date." in r.text and 'value="2027-02-02"' in r.text
     assert service.list_trips(conn) == []
 
 
-def test_saving_the_trip_draws_its_card_and_the_table(client, conn, trip):
-    page = client.get("/trips/madrid").text
-    assert re.search(r'type="submit" class="primary small" disabled', page)
-    r = client.post("/trips/madrid", data={"name": "Madrid!", "status": "done"})
-    assert 'id="trip"' in r.text and 'id="trips"' in r.text and "hx-swap-oob=true" in r.text
-    assert 'id="bookings"' not in r.text and "trips:told" in r.headers["HX-Trigger"]
-    assert service.get_trip(conn, "madrid")["status"] == "done"
+def test_every_form_opens_with_what_is_saved(client, conn, trip):
+    service.update_trip(conn, "madrid", travelers=["Ana"], budget_usd=10)
+    client.post("/trips/madrid/bookings/new", data=FLIGHT)
+    client.post("/trips/madrid/itinerary/new", data={"title": "Prado", "date": "2027-05-02"})
+    client.post("/trips/madrid/expenses/new", data={"description": "Taxi", "amount": "5", "currency": "USD"})
+    for url, shown in {
+        "edit": "Madrid", "budget": "10", "bookings/1": "2027-04-29T21:30", "itinerary/1": "Prado", "expenses/1": "Taxi",
+        "document?traveler=Ana": "Ana", "itinerary/new?day=2027-05-04": "2027-05-04",
+    }.items():  # fmt: skip
+        assert f'value="{shown}"' in client.get(f"/trips/madrid/{url}").text, url
+    assert re.search(r'type="submit" class="primary small" disabled', client.get("/trips/madrid/edit").text)
 
 
 def test_a_booking_counts_as_spent(client, conn, trip):
-    r = client.post("/trips/madrid/bookings", data=FLIGHT)
-    assert "ABC123" in r.text and "1 May 2027 21:30" in r.text
-    assert 'id="figures" hx-swap-oob=true' in r.text and "USD 1,200.50" in r.text
-    r = client.post("/trips/madrid/budget", data={"budget_usd": "1000", "budget_ars": ""})
-    assert "200.50 over budget" in r.text
-    r = client.post("/trips/madrid/bookings/1", data=FLIGHT | {"cost": ""})
+    r = client.post("/trips/madrid/bookings/new", data=FLIGHT)
+    assert "ABC123" in r.text and "Check-in opens Thu 29 Apr 21:30" in r.text and "USD 1,200.50" in r.text
+    assert (
+        "200.50 over budget" in client.post("/trips/madrid/budget", data={"budget_usd": "1000", "budget_ars": ""}).text
+    )
+    client.post("/trips/madrid/bookings/1", data=FLIGHT | {"cost": ""})
     assert service.get_part(conn, "bookings", 1)["cost"] is None
-    assert "bookings/1/remove" in r.text
     assert "No bookings yet" in client.post("/trips/madrid/bookings/1/remove").text
 
 
-def test_a_refused_booking_is_open_to_send_again(client, trip):
-    client.post("/trips/madrid/bookings", data=FLIGHT)
-    r = client.post("/trips/madrid/bookings/1", data=FLIGHT | {"cost": "a lot"})
-    assert 'name="booking" open' in r.text and "data-failed" in r.text and 'value="a lot"' in r.text
+def test_a_check_in_left_as_shown_moves_with_the_flight(client, conn, trip):
+    def opens():
+        return service.get_part(conn, "bookings", 1)["checkin"]["opens_at"]
+
+    client.post("/trips/madrid/bookings/new", data=FLIGHT)
+    shown = {"checkin_was": "2027-04-29T21:30", "checkin_opens_at": "2027-04-29T21:30"}
+    client.post("/trips/madrid/bookings/1", data=FLIGHT | shown | {"start_date": "2027-05-03"})
+    assert opens() == "2027-05-01T21:30"
+    client.post(
+        "/trips/madrid/bookings/1", data=FLIGHT | shown | {"checkin_opens_at": "2027-04-30T21:30", "whole_airline": "1"}
+    )
+    assert opens() == "2027-04-30T21:30"
+    client.post("/trips/madrid/bookings/new", data=FLIGHT)
+    assert service.get_part(conn, "bookings", 2)["checkin"]["hours_before"] == 24
 
 
-def test_the_itinerary_is_by_day(client, trip):
-    client.post("/trips/madrid/itinerary", data={"title": "Late", "date": "2027-05-02", "time": "20:00"})
-    client.post("/trips/madrid/itinerary", data={"title": "Early", "date": "2027-05-02", "time": "08:00"})
-    r = client.post("/trips/madrid/itinerary", data={"title": "First", "date": "2027-05-01"})
-    assert r.text.count("Sun 2 May 2027") == 1
-    assert r.text.index("First") < r.text.index("Early") < r.text.index("Late")
+def test_an_open_check_in_is_said_until_its_done(client, conn, trip):
+    tomorrow = datetime.now(UTC) + timedelta(hours=30)
+    soon = {"start_date": tomorrow.date().isoformat(), "start_time": tomorrow.strftime("%H:%M")}
+    assert "Check-in open now" in client.post("/trips/madrid/bookings/new", data=FLIGHT | soon).text
+    page = client.post("/trips/madrid/bookings/1/checked-in").text
+    assert "Checked in" in page and "Check-in open now" not in page
+    assert "Check-in open now" in client.post("/trips/madrid/bookings/1/checked-in?done=false").text
 
 
-def test_an_expense_is_added_and_changed(client, conn, trip):
-    client.post("/trips/madrid/expenses", data={"description": "Taxi", "amount": "15.000", "currency": "ARS"})
-    client.post("/trips/madrid/expenses/1", data={"description": "Taxi", "amount": "16000", "currency": "ARS"})
-    assert service.get_trip(conn, "madrid")["budget"]["ARS"]["spent"] == 16000
+def test_the_itinerary_is_by_day_with_the_bookings_in_it(client, trip):
+    client.post("/trips/madrid/itinerary/new", data={"title": "Late", "date": "2027-05-01", "time": "23:00"})
+    client.post("/trips/madrid/itinerary/new", data={"title": "Early", "date": "2027-05-01", "time": "08:00"})
+    text = client.post("/trips/madrid/bookings/new", data=FLIGHT).text
+    days = text[text.index('id="itinerary"') : text.index('id="bookings"')]
+    assert days.count("Sat 1 May") == 2  # The day, and its button's label.
+    assert days.index("Early") < days.index("EZE → MAD") < days.index("Late")
+
+
+def test_a_travelers_document(client, conn, trip):
+    service.update_trip(conn, "madrid", travelers=["Ana"])
+    r = client.post("/trips/madrid/document", data={"traveler": "Ana", "document": "Passport", "expires": "2027-05-05"})
+    assert "expires 5 May 2027" in r.text and "Expires before the trip ends" in r.text
+    assert "Add document" in client.post("/trips/madrid/document/remove", data={"traveler": "Ana"}).text
+    assert client.post("/trips/madrid/document", data={"traveler": "Eve", "document": "Passport"}).status_code == 404
+
+
+def test_the_map_looks_up_places_and_says_when_it_cant(client, conn, trip, monkeypatch):
+    service.update_trip(conn, "madrid", destination="Madrid")
+    monkeypatch.setattr(places, "ask", lambda text: (_ for _ in ()).throw(places.MapError("offline")))
+    assert client.get("/trips/madrid/map").status_code == 502
+    monkeypatch.setattr(places, "ask", lambda text: [{"category": "place", "lat": "40.4", "lon": "-3.7"}])
+    found = client.get("/trips/madrid/map").json()
+    assert not found["pending"] and found["points"][0]["lat"] == 40.4
+    assert "40.4" in client.get("/trips/madrid").text
 
 
 def test_whats_gone_or_another_trips_isnt_found(client, conn, trip):
     service.add_trip(conn, name="Other")
-    client.post("/trips/madrid/bookings", data=FLIGHT)
+    client.post("/trips/madrid/bookings/new", data=FLIGHT)
     assert client.get("/trips/nope").status_code == 404
-    assert client.post("/trips/other/bookings/1", data=FLIGHT).status_code == 404
-    assert client.post("/trips/other/bookings/1/remove").status_code == 404
-    assert client.post("/trips/madrid/trips", data={}).status_code == 422
+    for url in ("bookings/1", "bookings/1/remove", "bookings/1/checked-in"):
+        assert client.post(f"/trips/other/{url}", data=FLIGHT).status_code == 404
+    assert client.post("/trips/madrid/trips/new", data={}).status_code == 422
 
 
 def test_removing_the_trip(client, conn, trip):
@@ -99,8 +138,16 @@ def test_removing_the_trip(client, conn, trip):
 def test_it_follows_the_apps_language_and_prefix(client, trip):
     page = client.get("/?lang=es", headers={"X-Forwarded-Prefix": "/trips"}).text
     assert '<base href="/trips/">' in page and "Nuevo viaje" in page and "1 – 10 may 2027" in page
-    cookies = {"lo9i-trips-lang": "es"}
-    assert "Presupuesto" in client.get("/trips/madrid", headers={"X-Forwarded-Prefix": "/trips"}, cookies=cookies).text
+    # lo9i drops cookies: the page says its language itself, and one that doesn't gets the last.
+    assert "X-Trips-Language" in page and "Presupuesto" in client.get("/trips/madrid").text
+    assert "Budget" in client.get("/trips/madrid", headers={"X-Trips-Language": "en"}).text
+
+
+def test_the_map_comes_with_the_plugin(client):
+    page = client.get("/").text
+    assert "static/leaflet/leaflet.js" in page and not re.search(r'(src|href)="https?:', page)
+    assert client.get("/static/leaflet/leaflet.js").status_code == 200
+    assert client.get("/airports?q=Ezeiza").json()[0]["code"] == "EZE"
 
 
 def test_both_languages_have_the_same_words():

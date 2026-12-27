@@ -150,8 +150,6 @@ button.primary:hover { background: var(--color-action-primary); filter: brightne
 button.ghost { background: transparent; border-color: transparent; color: var(--color-text-muted); }
 button.ghost:hover { background: var(--color-bg-card-hover); color: var(--color-text-primary); }
 button.small { padding: 7px 12px; font-size: var(--font-size-xs); }
-button.danger, button.ghost.danger { color: var(--color-danger); }
-button.danger:hover { background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger); }
 button.ok, button.ghost.ok { color: var(--color-success); }
 .buttons { display: flex; gap: 8px; align-items: center; }
 .spacer { flex: 1; }
@@ -211,90 +209,8 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
 .text-meta { font-size: var(--font-size-xs); color: var(--color-text-muted); line-height: 1.4; }
 .text-caption { font-size: var(--font-size-xs); color: var(--color-text-faint); line-height: 1.4; }
 
-/* --- lo9i's table-and-detail layout (its Devices page: routes/devices/+page.svelte, and app.css's .data-table and
-   .pill), written out here as the rest of the app's look is. --- */
-
-/* The table takes three quarters of the width, the picked row's detail the rest; each card takes the height of its
-   content, up to the screen, and scrolls inside. */
-.screen {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 0 16px 8px;
-  height: calc(100dvh - 58px);
-  max-width: 1600px;
-  margin: 0 auto;
-}
-/* Side by side, so not spaced as a section's parts one under another are. */
-.screen > * + * { margin-top: 0; }
-.table-card {
-  flex: 3 1 0;
-  min-width: 0;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0;
-}
-.column {
-  flex: 1 1 0;
-  min-width: 0;
-  max-height: 100%;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 24px;
-  min-height: 66px;
-  border-bottom: 1px solid var(--color-divider);
-}
-.toolbar p { margin: 4px 0 0; }
-.toolbar .stats { display: flex; gap: 20px; font-size: var(--font-size-xs); color: var(--color-text-muted); }
-.toolbar .stats strong { font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
-.scroll { overflow-y: auto; min-height: 0; }
-.table-card .foot { margin: 0; padding: 12px 24px; border-top: 1px solid var(--color-divider); }
-
-.data-table { width: 100%; border-collapse: collapse; }
-.data-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  text-align: left;
-  padding: 16px 4px;
-  background: color-mix(in srgb, var(--color-bg-card-hover) 48%, var(--color-bg-page));
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-faint);
-  border-bottom: 1px solid var(--color-border);
-}
-.data-table td {
-  padding: 12px 4px;
-  font-size: var(--font-size-sm);
-  vertical-align: middle;
-  border-bottom: 1px solid var(--color-divider);
-}
-.data-table tr:last-child td { border-bottom: 0; }
-.data-table th:first-child, .data-table td:first-child { padding-left: 24px; }
-.data-table th:last-child, .data-table td:last-child { padding-right: 24px; }
-.data-table tbody tr { cursor: pointer; transition: background 0.12s ease; }
-.data-table tbody tr:hover { background: color-mix(in srgb, var(--color-accent) 7%, transparent); }
-.data-table tr.selected { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
-.data-table tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--color-accent); }
-.data-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.data-table td.empty { cursor: default; text-align: center; padding: 32px 24px; }
-.data-table td .pill { margin-left: 8px; }
-.row-button { border: 0; background: none; padding: 0; font-weight: 500; font-size: inherit; color: inherit; text-align: left; white-space: normal; }
-.row-button:hover { background: none; }
-.data-table td.status .pill { margin-left: 0; }
+/* lo9i's pill. */
+.pill { margin-left: 8px; }
 
 .pill {
   display: inline-flex;
@@ -308,73 +224,172 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
   background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
 }
 .pill--ok { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 16%, transparent); }
-.pill--warn { color: var(--color-warn); background: color-mix(in srgb, var(--color-warn) 16%, transparent); }
-.pill--danger { color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 16%, transparent); }
-.micro-label { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint); }
-
-/* The picked row, to the right. */
-.details { flex: none; display: flex; flex-direction: column; gap: 16px; padding: 20px; }
-.details > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.details > header h2 { line-height: 1.3; overflow-wrap: anywhere; }
-.details p { margin: 0; }
-.details > .pill { align-self: flex-start; }
-.details dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; align-items: baseline; }
-.details dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.details dd.total { font-weight: 700; }
-.details .part { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--color-divider); }
-.details .price { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.details .actions { flex-wrap: wrap; }
-.details .actions .button, .details .actions button { flex: 1 1 auto; }
-.details pre.text { margin: 0; white-space: pre-wrap; font: inherit; font-size: var(--font-size-xs); color: var(--color-text-muted); }
-
-/* Stacked on a narrow screen, the page scrolls: each part takes its own height. */
-@media (max-width: 900px) {
-  .screen { flex-direction: column; align-items: stretch; height: auto; }
-  .table-card, .column { flex: none; max-height: none; }
-  .hide-narrow { display: none; }
-}
 
 /* --- The trips' own parts --- */
 
+/* When a trip is: coming, going on, over, or without dates. Red is only for what's wrong. */
+:root { --upcoming: #5ac8fa; --kind-hotel: #bf8cff; --kind-rental: #ffb340; --kind-place: #ff8fab; }
+:root[data-theme="light"] { --upcoming: #0284c7; --kind-hotel: #7c3aed; --kind-rental: #c2620a; --kind-place: #be185d; }
+.is-upcoming { --phase: var(--upcoming); }
+.is-ongoing { --phase: var(--color-accent); }
+.is-past, .is-undated { --phase: var(--color-text-faint); }
+.pill.phase { color: var(--phase); background: color-mix(in srgb, var(--phase) 16%, transparent); }
+.pill.open { color: #06240f; background: var(--color-accent); }
+:root[data-theme="light"] .pill.open { color: #ffffff; }
+
 button:disabled { opacity: 0.5; cursor: default; }
 button.primary:disabled:hover { filter: none; }
+.icon { width: 14px; height: 14px; flex: none; }
+.icon-button { padding: 5px; border-color: transparent; background: transparent; color: var(--color-text-faint); }
+.icon-button:hover { color: var(--color-text-primary); }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.95em; }
-.data-table .nowrap { white-space: nowrap; }
-.data-table .over, .over { color: var(--color-danger); }
+.warn, .text-meta.warn { color: var(--color-warn); }
+.over { color: var(--color-danger); }
+.faint { color: var(--color-text-faint); }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.note { overflow-wrap: anywhere; white-space: pre-line; }
+.line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.line > strong { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.card.blank { flex: 1; padding: 32px 24px; text-align: center; }
+.card.blank p { margin: 0; }
 
-/* The column's cards hold forms, so they're as compact as they can be: two short fields to a row. */
-.column { min-width: 340px; }
-.details { gap: 12px; padding: 16px; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+/* The trips to the left, the picked one beside them; each scrolls on its own. */
+.screen { display: flex; gap: 16px; padding: 0 16px 8px; height: calc(100dvh - 58px); }
+.screen > * + * { margin-top: 0; }
+.trips { flex: 0 0 270px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding-bottom: 8px; }
+.trip { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; container-type: inline-size; }
+.trip > * { flex: none; }
+.parts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.stack > * + * { margin-top: 0; }
+
+.trip-card { flex: none; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 5px; padding: 11px 14px 11px 16px; text-align: left; white-space: normal; font-weight: 400; box-shadow: inset 3px 0 0 var(--phase); overflow: hidden; }
+.trip-card:hover { background: var(--color-bg-card-hover); }
+.trip-card.selected { background: color-mix(in srgb, var(--color-text-primary) 9%, transparent); border-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent); }
+.trip-card .line { justify-content: space-between; }
+.trip-card.is-past strong { color: var(--color-text-muted); }
+
+.money { display: flex; flex-direction: column; gap: 4px; }
+.bar { display: block; height: 5px; border-radius: var(--radius-full); overflow: hidden; background: color-mix(in srgb, var(--color-text-primary) 10%, transparent); }
+.bar span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); }
+.bar.is-over span { background: var(--color-danger); }
+
+/* The picked trip, over its map. */
+.overview { padding: 0; overflow: hidden; }
+.overview > * + * { margin-top: 0; }
+.overview > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px 12px; }
+.overview h2 .pill { margin-left: 0; }
+.overview h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: var(--font-size-lg); line-height: 1.25; }
+.overview header p { margin-top: 3px; }
+.map-box { position: relative; }
+#map-view { position: absolute; z-index: 1; top: 10px; right: 10px; background: var(--color-bg-page); }
+#map { height: 300px; background: color-mix(in srgb, var(--color-text-primary) 5%, transparent); z-index: 0; font: inherit; }
+#map-note { margin: 0; padding: 8px 16px; }
+#map-note:empty { display: none; }
+.checkin-open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 9px 16px; background: color-mix(in srgb, var(--color-accent) 14%, transparent); border-top: 1px solid color-mix(in srgb, var(--color-accent) 35%, transparent); }
+.checkin-open > .icon { color: var(--color-accent); }
+.checkin-open p { flex: 1 1 200px; margin: 0; }
+
+/* Leaflet in the app's look; OpenStreetMap's tiles are light, so the dark theme turns them. */
+.leaflet-container { font-family: var(--font-family); }
+:root:not([data-theme="light"]) .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.88) saturate(0.55); }
+.leaflet-container .leaflet-control-attribution { background: color-mix(in srgb, var(--color-bg-page) 70%, transparent); color: var(--color-text-muted); font-size: 10px; }
+.leaflet-container .leaflet-control-attribution a { color: inherit; }
+.leaflet-bar { border: 0 !important; }
+.leaflet-bar a, .leaflet-bar a:hover { background: var(--color-bg-page); color: var(--color-text-primary); border-color: var(--color-border); }
+.leaflet-tooltip { padding: 6px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg-page); color: var(--color-text-primary); box-shadow: none; font-size: var(--font-size-xs); }
+.leaflet-tooltip::before { display: none; }
+.route-line { stroke: var(--upcoming); stroke-dasharray: 6 5; }
+.pin { width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid var(--color-bg-page); background: var(--kind, var(--color-accent)); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.pin.kind-destination { width: 18px; height: 18px; margin: -9px 0 0 -9px; }
+.pin.kind-airport { width: auto; height: auto; margin: 7px 0 0 7px; padding: 1px 6px; border-width: 1px; border-radius: 6px; font-size: 10px; font-weight: 700; line-height: 16px; color: #04202e; }
+:root[data-theme="light"] .pin.kind-airport { color: #ffffff; }
+.kind-flight, .kind-airport { --kind: var(--upcoming); }
+.kind-hotel { --kind: var(--kind-hotel); }
+.kind-rental { --kind: var(--kind-rental); }
+.kind-place { --kind: var(--kind-place); }
+.kind-other { --kind: var(--color-text-muted); }
+.dot { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, var(--color-bg-page)); }
+
+/* The cards under the map. */
+.part-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 14px; min-width: 0; }
+.part-card > * + * { margin-top: 0; }
+.part-card > header { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.part-card > header h2 { flex: 1; }
+.part-card button.small { padding: 5px 10px; }
+.part-card p { margin: 0; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { min-height: 34px; }
+.rows li + li { border-top: 1px solid var(--color-divider); }
+
+/* The days, one line down through their dots. */
+.day > * + * { margin-top: 2px; }
+.day header { display: flex; align-items: center; gap: 8px; }
+.day header h3 { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.day.is-today header h3 { color: var(--color-accent); }
+.day header .icon-button { margin-left: auto; }
+.day ol { list-style: none; margin: 0; padding: 0; }
+.entry { position: relative; width: 100%; display: flex; align-items: flex-start; justify-content: flex-start; gap: 10px; padding: 5px 6px 5px 0; border: 0; background: none; text-align: left; white-space: normal; font-weight: 400; }
+.entry .time { flex: 0 0 38px; padding-top: 4px; text-align: right; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+.entry .dot { position: relative; z-index: 1; }
+li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px; height: 16px; border-left: 2px solid var(--color-divider); }
+.entry .what { min-width: 0; display: flex; flex-direction: column; gap: 1px; padding-top: 3px; }
+.entry strong { font-weight: 500; overflow-wrap: anywhere; }
+
+/* A booking; a flight as on a boarding pass. */
+.booking { display: flex; flex-direction: column; gap: 6px; }
+.booking + .booking { padding-top: 10px; border-top: 1px solid var(--color-divider); }
+.code { gap: 5px; padding: 3px 8px; font-size: var(--font-size-xs); letter-spacing: 0.04em; }
+.code .icon { width: 11px; height: 11px; color: var(--color-text-faint); }
+.route { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
+.route > div { display: flex; flex-direction: column; }
+.route > div:last-child { text-align: right; }
+.route strong { font-size: var(--font-size-lg); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.route sup { font-size: 10px; color: var(--color-text-muted); }
+.route .air { flex: 1; align-items: center; gap: 3px; }
+.route .air i { width: 100%; border-top: 2px dashed color-mix(in srgb, var(--upcoming) 55%, transparent); }
+.checkin .icon { margin-right: 4px; }
+
+/* lo9i's segmented tabs (its app.css's .tabs). */
+.tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--radius-md); }
+.tabs button { border: 0; background: none; border-radius: var(--radius-sm); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 500; padding: 5px 10px; }
+.tabs button:hover { color: var(--color-text-primary); }
+.tabs button.active { background: var(--color-bg-card-hover); color: var(--color-text-primary); }
+
+/* The popup, as the projects plugin's; two short fields to a row. */
+dialog.modal {
+  width: min(32rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 18px 20px;
+  border: 1px solid var(--surface-glass-border); border-radius: var(--radius-lg);
+  background: var(--surface-modal-bg); color: inherit; box-shadow: var(--shadow-modal);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+dialog.modal::backdrop { background: color-mix(in srgb, #000 45%, transparent); }
+#form > * + * { margin-top: 12px; }
+form.fields { display: flex; flex-direction: column; gap: 14px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .form-grid .wide { grid-column: 1 / -1; }
 .form-grid label { gap: 4px; }
-.form-grid input, .form-grid select, .form-grid textarea { min-height: 32px; padding: 6px 8px; }
-form.fields { display: flex; flex-direction: column; gap: 12px; }
+.form-grid label > span { color: var(--color-text-primary); }
+.form-grid input, .form-grid select, .form-grid textarea { min-height: 34px; padding: 7px 10px; }
+.form-grid .tick { flex-direction: row; align-items: center; gap: 8px; }
+.form-grid .tick input { width: auto; min-height: 0; accent-color: var(--color-accent); }
+form[data-type="flight"] [data-for]:not([data-for~="flight"]),
+form[data-type="hotel"] [data-for]:not([data-for~="hotel"]),
+form[data-type="rental"] [data-for]:not([data-for~="rental"]),
+form[data-type="other"] [data-for]:not([data-for~="other"]) { display: none; }
 .confirm { display: flex; flex-direction: column; gap: 8px; }
+.confirm p { margin: 0; }
 .confirm .buttons { justify-content: flex-end; }
-
-/* A booking, an itinerary item or an expense: what it is, which opens its form. */
-.items { display: flex; flex-direction: column; margin: 0 -16px -16px; }
-.items > * { border-top: 1px solid var(--color-divider); }
-.items .day { margin: 0; padding: 10px 16px 2px; border-top: 1px solid var(--color-divider); }
-.items .day + .item { border-top: 0; }
-.items .empty { padding: 12px 16px; }
-.items form.fields { padding: 4px 16px 14px; }
-.item > summary { cursor: pointer; list-style: none; display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; }
-.item > summary::-webkit-details-marker { display: none; }
-.item > summary:hover { background: color-mix(in srgb, var(--color-accent) 7%, transparent); }
-.item > summary:focus-visible { outline: 2px solid color-mix(in srgb, var(--color-text-primary) 40%, transparent); outline-offset: -2px; }
-.item .line { display: flex; justify-content: space-between; gap: 12px; }
-.item .line > :first-child { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
-.item .line > .num { flex: none; font-variant-numeric: tabular-nums; }
-.item .note { overflow-wrap: anywhere; white-space: pre-line; }
-.adder { margin: 0 -16px; padding: 12px 16px; border-top: 1px solid var(--color-divider); }
-
-.part-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 /* The toast when something was done, as errors are by a red edge. */
 .notice { padding: 12px 16px; background: var(--surface-modal-bg); border: 1px solid var(--color-border); border-left: 3px solid var(--color-success); border-radius: var(--radius-md); }
 
-/* What was spent of each budget. */
-.figures { display: flex; flex-direction: column; gap: 6px; }
-.figures .line { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+/* Narrow, one under another, and the page scrolls: the trips in a row to swipe, the picked one below. */
+@container (max-width: 640px) { .parts { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) {
+  .screen { flex-direction: column; height: auto; }
+  .trips { flex: none; flex-direction: row; overflow-x: auto; }
+  .trip-card { flex: 0 0 240px; }
+  .trip { flex: none; overflow: visible; }
+  #map { height: 240px; }
+}

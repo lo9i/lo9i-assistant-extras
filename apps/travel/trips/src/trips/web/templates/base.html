@@ -9,11 +9,15 @@
   <base href="{{ request.scope.root_path }}/">
   <title>{{ t('title') }}</title>
   <script src="{{ asset('theme.js') }}"></script>
+  {# Leaflet (leafletjs.com, BSD-2-Clause) comes with the plugin; only the map's tiles are OpenStreetMap's. #}
+  <link rel="stylesheet" href="{{ asset('leaflet/leaflet.css') }}">
   <link rel="stylesheet" href="{{ asset('app.css') }}">
+  <script src="{{ asset('leaflet/leaflet.js') }}"></script>
   <script src="{{ asset('htmx.min.js') }}"></script>
+  <script src="{{ asset('map.js') }}" defer></script>
 </head>
 {# No brand of its own: lo9i's sidebar names the page. #}
-<body>
+<body hx-headers='{"X-Trips-Language": "{{ t.lang }}"}'>
   <main>
     <div id="toast" class="banner" hidden></div>
     {% block content %}{% endblock %}
@@ -26,51 +30,90 @@
       clearTimeout(toast.timer);
       toast.timer = setTimeout(() => (el.hidden = true), 4000);
     }
-    // What a save did (app.py's _told), or an error outside a form, which comes back as plain text.
+    const toastIs = (kind) => (document.getElementById("toast").className = kind);
+    // What a save did (app.py's _saved), which closes its popup; or an error outside a form, which comes as plain text.
     document.body.addEventListener("trips:told", (e) => {
-      document.getElementById("toast").classList.remove("banner");
-      document.getElementById("toast").classList.add("notice");
+      closePanel();
+      toastIs("notice");
       toast(e.detail.value);
     });
     document.body.addEventListener("htmx:responseError", (e) => {
-      document.getElementById("toast").classList.remove("notice");
-      document.getElementById("toast").classList.add("banner");
+      toastIs("banner");
       toast(e.detail.xhr.responseText || {{ t('error') | tojson }});
     });
-    // A card's Save (form[data-save]) is off until something in its form differs from what was saved. One that came
-    // back with an error (data-failed) can always be sent again.
+    document.body.addEventListener("htmx:sendError", () => {
+      toastIs("banner");
+      toast({{ t('error') | tojson }});
+    });
+    // The popup every form opens in (#panel in trips.html).
+    const dialog = document.getElementById("dialog");
+    const panel = document.getElementById("panel");
+    function closePanel() {
+      if (dialog.open) dialog.close();
+    }
+    dialog.addEventListener("close", () => panel.replaceChildren());
+    // A click on the backdrop, not one that started in a field and ended there.
+    dialog.addEventListener("mousedown", (e) => {
+      if (e.target === dialog) closePanel();
+    });
+    document.body.addEventListener("htmx:afterSwap", (e) => {
+      // Only when it's the popup that was filled: one being closed still has its form while the rest is drawn.
+      if (panel.contains(e.target) && !dialog.open) dialog.showModal();
+    });
+    // The same trip drawn again keeps its place on the screen.
+    let kept = null;
+    const picked = () => document.getElementById("trip")?.dataset.trip;
+    document.body.addEventListener("htmx:beforeSwap", (e) => {
+      if (e.detail.target.id === "screen") kept = { trip: picked(), top: document.getElementById("trip")?.scrollTop };
+    });
+    document.body.addEventListener("htmx:afterSettle", () => {
+      if (kept && kept.trip === picked() && kept.top) document.getElementById("trip").scrollTop = kept.top;
+      kept = null;
+    });
+    // Save, for what's there already (form[data-save]), is off until something differs from what was saved. A form
+    // that came back with an error (data-failed) can always be sent again.
     function changed(field) {
       if (field.tagName === "SELECT") return [...field.options].some((o) => o.selected !== o.defaultSelected);
+      if (field.type === "checkbox") return field.checked !== field.defaultChecked;
       return "defaultValue" in field && field.value !== field.defaultValue;
-    }
-    function check(form) {
-      const save = form.querySelector("button[type=submit]");
-      save.disabled = !("failed" in form.dataset) && ![...form.elements].some(changed);
     }
     document.body.addEventListener("input", (e) => {
       const form = e.target.closest?.("form[data-save]");
-      if (form) check(form);
+      if (!form) return;
+      form.querySelector("button[type=submit]").disabled = !("failed" in form.dataset) && ![...form.elements].some(changed);
     });
-    // A form left as it was typed when its page is read again (the browser fills it in).
-    addEventListener("pageshow", () => document.querySelectorAll("form[data-save]").forEach(check));
-    // An item whose form was refused is open, with its error. Said again once it's in the page: only one of a card's
-    // items is open at a time (their name), so the browser closes it as it comes in beside the one it replaces.
-    document.body.addEventListener("htmx:afterSettle", () => {
-      for (const form of document.querySelectorAll(".item form[data-failed]")) form.closest("details").open = true;
-    });
-    // Add shows the card's empty form, Cancel puts it away.
-    function adding(button, shown) {
-      const form = button.closest(".card").querySelector(".adder");
-      form.hidden = !shown;
-      if (shown) form.querySelector("input, select").focus();
-      else form.reset();
-    }
     // Removing asks first, in the form's own foot.
     function askRemove(button, asking) {
       const foot = button.closest(".foot-ask");
       foot.querySelector(".buttons").hidden = asking;
       foot.querySelector(".confirm").hidden = !asking;
     }
+    async function copyCode(button) {
+      try {
+        await navigator.clipboard.writeText(button.dataset.code);
+      } catch {
+        // The app's frame may not let a page write to the clipboard: the older way still does.
+        const field = Object.assign(document.createElement("textarea"), { value: button.dataset.code });
+        document.body.append(field);
+        field.select();
+        document.execCommand("copy");
+        field.remove();
+      }
+      toastIs("notice");
+      toast({{ t('copied') | tojson }});
+    }
+    // An airport by its city, name or code: what's typed lists the ones it may be.
+    let typing;
+    document.body.addEventListener("input", (e) => {
+      if (!e.target.matches?.("[data-airport]")) return;
+      clearTimeout(typing);
+      const text = e.target.value.trim();
+      const list = document.getElementById("airports");
+      typing = setTimeout(async () => {
+        const found = await (await fetch(`airports?q=${encodeURIComponent(text)}`)).json();
+        list.replaceChildren(...found.map((a) => new Option(`${a.code} · ${a.city} · ${a.name}`, a.code)));
+      }, 150);
+    });
   </script>
 </body>
 </html>

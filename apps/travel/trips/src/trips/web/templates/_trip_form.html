@@ -1,0 +1,19 @@
+{% import "_macros.html" as m %}
+{% set url = 'trips/' ~ trip.id if trip else 'new' %}
+<div id="form">
+  <h2 id="dialog-title">{{ t('edit_trip') if trip else t('new_trip') }}</h2>
+  <form {{ m.form(url, trip, error) }}>
+    <div class="form-grid">
+      <label class="wide"><span>{{ t('name') }}</span><input name="name" value="{{ v.name or '' }}" required autocomplete="off" autofocus></label>
+      <label class="wide"><span>{{ t('destination') }}</span><input name="destination" value="{{ v.destination or '' }}" placeholder="{{ t('destination_hint') }}" autocomplete="off"></label>
+      <label><span>{{ t('start') }}</span><input type="date" name="start_date" value="{{ v.start_date or '' }}"></label>
+      <label><span>{{ t('end') }}</span><input type="date" name="end_date" value="{{ v.end_date or '' }}"></label>
+      <label><span>{{ t('travelers') }}</span><input name="travelers" value="{{ v.travelers if v.travelers is string else (v.travelers or []) | join(', ') }}" placeholder="{{ t('travelers_hint') }}" autocomplete="off"></label>
+      <label><span>{{ t('status') }}</span>
+        <select name="status">{% for s in STATUSES %}<option value="{{ s }}" {{ 'selected' if s == (v.status or 'idea') }}>{{ t('status_' ~ s) }}</option>{% endfor %}</select>
+      </label>
+      {{ m.notes(t, v.notes) }}
+    </div>
+    {{ m.foot(t, error, url ~ '/remove' if trip else '', t('remove_trip_ask'), t('remove_trip')) }}
+  </form>
+</div>

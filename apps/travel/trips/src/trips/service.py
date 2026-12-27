@@ -13,13 +13,17 @@ import re
 import sqlite3
 import unicodedata
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+
+from . import airports, checkin
 
 STATUSES = ("idea", "planned", "booked", "done")
 BOOKING_TYPES = ("flight", "hotel", "rental", "other")
 CURRENCIES = ("ARS", "USD")
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
+# Many countries want a passport that lasts this long after the trip.
+DOCUMENT_MARGIN = timedelta(days=183)
 
 
 class TripsError(Exception):
@@ -93,6 +97,42 @@ def _time(value: Any, field: str) -> str | None:
     return text or None
 
 
+def _airport(value: Any, field: str) -> str | None:
+    text = _text(value)
+    if not text:
+        return None
+    if airports.find(text):
+        return text.upper()
+    near = [f"{a['code']} ({a['city']})" for a in airports.search(text)]
+    raise ValidationError(
+        f"{field} must be an airport's IATA code like EZE, got {text!r}; like it: {near}", "bad_airport"
+    )
+
+
+def _checkin_minutes(row: dict) -> int | None:
+    """The flight's own check-in time: `checkin_opens_at`, a local date and time, when it's being changed (None for the
+    airline's), else what it had."""
+    if "checkin_opens_at" not in row:
+        return row.get("checkin_minutes")
+    text = _text(row["checkin_opens_at"]).replace(" ", "T")
+    if not text:
+        return None
+    try:
+        datetime.strptime(text, "%Y-%m-%dT%H:%M")
+    except ValueError:
+        raise ValidationError(f"checkin_opens_at must be like 2027-03-14T09:30, got {text!r}", "bad_time") from None
+    left = checkin.departure(row)
+    if left is None:
+        raise ValidationError("checkin_opens_at needs the flight's start_date and start_time", "time_alone")
+    return _before(checkin.minutes_before(left, text))
+
+
+def _before(minutes: int) -> int:
+    if not 0 < minutes <= checkin.MOST_MINUTES:
+        raise ValidationError("check-in must open before departure, a year before at most", "checkin_after")
+    return minutes
+
+
 def _in_order(start: str | None, end: str | None) -> None:
     if start and end and end < start:
         raise ValidationError(f"end_date {end} is before start_date {start}", "end_before_start")
@@ -135,9 +175,22 @@ def _clean_booking(row: dict) -> dict:
         _in_order(start, end)
     start_time, end_time = _time(row["start_time"], "start_time"), _time(row["end_time"], "end_time")
     if (start_time and not start) or (end_time and not end):
-        raise ValidationError("a time needs its date: give start_date with start_time, end_date with end_time", "time_alone")
+        raise ValidationError(
+            "a time needs its date: give start_date with start_time, end_date with end_time", "time_alone"
+        )
     cost = _amount(row["cost"], "cost")
-    return {
+    # Only a flight has these: one changed to something else loses them.
+    flight = {"flight_number": "", "from_airport": None, "to_airport": None, "checkin_minutes": None, "checked_in": 0}
+    if kind == "flight":
+        flight = {
+            "flight_number": _text(row.get("flight_number")),
+            "from_airport": _airport(row.get("from_airport"), "from_airport"),
+            "to_airport": _airport(row.get("to_airport"), "to_airport"),
+            "checked_in": int(bool(row.get("checked_in"))),
+        }
+        times = {"start_date": start, "start_time": start_time, "from_airport": flight["from_airport"]}
+        flight["checkin_minutes"] = _checkin_minutes(row | times)
+    return flight | {
         "type": kind,
         "provider": _required(row["provider"], "provider"),
         "confirmation_code": _text(row["confirmation_code"]),
@@ -147,6 +200,7 @@ def _clean_booking(row: dict) -> dict:
         "end_time": end_time,
         "cost": cost,
         "currency": None if cost is None else _choice(row["currency"], CURRENCIES, "currency"),
+        "address": _text(row.get("address")),
         "notes": _text(row["notes"]),
     }
 
@@ -180,26 +234,21 @@ def list_trips(conn: sqlite3.Connection, status: str | None = None, today: date 
     then the past ones, the latest first."""
     if status is not None:
         _choice(status, STATUSES, "status")
-    now = (today or date.today()).isoformat()
     ahead, undated, past = [], [], []
     for row in conn.execute("SELECT * FROM trips ORDER BY start_date, name"):
-        trip = _trip(conn, row)
+        trip = _trip(conn, row, today)
         if status and trip["status"] != status:
             continue
-        last = trip["end_date"] or trip["start_date"]
-        if trip["status"] == "done" or (last and last < now):
-            past.append(trip)
-        else:
-            (ahead if last else undated).append(trip)
+        {"past": past, "undated": undated}.get(trip["phase"], ahead).append(trip)
     ahead.sort(key=lambda t: t["start_date"] or t["end_date"])
     past.sort(key=lambda t: t["start_date"] or t["end_date"] or "", reverse=True)
     return ahead + undated + past
 
 
 def get_trip(conn: sqlite3.Connection, id: str) -> dict:
-    """One trip with its budget, itinerary, bookings and expenses."""
-    row = _trip_row(conn, id)
-    return _trip(conn, row) | {part: list_parts(conn, part, id) for part in PARTS}
+    """One trip with its budget, itinerary, bookings, expenses and its travelers' documents."""
+    trip = _trip(conn, _trip_row(conn, id))
+    return trip | {part: list_parts(conn, part, id) for part in PARTS} | {"documents": _documents(conn, trip)}
 
 
 def add_trip(conn: sqlite3.Connection, **fields: Any) -> dict:
@@ -238,9 +287,27 @@ def _trip_row(conn: sqlite3.Connection, id: str) -> sqlite3.Row:
     return row
 
 
-def _trip(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
+def _trip(conn: sqlite3.Connection, row: sqlite3.Row, today: date | None = None) -> dict:
     trip = {k: row[k] for k in row.keys() if k not in ("budget_ars", "budget_usd", "created_at")}
-    return trip | {"travelers": json.loads(row["travelers"]), "budget": _budget(conn, row)}
+    flights = conn.execute("SELECT * FROM bookings WHERE trip_id = ? AND type = 'flight'", (row["id"],))
+    return (
+        trip
+        | {"travelers": json.loads(row["travelers"]), "budget": _budget(conn, row)}
+        | _phase(row, today or date.today())
+        | {"checkins_open": sum(_seen(conn, dict(f))["checkin"]["state"] == "open" for f in flights)}
+    )
+
+
+def _phase(row: sqlite3.Row, today: date) -> dict:
+    """`phase`: undated, upcoming, ongoing or past (a trip that's done is). `days`: until it starts for an upcoming
+    one; for an ongoing one, which of its days today is."""
+    start, end = row["start_date"] or row["end_date"], row["end_date"] or row["start_date"]
+    if row["status"] == "done" or (end and end < today.isoformat()):
+        return {"phase": "past", "days": None}
+    if not start:
+        return {"phase": "undated", "days": None}
+    days = (date.fromisoformat(start) - today).days
+    return {"phase": "upcoming", "days": days} if days > 0 else {"phase": "ongoing", "days": 1 - days}
 
 
 def _budget(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, dict]:
@@ -268,7 +335,32 @@ def _budget(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, dict]:
 
 def list_parts(conn: sqlite3.Connection, part: str, trip_id: str) -> list[dict]:
     order = _PARTS[part][1]
-    return [dict(r) for r in conn.execute(f"SELECT * FROM {part} WHERE trip_id = ? ORDER BY {order}", (trip_id,))]
+    rows = conn.execute(f"SELECT * FROM {part} WHERE trip_id = ? ORDER BY {order}", (trip_id,)).fetchall()
+    return [_seen(conn, dict(r)) if part == "bookings" else dict(r) for r in rows]
+
+
+def _seen(conn: sqlite3.Connection, booking: dict, now: datetime | None = None) -> dict:
+    """A booking as it's shown: a flight with its check-in (checkin.py) and its time in the air, any other without
+    a flight's fields."""
+    if booking["type"] != "flight":
+        flight_only = ("flight_number", "from_airport", "to_airport", "checkin_minutes", "checked_in")
+        return {k: v for k, v in booking.items() if k not in flight_only}
+    told = conn.execute(
+        "SELECT 1 FROM reminders WHERE booking_id = ? AND kind = 'checkin' AND event = ?",
+        (booking["id"], departure_key(booking)),
+    ).fetchone()
+    state = checkin.describe(conn, booking, slugify(booking["provider"]), now or datetime.now(UTC))
+    shown = {k: v for k, v in booking.items() if k != "checkin_minutes"} | {"checked_in": bool(booking["checked_in"])}
+    return shown | {
+        "checkin": state | {"reminder_sent": bool(told)},
+        "minutes_in_air": checkin.minutes_in_air(booking),
+    }
+
+
+def departure_key(flight: dict) -> str:
+    """The departure a check-in reminder is about: a flight that moves is another one."""
+    left = checkin.departure(flight)
+    return left.astimezone(UTC).isoformat() if left else ""
 
 
 def list_bookings(
@@ -286,8 +378,8 @@ def list_bookings(
              AND (:day IS NULL OR COALESCE(b.end_date, b.start_date, :day) >= :day)
            ORDER BY b.start_date IS NULL, b.start_date, b.start_time, b.id""",
         {"trip": trip_id, "type": type, "day": _date(from_date, "from_date")},
-    )
-    return [dict(r) for r in rows]
+    ).fetchall()
+    return [_seen(conn, dict(r)) for r in rows]
 
 
 def add_part(conn: sqlite3.Connection, part: str, trip_id: str, **fields: Any) -> dict:
@@ -300,6 +392,11 @@ def add_part(conn: sqlite3.Connection, part: str, trip_id: str, **fields: Any) -
 
 def get_part(conn: sqlite3.Connection, part: str, id: int, trip_id: str | None = None) -> dict:
     """One by its id; with `trip_id`, only when it's that trip's."""
+    row = _part_row(conn, part, id, trip_id)
+    return _seen(conn, row) if part == "bookings" else row
+
+
+def _part_row(conn: sqlite3.Connection, part: str, id: int, trip_id: str | None = None) -> dict:
     row = conn.execute(f"SELECT * FROM {part} WHERE id = ?", (id,)).fetchone()
     if row is None or (trip_id is not None and row["trip_id"] != trip_id):
         raise NotFound(f"no {_PARTS[part][2]} {id}; get_trip lists each trip's")
@@ -307,16 +404,83 @@ def get_part(conn: sqlite3.Connection, part: str, id: int, trip_id: str | None =
 
 
 def update_part(conn: sqlite3.Connection, part: str, id: int, **changes: Any) -> dict:
-    values = _PARTS[part][0]({**get_part(conn, part, id), **changes})
+    row = _part_row(conn, part, id)
+    values = _PARTS[part][0]({**row, **changes})
+    # A flight that moved has its check-in to do again.
+    if part == "bookings" and "checked_in" not in changes and departure_key(values) != departure_key(row):
+        values["checked_in"] = 0
     with conn:
         _write(conn, part, id, values)
     return get_part(conn, part, id)
 
 
 def remove_part(conn: sqlite3.Connection, part: str, id: int) -> None:
-    get_part(conn, part, id)
+    _part_row(conn, part, id)
     with conn:
         conn.execute(f"DELETE FROM {part} WHERE id = ?", (id,))
+
+
+# --- Airlines and travelers ---
+
+
+def set_airline_checkin(conn: sqlite3.Connection, airline: str, minutes: int | None) -> None:
+    """How long before departure an airline opens check-in, for its flights without a time of their own; None for the
+    usual one (checkin.DEFAULT_MINUTES)."""
+    key = _required(slugify(airline), "airline")
+    with conn:
+        conn.execute("DELETE FROM airlines WHERE airline = ?", (key,))
+        if minutes is not None:
+            conn.execute("INSERT INTO airlines VALUES (?, ?)", (key, _before(minutes)))
+
+
+def use_for_airline(conn: sqlite3.Connection, id: int) -> None:
+    """Make a flight's own check-in time its airline's."""
+    row = _part_row(conn, "bookings", id)
+    if row["checkin_minutes"] is not None:
+        set_airline_checkin(conn, row["provider"], row["checkin_minutes"])
+        with conn:
+            conn.execute("UPDATE bookings SET checkin_minutes = NULL WHERE id = ?", (id,))
+
+
+def set_document(
+    conn: sqlite3.Connection, traveler: str, document: str, expires: str | None = None, notes: str = ""
+) -> dict:
+    """A traveler's document for all their trips, by their name as the trips have it. It replaces the one they had."""
+    values = (
+        _required(traveler, "traveler"),
+        _required(document, "document"),
+        _date(expires, "expires"),
+        _text(notes),
+    )
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO documents VALUES (?, ?, ?, ?)", (_person(traveler), *values[1:]))
+    return dict(zip(("traveler", "document", "expires", "notes"), values, strict=True))
+
+
+def remove_document(conn: sqlite3.Connection, traveler: str) -> None:
+    with conn:
+        if not conn.execute("DELETE FROM documents WHERE traveler = ?", (_person(traveler),)).rowcount:
+            raise NotFound(f"no document of {traveler!r}")
+
+
+def _person(name: str) -> str:
+    return slugify(name) or name.strip().lower()
+
+
+def _documents(conn: sqlite3.Connection, trip: dict) -> list[dict]:
+    """Each traveler of the trip with their document, None without one. `problem`: "expired" when it expires before
+    the trip ends, "soon" within DOCUMENT_MARGIN after."""
+    end = date.fromisoformat(trip["end_date"] or trip["start_date"] or date.today().isoformat())
+    out = []
+    for name in trip["travelers"]:
+        row = conn.execute("SELECT * FROM documents WHERE traveler = ?", (_person(name),)).fetchone()
+        found = dict(row) if row else {"document": None, "expires": None, "notes": ""}
+        problem = None
+        if found["expires"]:
+            expires = date.fromisoformat(found["expires"])
+            problem = "expired" if expires < end else "soon" if expires < end + DOCUMENT_MARGIN else None
+        out.append(found | {"traveler": name, "problem": problem})
+    return out
 
 
 # Tables and columns come from this module, never from a caller.

@@ -1,11 +1,12 @@
 """MCP server over the service layer, over stdio. lo9i starts it (see server.yaml) with TRIPS_DB set:
 
-    TRIPS_DB=/path/trips.db trips-mcp
+TRIPS_DB=/path/trips.db trips-mcp
 """
 
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
@@ -14,6 +15,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from . import db, service
+from . import today as today_list
 
 INSTRUCTIONS = """\
 The user's trips: dates, travelers, a day-by-day itinerary, bookings (flights,
@@ -21,6 +23,9 @@ hotels, rentals) with their confirmation codes, and a budget.
 
 - Trip ids are slugs, e.g. "bariloche-2027"; the rest have numeric ids.
 - Dates are YYYY-MM-DD and times HH:MM, 24-hour, local to the place.
+- A flight's airports are IATA codes; its web check-in opens 48 h before
+  departure unless its airline or the flight says otherwise, and lo9i tells
+  the user on their chat when it does: never schedule a job for that.
 - Amounts are plain numbers in ARS or USD, never converted. Spent is the
   bookings' costs plus the extra expenses, per currency.
 - Add bookings only from what the user sends or says, never guessing a code,
@@ -70,6 +75,31 @@ def _on_page(trip: dict) -> dict:
     return trip | {"page_path": f"trips/{trip['id']}"}
 
 
+# --- For lo9i ---
+
+
+@mcp.tool(annotations=READ_ONLY)
+def today(
+    day: Annotated[str, Field(description="The user's day, YYYY-MM-DD")],
+    language: Annotated[str, Field(description="en or es")] = "en",
+) -> dict:
+    """For lo9i, which calls it itself (server.yaml's today:): the day's flights, check-ins to do and stays that
+    start, in lo9i's list format (its docs/today-lists.md)."""
+    with _db() as conn:
+        return today_list.listed(conn, date.fromisoformat(day), language)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def badge(
+    day: Annotated[str, Field(description="The user's day, YYYY-MM-DD")],
+    language: Annotated[str, Field(description="en or es")] = "en",
+) -> dict:
+    """For lo9i, which calls it itself (server.yaml's badge:): how many flights have check-in open and not done, the
+    count beside the Trips page in its sidebar (its docs/plugin-badges.md)."""
+    with _db() as conn:
+        return today_list.to_check_in(conn, language)
+
+
 # --- Trips ---
 
 
@@ -83,7 +113,8 @@ def list_trips(status: Status | None = None) -> list[dict]:
 
 @mcp.tool(annotations=READ_ONLY)
 def get_trip(id: str) -> dict:
-    """Everything in one trip: its details, budget, itinerary, bookings and extra expenses."""
+    """Everything in one trip: its details, budget, itinerary, bookings, extra expenses and its travelers' documents,
+    each with its problem when it expires before the trip ends or soon after."""
     with _db() as conn:
         return _on_page(service.get_trip(conn, id))
 
@@ -91,7 +122,7 @@ def get_trip(id: str) -> dict:
 @mcp.tool()
 def add_trip(
     name: Annotated[str, Field(description='Like "Bariloche 2027"')],
-    destination: str = "",
+    destination: Annotated[str, Field(description='A city or country; several separated by ";"')] = "",
     start_date: Day = None,
     end_date: Annotated[str | None, Field(description="YYYY-MM-DD, its last day")] = None,
     travelers: Annotated[list[str] | None, Field(description="Their names")] = None,
@@ -211,7 +242,8 @@ def list_bookings(
         str | None, Field(description="YYYY-MM-DD: leaves out those that ended before it; today for the coming ones")
     ] = None,
 ) -> list[dict]:
-    """Bookings across trips, by date, with their confirmation codes: "what's my flight code?"."""
+    """Bookings across trips, by date, with their confirmation codes and each flight's check-in (`opens_at`, local to
+    the departure airport, and its state): "what's my flight code?", "when can I check in?"."""
     with _db() as conn:
         return service.list_bookings(conn, trip_id, type, from_date)
 
@@ -228,9 +260,18 @@ def add_booking(
     end_time: Time = None,
     cost: Annotated[float | None, Field(description="The total; needs currency")] = None,
     currency: Currency | None = None,
-    notes: Annotated[str, Field(description="Flight number and route, address, seat, cancellation deadline...")] = "",
+    flight_number: str = "",
+    from_airport: Annotated[str | None, Field(description="IATA code, like EZE")] = None,
+    to_airport: Annotated[str | None, Field(description="IATA code")] = None,
+    address: Annotated[str, Field(description="The hotel's or the pick-up's, for the map")] = "",
+    checkin_opens_at: Annotated[
+        str | None,
+        Field(description="YYYY-MM-DDTHH:MM at the departure airport, only when it isn't the airline's usual time"),
+    ] = None,
+    notes: Annotated[str, Field(description="Terminal, seat, baggage, cancellation deadline...")] = "",
 ) -> dict:
-    """Add a flight, hotel, rental or other booking to a trip. One per flight leg."""
+    """Add a flight, hotel, rental or other booking to a trip. One per flight leg. A flight's check-in reminder comes
+    with it."""
     with _db() as conn:
         return service.add_part(
             conn,
@@ -245,6 +286,11 @@ def add_booking(
             end_time=end_time,
             cost=cost,
             currency=currency,
+            flight_number=flight_number,
+            from_airport=from_airport,
+            to_airport=to_airport,
+            address=address,
+            checkin_opens_at=checkin_opens_at,
             notes=notes,
         )
 
@@ -261,15 +307,28 @@ def update_booking(
     end_time: Time = None,
     cost: float | None = None,
     currency: Currency | None = None,
+    flight_number: str | None = None,
+    from_airport: Annotated[str | None, Field(description="IATA code, like EZE")] = None,
+    to_airport: Annotated[str | None, Field(description="IATA code")] = None,
+    address: Annotated[str | None, Field(description="The hotel's or the pick-up's, for the map")] = None,
+    checkin_opens_at: Annotated[
+        str | None,
+        Field(description="YYYY-MM-DDTHH:MM at the departure airport, only when it isn't the airline's usual time"),
+    ] = None,
+    checked_in: Annotated[bool | None, Field(description="Whether the user checked in for this flight")] = None,
     notes: Annotated[str | None, Field(description="Replaces the notes")] = None,
     clear: Annotated[
-        list[str] | None, Field(description="Fields to empty: start_date, start_time, end_date, end_time, cost")
+        list[str] | None,
+        Field(
+            description="Fields to empty: start_date, start_time, end_date, end_time, cost, from_airport, to_airport, "
+            "checkin_opens_at (back to the airline's)"
+        ),
     ] = None,
 ) -> dict:
-    """Change a booking. Omitted fields stay as they are."""
+    """Change a booking. Omitted fields stay as they are. A flight's check-in and its reminder move with it."""
     changes = _changes(
         clear,
-        {"start_date", "start_time", "end_date", "end_time", "cost"},
+        {"start_date", "start_time", "end_date", "end_time", "cost", "from_airport", "to_airport", "checkin_opens_at"},
         type=type,
         provider=provider,
         confirmation_code=confirmation_code,
@@ -279,6 +338,12 @@ def update_booking(
         end_time=end_time,
         cost=cost,
         currency=currency,
+        flight_number=flight_number,
+        from_airport=from_airport,
+        to_airport=to_airport,
+        address=address,
+        checkin_opens_at=checkin_opens_at,
+        checked_in=checked_in,
         notes=notes,
     )
     with _db() as conn:
@@ -291,6 +356,40 @@ def remove_booking(id: int) -> str:
     with _db() as conn:
         service.remove_part(conn, "bookings", id)
     return f"removed booking {id}"
+
+
+@mcp.tool()
+def set_airline_checkin(
+    airline: Annotated[str, Field(description="Its name, as its flights' provider")],
+    hours_before: Annotated[float | None, Field(description="Omit for the usual 48")] = None,
+) -> str:
+    """How long before departure an airline opens web check-in, for all its flights without a time of their own."""
+    with _db() as conn:
+        service.set_airline_checkin(conn, airline, None if hours_before is None else round(hours_before * 60))
+    return f"{airline} opens check-in {48 if hours_before is None else hours_before:g} h before departure"
+
+
+# --- Travelers' documents ---
+
+
+@mcp.tool()
+def set_traveler_document(
+    traveler: Annotated[str, Field(description="Their name, as in the trip's travelers")],
+    document: Annotated[str, Field(description='What they travel with, like "Passport"')],
+    expires: Day = None,
+    notes: Annotated[str, Field(description="Visa, second nationality...")] = "",
+) -> dict:
+    """Keep a traveler's document and when it expires, for all their trips. Replaces the one they had."""
+    with _db() as conn:
+        return service.set_document(conn, traveler, document, expires, notes)
+
+
+@mcp.tool()
+def remove_traveler_document(traveler: str) -> str:
+    """Forget a traveler's document."""
+    with _db() as conn:
+        service.remove_document(conn, traveler)
+    return f"removed {traveler}'s document"
 
 
 # --- Extra expenses ---

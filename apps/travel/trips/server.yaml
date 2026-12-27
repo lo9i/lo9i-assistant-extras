@@ -3,16 +3,28 @@
 # its own environment (built from its uv.lock), {socket} where the web page listens.
 name: trips
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.1.0
+version: 0.2.0
 # The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}.
 format: 2
-description: Your trips and vacations, with their itinerary, bookings (flights, hotels, rentals) and budget
+description: Your trips and vacations on a map, with their itinerary, bookings (flights, hotels, rentals) and budget, and a message on your chat when a flight's web check-in opens
 # Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
 icon: luggage
 command: "{bin}/trips-mcp"
 env:
   TRIPS_DB: "{data}/trips.db"
 trusted: false
+# A flight's check-in and a stay's day are told by lo9i, which gives the plugin's processes a token that sends the user
+# a notice on their chat (lo9i's docs/plugin-notices.md, src/trips/reminders.py). The page's process looks for them.
+notify: true
+fields:
+  - {key: TRIPS_CHANNELS, label: "Where reminders go, separated by commas: telegram, slack, whatsapp, email (every chat you have connected if empty)", optional: true}
+# The day's flights, check-ins to do and stays, in the morning briefing and on Home (lo9i's docs/today-lists.md), and
+# the flights to check in for, counted beside the page in the sidebar (its docs/plugin-badges.md). lo9i calls both
+# itself; the assistant never gets them.
+today:
+  tool: today
+badge:
+  tool: badge
 
 # The page lo9i shows as Trips in its web app. It gets the env above and listens on {socket};
 # lo9i signs the user in and serves it under /trips/ (X-Forwarded-Prefix).
@@ -23,4 +35,6 @@ page:
 # Its description in Spanish, for the apps shown in Spanish.
 translations:
   es:
-    description: "Tus viajes y vacaciones, con su itinerario, reservas (vuelos, hoteles, alquileres) y presupuesto"
+    description: "Tus viajes y vacaciones en un mapa, con su itinerario, reservas (vuelos, hoteles, alquileres) y presupuesto, y un mensaje en tu chat cuando abre el check-in web de un vuelo"
+    fields:
+      TRIPS_CHANNELS: {label: "Por dónde llegan los recordatorios, separados por comas: telegram, slack, whatsapp, email (todos los chats que tengas conectados si está vacío)"}

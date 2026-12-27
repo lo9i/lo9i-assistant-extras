@@ -1,0 +1,14 @@
+{% import "_macros.html" as m %}
+{% set url = 'trips/' ~ trip_id ~ '/document' %}
+<div id="form">
+  <h2 id="dialog-title">{{ t('document_of', name=v.traveler) }}</h2>
+  <form {{ m.form(url, kept, error) }}>
+    <input type="hidden" name="traveler" value="{{ v.traveler }}">
+    <div class="form-grid">
+      <label><span>{{ t('document') }}</span><input name="document" value="{{ v.document or '' }}" placeholder="{{ t('document_hint') }}" required autocomplete="off" autofocus></label>
+      <label><span>{{ t('expires') }}</span><input type="date" name="expires" value="{{ v.expires or '' }}"></label>
+      {{ m.notes(t, v.notes) }}
+    </div>
+    {{ m.foot(t, error, url ~ '/remove' if kept else '') }}
+  </form>
+</div>

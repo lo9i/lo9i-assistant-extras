@@ -1,31 +1,37 @@
-{% import "_macros.html" as m %}
-{% set url = 'trips/' ~ trip.id ~ '/bookings' %}
-{% set adding = failed == 'bookings new' %}
-<section class="details card" id="bookings">
-  <header>
-    <h2 class="text-heading">{{ t('bookings') }}</h2>
-    <button class="small" onclick="adding(this, true)">{{ t('add_booking') }}</button>
-  </header>
-  <form class="fields adder" {{ 'hidden' if not adding }} hx-post="{{ url }}" hx-target="#bookings" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
-    {% with v = form if adding else {} %}{% include "_booking_fields.html" %}{% endwith %}
-    {% if adding %}<p class="error">{{ error }}</p>{% endif %}
-    {{ m.add_foot(t) }}
-  </form>
-  <div class="items">
-    {% for b in trip.bookings %}{% set bad = failed == 'bookings ' ~ b.id %}
-    <details class="item" name="booking" {{ 'open' if bad }}>
-      <summary>
-        <span class="line"><span>{{ b.provider }}</span>{% if b.cost is not none %}<span class="num">{{ t.money(b.cost, b.currency) }}</span>{% endif %}</span>
-        <span class="text-meta">{{ t('type_' ~ b.type) }}{% if b.confirmation_code %} · <span class="mono">{{ b.confirmation_code }}</span>{% endif %}</span>
-        {% if b.start_date or b.end_date %}<span class="text-meta">{{ t.when(b) }}</span>{% endif %}
-        {% if b.notes %}<span class="text-caption note">{{ b.notes }}</span>{% endif %}
-      </summary>
-      <form class="fields" data-save {{ 'data-failed' if bad }} hx-post="{{ url }}/{{ b.id }}" hx-target="#bookings" hx-swap="outerHTML">
-        {% with v = form if bad else b %}{% include "_booking_fields.html" %}{% endwith %}
-        {% if bad %}<p class="error">{{ error }}</p>{% endif %}
-        {% call m.foot(t, url ~ '/' ~ b.id ~ '/remove', '#bookings', t('remove_ask'), t('remove')) %}{{ m.save(t, bad) }}{% endcall %}
-      </form>
-    </details>
-    {% else %}<p class="empty small">{{ t('no_bookings') }}</p>{% endfor %}
-  </div>
+{% set url = 'trips/' ~ trip.id ~ '/bookings/' %}
+{% macro code(b) %}{% if b.confirmation_code %}<button class="code mono" type="button" onclick="copyCode(this)" data-code="{{ b.confirmation_code }}" title="{{ t('copy') }}" aria-label="{{ t('copy') }}: {{ b.confirmation_code }}">{{ b.confirmation_code }}{{ m.icon('copy') }}</button>{% endif %}{% endmacro %}
+<section class="card part-card" id="bookings">
+  <header><h2 class="text-heading">{{ t('bookings') }}</h2>{{ m.add(url ~ 'new', t('add')) }}</header>
+  {% for b in trip.bookings %}
+  <article class="booking">
+    <div class="line">
+      <span class="dot kind-{{ b.type }}">{{ m.icon(b.type) }}</span>
+      <strong>{{ b.provider }}{% if b.flight_number %} <span class="muted">{{ b.flight_number }}</span>{% endif %}</strong>
+      <span class="spacer"></span>
+      {{ code(b) }}
+      {{ m.edit(t, url ~ b.id, b.provider) }}
+    </div>
+    {% if b.type == 'flight' %}
+    <div class="route">
+      <div><strong>{{ b.start_time or '—' }}</strong><span class="text-meta">{{ b.from_airport or '—' }}</span></div>
+      <div class="air"><span class="text-caption">{{ t.duration(b.minutes_in_air) if b.minutes_in_air }}</span><i></i><span class="text-caption">{{ t.moment(b.start_date) }}</span></div>
+      <div><strong>{{ b.end_time or '—' }}{% if b.end_date and b.start_date and b.end_date > b.start_date %}<sup title="{{ t.moment(b.end_date) }}">+1</sup>{% endif %}</strong><span class="text-meta">{{ b.to_airport or '—' }}</span></div>
+    </div>
+    {% set c = b.checkin %}
+    {% if c.state == 'open' %}
+    <div class="line checkin"><span class="pill open">{{ t('checkin_open') }}</span><span class="spacer"></span><button class="small" hx-post="{{ url }}{{ b.id }}/checked-in" {{ m.redraws() }}>{{ t('mark_checked') }}</button></div>
+    {% elif c.state == 'checked_in' %}
+    <div class="line checkin"><span class="pill pill--ok">{{ m.icon('check') }}{{ t('checkin_done') }}</span><span class="spacer"></span><button class="ghost small" hx-post="{{ url }}{{ b.id }}/checked-in?done=false" {{ m.redraws() }}>{{ t('unmark_checked') }}</button></div>
+    {% elif c.state == 'scheduled' %}
+    <p class="text-meta checkin" title="{{ t('checkin_reminder') }}">{{ t('checkin_opens', when=t.moment(c.opens_at)) }}{% if b.from_airport %} <span class="faint">({{ t('time_at', code=b.from_airport) }})</span>{% endif %}</p>
+    {% elif c.state == 'unknown' %}
+    <p class="text-caption checkin">{{ t('checkin_unknown') }}</p>
+    {% endif %}
+    {% else %}
+    {% if b.start_date or b.end_date %}<p class="text-meta">{{ t.when(b) }}</p>{% endif %}
+    {% if b.address %}<p class="text-meta">{{ b.address }}</p>{% endif %}
+    {% endif %}
+    {% if b.cost is not none or b.notes %}<p class="line text-caption"><span class="note">{{ b.notes }}</span><span class="spacer"></span>{% if b.cost is not none %}<span class="num">{{ t.money(b.cost, b.currency) }}</span>{% endif %}</p>{% endif %}
+  </article>
+  {% else %}<p class="text-caption">{{ t('no_bookings') }}</p>{% endfor %}
 </section>

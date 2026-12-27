@@ -1,0 +1,17 @@
+{% import "_macros.html" as m %}
+<div id="form">
+  <h2 id="dialog-title">{{ t('edit_budget') }}</h2>
+  <form {{ m.form('trips/' ~ trip.id ~ '/budget', True, error) }}>
+    <div class="form-grid">
+      {% for currency in CURRENCIES %}{% set field = 'budget_' ~ currency | lower %}
+      <label><span>{{ t('budget_in', currency=currency) }}</span><input name="{{ field }}" inputmode="decimal" value="{{ t.plain(v[field]) }}" autocomplete="off"></label>
+      {% endfor %}
+    </div>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <div class="buttons">
+      <span class="spacer"></span>
+      <button type="button" class="ghost small" onclick="closePanel()">{{ t('cancel') }}</button>
+      <button type="submit" class="primary small" {{ 'disabled' if not error }}>{{ t('save') }}</button>
+    </div>
+  </form>
+</div>

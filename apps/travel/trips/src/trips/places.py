@@ -1,0 +1,161 @@
+"""Where a trip's places are, for its map: airports from the plugin's own list (airports.py), the rest from
+OpenStreetMap's Nominatim, once: what it answers is kept (the `places` table), so the map needs it only the first time.
+
+Its usage policy asks for an application that says who it is, a request a second at most, and answers kept."""
+
+import math
+import re
+import sqlite3
+import threading
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+import httpx
+
+from . import airports
+
+NOMINATIM = "https://nominatim.openstreetmap.org/search"
+USER_AGENT = "lo9i-trips/1.0 (https://github.com/lo9i/lo9i-assistant-extras)"
+INTERVAL = 1.1
+# Looked up in one go, so the page's request is answered in a few seconds; it asks again for the rest.
+MOST = 6
+# A place OpenStreetMap didn't know may have been added since.
+ASK_AGAIN = timedelta(days=30)
+# A place found by its name alone counts only this near the destination: the name may be anywhere's.
+NEAR_KM = 400
+# What a destination can be: not a street or a shop called like it.
+_DESTINATIONS = {"boundary", "place", "natural"}
+# Between destinations; a comma only when the whole isn't one place ("Bariloche, Argentina" is).
+_LIST = re.compile(r"\s*(?:[;/+→]|->)\s*")
+_MAYBE_LIST = re.compile(r"\s*(?:,|&|\s(?:y|e|and)\s)\s*")
+
+Point = tuple[float, float]
+# What it finds for a text, as Nominatim lists it.
+Search = Callable[[str], list[dict]]
+
+_pace = threading.Lock()
+_last = 0.0
+
+
+class MapError(Exception):
+    """OpenStreetMap couldn't be asked."""
+
+
+def ask(text: str) -> list[dict]:
+    global _last
+    with _pace:
+        time.sleep(max(0.0, _last + INTERVAL - time.monotonic()))
+        try:
+            answer = httpx.get(
+                NOMINATIM,
+                params={"q": text, "format": "jsonv2", "limit": 5},
+                headers={"User-Agent": USER_AGENT},
+                timeout=10,
+            )
+            answer.raise_for_status()
+            return answer.json()
+        except (httpx.HTTPError, ValueError) as e:
+            raise MapError(str(e)) from e
+        finally:
+            _last = time.monotonic()
+
+
+class _Finder:
+    """The places kept, asking for at most `left` new ones."""
+
+    def __init__(self, conn: sqlite3.Connection, search: Search, left: int) -> None:
+        self.conn, self.search, self.left = conn, search, left
+        # Whether a place was asked for that isn't looked up yet.
+        self.pending = False
+
+    def find(self, text: str, destination: bool = False) -> Point | None:
+        """None when OpenStreetMap doesn't know it. Raises _Waiting when it's still to be asked."""
+        # A destination's answer is only of some kinds, so it's kept apart.
+        key = f"{'destination' if destination else 'place'}:{' '.join(text.lower().split())}"
+        row = self.conn.execute("SELECT * FROM places WHERE query = ?", (key,)).fetchone()
+        if row and row["lat"] is not None:
+            return row["lat"], row["lon"]
+        if row and datetime.fromisoformat(row["looked_at"]) > datetime.now(UTC) - ASK_AGAIN:
+            return None
+        if self.left <= 0:
+            self.pending = True
+            raise _Waiting
+        self.left -= 1
+        found = [r for r in self.search(text) if not destination or r.get("category") in _DESTINATIONS]
+        point = (float(found[0]["lat"]), float(found[0]["lon"])) if found else None
+        with self.conn:
+            self.conn.execute(
+                "INSERT OR REPLACE INTO places VALUES (?, ?, ?, ?)",
+                (key, *(point or (None, None)), datetime.now(UTC).isoformat()),
+            )
+        return point
+
+
+class _Waiting(Exception):
+    pass
+
+
+def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: int = 0) -> dict:
+    """What the map shows: `points` (kind, title, detail, lat, lon), `routes` between airports, the places not found
+    (`missing`), and `pending` when some weren't looked up yet. It looks up to `most` new ones; with 0, none."""
+    finder = _Finder(conn, search, most)
+    points, missing, routes, used = [], [], [], {}
+    names = _destinations(finder, trip["destination"])
+    cities: list[Point] = []
+
+    def add(kind: str, title: str, detail: str, texts: list[str]) -> None:
+        """At the first of the texts that's found (near a destination, but for the destinations themselves)."""
+        try:
+            for text in dict.fromkeys(texts):
+                point = finder.find(text, destination=kind == "destination")
+                if point and (kind == "destination" or not cities or min(_km(point, c) for c in cities) <= NEAR_KM):
+                    points.append({"kind": kind, "title": title, "detail": detail, "lat": point[0], "lon": point[1]})
+                    return
+            missing.append(title)
+        except _Waiting:
+            pass
+
+    for name in names:
+        add("destination", name, "", [name])
+    cities += [(p["lat"], p["lon"]) for p in points]
+    for b in trip["bookings"]:
+        if b["type"] == "flight":
+            ends = [airports.find(b["from_airport"]), airports.find(b["to_airport"])]
+            used |= {a["iata"]: a for a in ends if a}
+            if ends[0] and ends[1]:
+                label = f"{b['provider']} {b['flight_number']}".strip()
+                routes.append({"label": label, "from": _at(ends[0]), "to": _at(ends[1])})
+        elif b["type"] in ("hotel", "rental") or b["address"]:
+            texts = [b["address"]] if b["address"] else []
+            add(b["type"], b["provider"], b["address"], texts + [f"{b['provider']}, {n}" for n in names])
+    for i in trip["itinerary"]:
+        if i["place"]:
+            add("place", i["title"], i["place"], [f"{i['place']}, {n}" for n in names] + [i["place"]])
+    points += [
+        {"kind": "airport", "title": k, "detail": a["name"], "lat": a["lat"], "lon": a["lon"]} for k, a in used.items()
+    ]
+    return {"points": points, "routes": routes, "missing": missing, "pending": finder.pending}
+
+
+def _destinations(finder: _Finder, text: str) -> list[str]:
+    """The places a trip's destination names: "Madrid; Lisboa", or "Madrid y Lisboa" when that isn't one place."""
+    names = []
+    for name in filter(None, _LIST.split(text.strip())):
+        parts = [p for p in _MAYBE_LIST.split(name) if p]
+        try:
+            one = len(parts) < 2 or finder.find(name, destination=True) is not None
+        except _Waiting:
+            one = True
+        names += [name] if one else parts
+    return names
+
+
+def _at(airport: dict) -> dict:
+    return {"code": airport["iata"], "lat": airport["lat"], "lon": airport["lon"]}
+
+
+def _km(a: Point, b: Point) -> float:
+    (lat1, lon1), (lat2, lon2) = [(math.radians(p[0]), math.radians(p[1])) for p in (a, b)]
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 12742 * math.asin(math.sqrt(h))

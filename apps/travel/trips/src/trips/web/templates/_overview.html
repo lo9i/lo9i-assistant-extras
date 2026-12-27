@@ -1,0 +1,27 @@
+{# What the trip is, over its map (static/map.js draws it from #map-data, and asks for the places not looked up yet). #}
+<section class="card overview is-{{ trip.phase }}">
+  <header>
+    <div>
+      <h2>{{ trip.name }} <span class="pill phase">{{ t.countdown(trip) }}</span> <span class="pill">{{ t('status_' ~ trip.status) }}</span></h2>
+      <p class="text-label">{{ [trip.destination, t.days(trip.start_date, trip.end_date), t.count('nights', t.nights(trip)) if t.nights(trip)] | select | join(' · ') }}</p>
+      {% if trip.notes %}<p class="text-meta note">{{ trip.notes }}</p>{% endif %}
+    </div>
+    <button class="small" {{ m.opens('trips/' ~ trip.id ~ '/edit') }}>{{ m.icon('edit') }}{{ t('edit_trip') }}</button>
+  </header>
+  {% for b in trip.bookings if b.type == 'flight' and b.checkin.state == 'open' %}
+  <div class="checkin-open">
+    {{ m.icon('flight') }}
+    <p><strong>{{ t('checkin_open') }}</strong> · {{ t.flight(b) }} <span class="muted">{{ t('checkin_open_hint', when=t.leaves(b)) }}</span>{% if b.confirmation_code %} · <span class="mono">{{ b.confirmation_code }}</span>{% endif %}</p>
+    <button class="primary small" hx-post="trips/{{ trip.id }}/bookings/{{ b.id }}/checked-in" {{ m.redraws() }}>{{ t('mark_checked') }}</button>
+  </div>
+  {% endfor %}
+  <div class="map-box">
+  <div class="tabs" id="map-view" hidden>
+    <button type="button" class="active" data-view="all">{{ t('map_all') }}</button>
+    <button type="button" data-view="there">{{ t('destination') }}</button>
+  </div>
+  <div id="map" role="region" aria-label="{{ t('map') }}" {{ 'hidden' if not (map.points or map.pending) }}></div>
+  </div>
+  <p id="map-note" class="text-caption" data-looking="{{ t('map_looking') }}" data-missing="{{ t('map_missing', names='{names}') }}" data-offline="{{ t('map_offline') }}">{{ t('map_empty') if not (map.points or map.pending or map.missing) }}</p>
+  <script type="application/json" id="map-data">{{ map | tojson }}</script>
+</section>

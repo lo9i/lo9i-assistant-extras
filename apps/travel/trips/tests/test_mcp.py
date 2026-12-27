@@ -78,10 +78,32 @@ def test_the_items_are_changed_and_removed():
     assert (trip["bookings"], trip["itinerary"], trip["expenses"]) == ([], [], [])
 
 
+def test_a_flights_check_in_and_its_travelers_document():
+    results = call(
+        ("add_trip", {"name": "X", "start_date": "2027-01-06", "travelers": ["Ana"]}),
+        ("add_booking", {"trip_id": "x", "type": "flight", "provider": "Sky", "from_airport": "SCL", "to_airport": "EZE",
+                         "start_date": "2027-01-10", "start_time": "04:50"}),
+        ("set_airline_checkin", {"airline": "Sky", "hours_before": 72}),
+        ("list_bookings", {}),
+        ("update_booking", {"id": 1, "checkin_opens_at": "2027-01-09T04:50", "checked_in": True}),
+        ("update_booking", {"id": 1, "clear": ["checkin_opens_at"], "checked_in": False}),
+        ("set_traveler_document", {"traveler": "Ana", "document": "Passport", "expires": "2027-01-01"}),
+        ("get_trip", {"id": "x"}),
+        ("badge", {"day": "2027-01-01"}),
+        ("today", {"day": "2027-01-10"}),
+    )  # fmt: skip
+    assert payload(results[1])["checkin"]["opens_at"] == "2027-01-08T04:50"
+    assert results[3].structured_content["result"][0]["checkin"]["opens_at"] == "2027-01-07T04:50"
+    assert payload(results[4])["checkin"]["hours_before"] == 24 and payload(results[4])["checked_in"]
+    assert payload(results[5])["checkin"]["hours_before"] == 72
+    assert payload(results[7])["documents"][0]["problem"] == "expired"
+    assert "count" in payload(results[8]) and payload(results[9])["items"][0]["title"] == "Sky SCL → EZE"
+
+
 def test_only_read_tools_are_read_only():
     async def run():
         async with Client(mcp) as client:
             return (await client.list_tools()).tools
 
     read_only = {t.name for t in asyncio.run(run()) if t.annotations and t.annotations.read_only_hint}
-    assert read_only == {"list_trips", "get_trip", "list_bookings"}
+    assert read_only == {"list_trips", "get_trip", "list_bookings", "today", "badge"}

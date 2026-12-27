@@ -58,10 +58,14 @@ newer version later.
 - **trips** (`apps/travel/trips`): your trips and vacations: destination, dates, travelers and status, a day-by-day
   itinerary, bookings (flights, hotels, rentals) with their confirmation codes and costs, and a budget in ARS or USD
   against what the bookings and other expenses add up to, each currency on its own. Send the assistant a confirmation
-  (an email, a PDF, a screenshot) and it files the booking; it never searches your email for them. Its tools, a
-  **Trips** page in the web app, in English and Spanish, and a skill, which uses the maps plugin for addresses and
-  travel times and the calendar plugin to add a trip's dates and flights when you ask. It shares nothing with
-  expenses. Needs lo9i with the `apps/travel` category.
+  (an email, a PDF, a screenshot) and it files the booking; it never searches your email for them. It works out when each
+  flight's web check-in opens (48 hours before, or what you set for the flight or its airline) and tells you on your
+  chat channels when it does, and in the morning of a hotel or rental. Its tools, a **Trips** page in the web app, in
+  English and Spanish, with a map of each trip, and a skill, which uses the maps plugin for addresses and travel times
+  and the calendar plugin to add a trip's dates and flights when you ask. The map is
+  [Leaflet](https://leafletjs.com) (BSD-2-Clause, included) over OpenStreetMap's tiles; the destinations and addresses
+  on it are looked up once in OpenStreetMap's Nominatim and kept. It shares nothing with expenses. Needs lo9i with the
+  `apps/travel` category.
 - **telegram** (`communications/chat/telegram`): chat with the assistant on Telegram, with voice
   notes, photos and documents. It asks for a bot token from [@BotFather](https://t.me/BotFather); pair
   your account by sending the bot the code the app shows.
