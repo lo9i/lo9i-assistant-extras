@@ -64,6 +64,10 @@
   // has places, which from as far as the flights are one dot.
   const NAMED = ["airport", "spot", "place"];
   let asked = null;
+  // The day picked under the map: its date, "none" for what's saved without one, or null for all.
+  let day = null;
+  const dayOf = (point) => (point.kind === "place" || point.kind === "spot" ? (point.day ?? "none") : null);
+  const isAway = (point) => day !== null && dayOf(point) !== null && dayOf(point) !== day;
   // What's on the map by its key (places.py's trip_map): `show` goes there and says what it is, `light` marks it.
   const on = new Map();
   function look(data) {
@@ -73,7 +77,8 @@
     tabs.hidden = !(there.length && data.routes.length);
     const view = asked ?? (there.some((p) => NAMED.includes(p.kind)) ? "there" : "all");
     for (const tab of tabs.children) tab.classList.toggle("active", tab.dataset.view === view);
-    if (view === "all" || tabs.hidden) data.bounds.forEach((point) => bounds.extend(point));
+    if (day !== null) data.points.filter((p) => dayOf(p) === day).forEach((p) => bounds.extend([p.lat, p.lon]));
+    else if (view === "all" || tabs.hidden) data.bounds.forEach((point) => bounds.extend(point));
     else there.forEach((p) => bounds.extend([p.lat, p.lon]));
     // Not animated: Leaflet fails when the map is removed halfway, as picking another trip does.
     if (bounds.isValid()) map.fitBounds(bounds, { paddingTopLeft: [100, 40], paddingBottomRight: [60, 40], maxZoom: 13, animate: false });
@@ -111,11 +116,36 @@
     }
     for (const point of data.points) {
       const airport = point.kind === "airport";
-      for (const at of (airport && ends.get(point.title)) || [[point.lat, point.lon]]) drawPoint(layer, point, at);
+      for (const at of (airport && ends.get(point.title)) || [[point.lat, point.lon]]) drawPoint(layer, point, at, data);
     }
     data.bounds.push(...dots.map((dot) => dot.at));
-    look(data);
+    nameDays(data);
+    pickDay(data, data.points.some((p) => dayOf(p) === day) ? day : null);
     mark();
+  }
+
+  // The days with something on the map, each with its color, to leave only one's places; they say which is which too.
+  function nameDays(data) {
+    const box = document.getElementById("map-days");
+    const there = new Set(data.points.map(dayOf));
+    const days = data.days.filter((d) => there.has(d.date));
+    if (there.has("none")) days.push({ date: "none", label: box.dataset.none });
+    box.hidden = !days.some((d) => d.date !== "none");
+    box.replaceChildren(...[{ date: "", label: box.dataset.all }, ...days].map(({ date, label: text, color }) => {
+      const chip = Object.assign(document.createElement("button"), { type: "button", className: "small" });
+      chip.dataset.day = date;
+      if (date) chip.append(Object.assign(document.createElement("i"), { className: color === undefined ? "" : `on-day-${color}` }));
+      chip.append(text);
+      return chip;
+    }));
+  }
+
+  function pickDay(data, picked) {
+    day = picked;
+    map.closePopup();
+    for (const { point, pin } of dots) pin.getElement().classList.toggle("is-away", isAway(point));
+    for (const chip of document.getElementById("map-days").children) chip.setAttribute("aria-pressed", String(chip.dataset.day === (day ?? "")));
+    look(data);
     placeNames(data.paths);
   }
 
@@ -126,19 +156,21 @@
 
   // A pin for a saved or planned place, with its name; for the rest a dot, its middle at the exact place, an airport's
   // with its code (placeNames).
-  function drawPoint(layer, point, at) {
+  function drawPoint(layer, point, at, data) {
     const airport = point.kind === "airport";
     const named = NAMED.includes(point.kind);
     const name = Object.assign(document.createElement("span"), { className: "name", textContent: point.title });
     const pinned = named && !airport;
     const anchor = pinned ? [0, -HEAD.up - 8] : [0, 0];
-    const className = `pin kind-${point.kind}${pinned ? " is-pin" : ""}`;
+    const color = data.days.find((d) => d.date === point.day)?.color;
+    const className = `pin kind-${point.kind}${pinned ? " is-pin" : ""}${color === undefined ? "" : ` on-day-${color}`}`;
     const icon = L.divIcon({ className, iconSize: null, html: named ? name : "", popupAnchor: anchor, tooltipAnchor: anchor });
     const pin = L.marker(at, { icon, alt: point.title, zIndexOffset: airport ? 500 : 0 }).addTo(layer);
     if (pinned) pin.getElement().insertAdjacentHTML("afterbegin", PIN);
     pin.bindTooltip(label(point)).bindPopup(() => card(point), POPUP);
     const close = airport || point.kind === "destination" ? 11 : 15;
     const show = () => {
+      if (isAway(point)) pickDay(data, null);
       map.setView(at, Math.max(map.getZoom(), close), { animate: false });
       pin.openPopup();
     };
@@ -146,8 +178,8 @@
     // A saved place put on a day: its own row shows the day's.
     if (point.also) on.set(point.also, on.get(point.key));
     const { up, size } = pinned ? HEAD : { up: 0, size: pin.getElement().offsetWidth };
-    dots.push({ at, up, size });
-    if (named) names.push({ at, up, el: name, always: airport, gap: pinned ? 12 : 8 });
+    dots.push({ at, up, size, point, pin });
+    if (named) names.push({ point, at, up, el: name, always: airport, gap: pinned ? 12 : 8 });
   }
 
   // Each name goes against its dot, on the side where it covers the least: another name, a dot, then a route. An airport's
@@ -158,7 +190,7 @@
     const spot = (at, up = 0) => map.latLngToContainerPoint(at).subtract([0, up]);
     const size = map.getSize();
     const taken = [];
-    const around = dots.map(({ at, up, size }) => ({ ...spot(at, up), r: size / 2 }));
+    const around = dots.filter((dot) => !isAway(dot.point)).map(({ at, up, size }) => ({ ...spot(at, up), r: size / 2 }));
     // The routes near the airports, a point every few pixels.
     const lines = [];
     for (const path of paths) {
@@ -169,7 +201,7 @@
         for (let d = 8; d < 64; d += 4) lines.push({ x: a.x + ((b.x - a.x) * d) / long, y: a.y + ((b.y - a.y) * d) / long });
       }
     }
-    for (const { at, up, gap: GAP, el, always } of [...names].sort((a, b) => b.always - a.always)) {
+    for (const { at, up, gap: GAP, el, always } of names.filter((name) => !isAway(name.point)).sort((a, b) => b.always - a.always)) {
       const [p, w, h] = [spot(at, up), el.offsetWidth, el.offsetHeight];
       const sides = [
         [GAP, -h / 2], [-GAP - w, -h / 2], [-w / 2, GAP], [-w / 2, -GAP - h],
@@ -260,10 +292,16 @@
     map.on("click popupopen", () => map.scrollWheelZoom.enable());
     box.onmouseleave = () => map.scrollWheelZoom.disable();
     const layer = L.layerGroup().addTo(map);
-    asked = null;
+    asked = day = null;
     document.getElementById("map-view").onclick = (e) => {
-      asked = e.target.dataset.view ?? asked;
-      look(data);
+      if (!e.target.dataset.view) return;
+      asked = e.target.dataset.view;
+      pickDay(data, null);
+    };
+    document.getElementById("map-days").onclick = (e) => {
+      const chip = e.target.closest("[data-day]");
+      // Again on the one picked, all of them.
+      if (chip) pickDay(data, chip.dataset.day === day ? null : chip.dataset.day || null);
     };
     document.getElementById("map-size").onclick = (e) => {
       e.currentTarget.setAttribute("aria-pressed", box.classList.toggle("tall"));

@@ -3,7 +3,7 @@
 <section class="card part-card" id="itinerary">
   <header><h2 class="text-heading">{{ t('itinerary') }}</h2>{{ m.add(url ~ '/itinerary/new', t('add')) }}</header>
   {% for d in days %}
-  <section class="day {{ 'is-today' if d.today }}">
+  <section class="day on-day-{{ d.color }} {{ 'is-today' if d.today }}">
     <header>
       <h3>{{ t.moment(d.date) }}</h3>
       {% if d.today %}<span class="pill pill--ok">{{ t('today') }}</span>{% elif d.number %}<span class="text-caption">{{ t('day_n', n=d.number | string) }}</span>{% endif %}

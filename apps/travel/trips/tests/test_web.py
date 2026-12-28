@@ -368,3 +368,34 @@ def test_a_place_suggested_is_saved_exactly_where_it_is(client, conn, trip, monk
 def test_suggestions_that_cant_be_read_are_an_error(client, trip, monkeypatch):
     monkeypatch.setattr(suggestions, "near", lambda *_: (_ for _ in ()).throw(OnlineError("offline")))
     assert client.get("/trips/madrid/suggest?q=prad").status_code == 502
+
+
+def test_each_day_has_its_color_in_the_itinerary_and_on_the_map(client, conn, trip, monkeypatch):
+    monkeypatch.setattr(places, "ask", lambda text: [{"category": "tourism", "lat": "40.4", "lon": "-3.7"}])
+    for day in ("2027-05-01", "2027-05-03"):
+        service.add_part(conn, "itinerary", "madrid", title=day, date=day, time=None, place=f"Prado {day}", notes="")
+    for name in ("Prado", "Retiro"):
+        service.add_part(conn, "spots", "madrid", name=name, kind="sight", address="", notes="", lat=40.4, lon=-3.7)
+    spots = {s["name"]: s["id"] for s in service.get_trip(conn, "madrid")["spots"]}
+    service.plan_spot(conn, spots["Prado"], "2027-05-03", trip_id="madrid")
+    found = client.get("/trips/madrid/map").json()
+    colors = {d["date"]: d["color"] for d in found["days"]}
+    # Those with nothing planned have theirs too, so a day's doesn't change with what others have.
+    assert (colors["2027-05-01"], colors["2027-05-02"], colors["2027-05-03"]) == (0, 1, 2)
+    days = {p["title"]: p["day"] for p in found["points"]}
+    assert days["2027-05-01"] == "2027-05-01" and days["Prado"] == "2027-05-03" and days["Retiro"] is None
+    page = client.get("/trips/madrid").text
+    itinerary = page[page.index('id="itinerary"') :]
+    assert itinerary.index("day on-day-0") < itinerary.index("day on-day-2")
+    saved = page[page.index('id="spots"') :]
+    # In the list, the one with a day has its color; the other stays yellow.
+    assert saved.count("kind-spot on-day-2") == 1 and saved.count("kind-spot ") == 2
+
+
+def test_every_days_color_is_in_the_styles(client):
+    from trips.web.app import DAY_COLORS, HERE
+
+    css = (HERE / "static" / "app.css").read_text()
+    for n in range(DAY_COLORS):
+        assert f".on-day-{n} " in css and css.count(f"--day-{n}: #") == 2
+    assert f"--day-{DAY_COLORS}:" not in css

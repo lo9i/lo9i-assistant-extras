@@ -78,6 +78,8 @@ STAMPED = (
 )  # fmt: skip
 # Up to this many days, the itinerary shows those with nothing planned too.
 EVERY_DAY = 21
+# How many colors the days have (app.css's on-day-0 and on); a longer trip starts over.
+DAY_COLORS = 9
 
 
 def asset_url(name: str) -> str:
@@ -217,8 +219,9 @@ def _timeline(trip: dict) -> list[dict]:
             "number": (date.fromisoformat(day) - first).days + 1 if first and day >= trip["start_date"] else None,
             "today": day == today,
             "entries": found,
+            "color": n % DAY_COLORS,
         }
-        for day, found in sorted(days.items())
+        for n, (day, found) in enumerate(sorted(days.items()))
     ]
 
 
@@ -232,7 +235,10 @@ def _stay_weather(t: Words, trip: dict, stay: dict) -> str:
 
 
 def _map(t: Words, trip: dict, found: dict) -> dict:
-    """The trip's map with what each point and route says when it's picked (`lines`), and the form it opens."""
+    """The trip's map with what each point and route says when it's picked (`lines`), and the form it opens; and its
+    `days`, with the color of each, which a planned place says by its `day`."""
+    day_of = {f"itinerary/{i['id']}": i["date"] for i in trip["itinerary"]}
+    days = [{"date": d["date"], "label": t.moment(d["date"]), "color": d["color"]} for d in _timeline(trip)]
     lines: dict[str, list[str]] = {}
     for s in trip["stays"]:
         nights = f"{t.count('nights', s['nights'])} · {t.days(s['start_date'], s['end_date'])}" if s["nights"] else ""
@@ -263,10 +269,11 @@ def _map(t: Words, trip: dict, found: dict) -> dict:
         return shown | {
             "lines": [line for line in lines.get(key, []) if line],
             "edit": edit,
+            "day": day_of.get(key),
             "about": _told(t, trip["about"][key]) if key in trip["about"] else None,
         }
 
-    return found | {kind: [told(i) for i in found[kind]] for kind in ("points", "routes")}
+    return found | {"days": days} | {kind: [told(i) for i in found[kind]] for kind in ("points", "routes")}
 
 
 def _told(t: Words, told: dict) -> dict:
@@ -319,9 +326,11 @@ def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HT
     if trip_id:
         t = ctx["t"]
         trip, found = view.get(conn, trip_id, t.lang)
+        days = _timeline(trip)
         ctx |= {
             "trip": trip,
-            "days": _timeline(trip),
+            "days": days,
+            "day_colors": {d["date"]: d["color"] for d in days},
             "map": _map(t, trip, found),
             "stay_weather": [_stay_weather(t, trip, s) for s in trip["stays"]],
             "watching": _watching(conn, trip),

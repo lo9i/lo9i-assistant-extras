@@ -230,6 +230,18 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
 /* When a trip is: coming, going on, over, or without dates. Red is only for what's wrong. */
 :root { --upcoming: #5ac8fa; --kind-hotel: #bf8cff; --kind-rental: #ffb340; --kind-place: #ff8fab; }
 :root[data-theme="light"] { --upcoming: #0284c7; --kind-hotel: #7c3aed; --kind-rental: #c2620a; --kind-place: #be185d; }
+/* The days', each its own (app.py's DAY_COLORS): neither red nor the yellow of what has no day. */
+:root { --day-0: #f062d8; --day-1: #1fc7b0; --day-2: #c9a98a; --day-3: #7088ff; --day-4: #a6d93a; --day-5: #b5dcf5; --day-6: #b06bff; --day-7: #8a9a4b; --day-8: #f7b3dc; }
+:root[data-theme="light"] { --day-0: #c026a8; --day-1: #0f8578; --day-2: #8a6a4a; --day-3: #3f55d8; --day-4: #5c8a0c; --day-5: #4a7d9c; --day-6: #8b34e0; --day-7: #5f6b24; --day-8: #c65f97; }
+.on-day-0 { --day: var(--day-0); }
+.on-day-1 { --day: var(--day-1); }
+.on-day-2 { --day: var(--day-2); }
+.on-day-3 { --day: var(--day-3); }
+.on-day-4 { --day: var(--day-4); }
+.on-day-5 { --day: var(--day-5); }
+.on-day-6 { --day: var(--day-6); }
+.on-day-7 { --day: var(--day-7); }
+.on-day-8 { --day: var(--day-8); }
 .is-upcoming { --phase: var(--upcoming); }
 .is-ongoing { --phase: var(--color-accent); }
 .is-past, .is-undated { --phase: var(--color-text-faint); }
@@ -311,6 +323,11 @@ main > .page-head { flex: none; width: 100%; }
 #map-size { padding: 8px; border-radius: var(--radius-md); color: var(--color-text-muted); }
 #map { height: 300px; background: color-mix(in srgb, var(--color-text-primary) 5%, transparent); z-index: 0; font: inherit; }
 #map.tall { height: max(300px, calc(100dvh - 230px)); }
+#map-days { padding: 8px 16px 0; }
+#map-days[hidden] { display: none; }
+#map-days button { display: flex; align-items: center; gap: 6px; }
+#map-days i { width: 9px; height: 9px; border-radius: 50%; background: var(--day, var(--color-warn)); }
+.pin.is-away { display: none; }
 #map-note { margin: 0; padding: 8px 16px; }
 #map-note:empty { display: none; }
 /* The places it goes through, in order. */
@@ -365,8 +382,8 @@ main > .page-head { flex: none; width: 100%; }
 .kind-destination { --kind: var(--color-accent); }
 .kind-hotel { --kind: var(--kind-hotel); }
 .kind-rental { --kind: var(--kind-rental); }
-.kind-place { --kind: var(--kind-place); }
-.kind-spot { --kind: var(--color-warn); }
+.kind-place { --kind: var(--day, var(--kind-place)); }
+.kind-spot { --kind: var(--day, var(--color-warn)); }
 .kind-other { --kind: var(--color-text-muted); }
 .dot { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, var(--color-bg-page)); }
 
@@ -381,11 +398,11 @@ main > .page-head { flex: none; width: 100%; }
 .rows li { min-height: 34px; }
 .rows li + li { border-top: 1px solid var(--color-divider); }
 
-/* The days, one line down through their dots. */
+/* The days, one line down through their dots, each with its color at its side. */
+.day { padding-left: 10px; border-left: 3px solid var(--day); border-radius: 2px; }
 .day > * + * { margin-top: 2px; }
 .day header { display: flex; align-items: center; gap: 8px; }
-.day header h3 { font-size: var(--font-size-xs); color: var(--color-text-muted); }
-.day.is-today header h3 { color: var(--color-accent); }
+.day header h3 { font-size: var(--font-size-xs); color: var(--day); }
 .day header .icon-button { margin-left: auto; }
 .day li { display: flex; align-items: center; }
 .day ol { list-style: none; margin: 0; padding: 0; }

@@ -55,6 +55,8 @@
   </div>
   <div id="map" role="region" aria-label="{{ t('map') }}" data-edit="{{ t('edit') }}" data-details="{{ t('details') }}" {{ 'hidden' if not (map.points or map.pending) }}></div>
   </div>
+  {# Which color is each day's; one picked leaves only its places (map.js). #}
+  <div id="map-days" class="filters" role="group" aria-label="{{ t('map_days') }}" data-all="{{ t('map_every_day') }}" data-none="{{ t('map_no_day') }}" hidden></div>
   <p id="map-note" class="text-caption" data-looking="{{ t('map_looking') }}" data-missing="{{ t('map_missing', names='{names}') }}" data-offline="{{ t('map_offline') }}">{{ t('map_empty') if not (map.points or map.pending or map.missing) }}</p>
   {# The nights in each place and its time difference (stays.py). map.js draws it again once it has looked places up. #}
   <div id="stays">

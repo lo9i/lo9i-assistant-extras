@@ -7,7 +7,7 @@
   <ul class="rows">
     {% for s in trip.spots %}{% set day = planned.get((s.name, s.address or s.name)) %}{% set told = about.get('spots/' ~ s.id, {}) %}
     <li class="line" data-key="spots/{{ s.id }}">
-      <span class="dot kind-spot" title="{{ t('spot_' ~ s.kind) }}">{{ m.icon('spot_' ~ s.kind) }}</span>
+      <span class="dot kind-spot {{ 'on-day-' ~ day_colors[day] if day in day_colors }}" title="{{ t('spot_' ~ s.kind) }}">{{ m.icon('spot_' ~ s.kind) }}</span>
       <button class="what" {{ m.opens(url ~ '/about?key=spots/' ~ s.id) }} title="{{ t('details') }}"><strong>{{ s.name }}</strong>{% if told.what or told.hours or s.address or s.notes %}<span class="text-caption">{{ [told.what, told.hours, s.notes, s.address] | select | join(' · ') }}</span>{% endif %}</button>
       <span class="spacer"></span>
       {% if day %}<span class="text-caption num">{{ t.moment(day) }}</span>
