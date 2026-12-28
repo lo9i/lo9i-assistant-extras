@@ -11,7 +11,7 @@
   <div class="confirm line" hidden><span class="name">{{ t('remove_expense_ask', name=x.description) }}</span><span class="spacer"></span><button type="button" class="ghost small" onclick="askRemove(this, false)">{{ t('cancel') }}</button><button type="button" class="small" hx-post="{{ at }}/remove" {{ m.redraws() }} hx-disabled-elt="this">{{ t('remove') }}</button></div>
 </li>
 {% endmacro %}
-<section class="card part-card" id="budget">
+<section class="card part-card" id="budget" data-card="budget" data-columns="half">
   <header>
     <h2 class="text-heading">{{ t('budget') }}</h2>
     {% if not trip.budget.values() | rejectattr('budget', 'none') | list %}<span class="text-meta">{{ t('no_budget') }}</span>{% endif %}

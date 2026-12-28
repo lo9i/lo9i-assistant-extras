@@ -274,9 +274,10 @@ main > .page-head { flex: none; width: 100%; }
 .trips { flex: none; display: flex; gap: 10px; overflow-x: auto; }
 .trip { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; container-type: inline-size; }
 .trip > * { flex: none; }
-.parts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-.stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.stack > * + * { margin-top: 0; }
+/* As lo9i's cards.js lays them out from there on; the wide ones first, without it. */
+.parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; align-items: start; }
+.parts > * + * { margin-top: 0; }
+.parts > [data-columns="full"] { grid-column: 1 / -1; }
 
 .trip-card { flex: 0 0 270px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 5px; padding: 11px 14px 11px 16px; text-align: left; white-space: normal; font-weight: 400; box-shadow: inset 3px 0 0 var(--phase); overflow: hidden; }
 .trip-card:hover { background: var(--color-bg-card-hover); }
@@ -395,7 +396,7 @@ main > .page-head { flex: none; width: 100%; }
 .kind-other { --kind: var(--color-text-muted); }
 .dot { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, var(--color-bg-page)); }
 
-/* The cards under the map. */
+/* The cards beside the map. */
 .part-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 14px; min-width: 0; }
 .part-card > * + * { margin-top: 0; }
 .part-card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 30px; }
@@ -435,7 +436,6 @@ li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px;
 .route .air i { width: 100%; border-top: 2px dashed color-mix(in srgb, var(--upcoming) 55%, transparent); }
 .checkin .icon { margin-right: 4px; }
 
-#todos { grid-column: 1 / -1; }
 .todos { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2px 16px; margin: 0; padding: 0; list-style: none; }
 .todos li { display: flex; align-items: center; min-width: 0; }
 .todos .entry { padding-left: 4px; }
@@ -570,7 +570,6 @@ form[data-type="other"] [data-for]:not([data-for~="other"]) { display: none; }
 .notice { padding: 12px 16px; background: var(--surface-modal-bg); border: 1px solid var(--color-border); border-left: 3px solid var(--color-success); border-radius: var(--radius-md); }
 
 /* Narrow, one under another, and the page scrolls: the trips in a row to swipe, the picked one below. */
-@container (max-width: 640px) { .parts { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) {
   main { height: auto; }
   .screen { flex: none; }

@@ -311,7 +311,16 @@
     map.on("zoomend", () => placeNames(data.paths ?? []));
     draw(layer, data);
     // Its box may take its size after it's drawn (the app's frame opening, a window resized).
-    new ResizeObserver(() => box.isConnected && map?.invalidateSize()).observe(box);
+    // One made wider or narrower (its card resized) shows the trip whole again.
+    let width = box.clientWidth;
+    new ResizeObserver(() => {
+      if (!box.isConnected || !map) return;
+      map.invalidateSize({ animate: false });
+      if (box.clientWidth === width) return;
+      width = box.clientWidth;
+      look(data);
+      placeNames(data.paths ?? []);
+    }).observe(box);
 
     (async () => {
       const looked = data.pending;
@@ -352,8 +361,24 @@
       await htmx.ajax("GET", url, { target: "#stays", select: "#stays", swap: "outerHTML" });
       // Not under what's being typed or picked.
       const busy = document.getElementById("parts")?.contains(document.activeElement);
-      if (box.isConnected && !busy) htmx.ajax("GET", url, { target: "#parts", select: "#parts", swap: "outerHTML" });
+      if (box.isConnected && !busy) await drawOthers(url);
     })();
+  }
+
+  // The cards but the map's, which is drawn already, as they are now: one may have come or gone (the to-dos).
+  async function drawOthers(url) {
+    const answer = await fetch(url, { headers: { "X-Trips-Language": document.documentElement.lang } });
+    if (!answer.ok) return;
+    const page = new DOMParser().parseFromString(await answer.text(), "text/html");
+    const parts = document.getElementById("parts");
+    const drawn = page.getElementById("parts");
+    if (!parts || !drawn || page.getElementById("trip").dataset.trip !== document.getElementById("trip").dataset.trip) return;
+    for (const old of parts.querySelectorAll(":scope > [data-card]:not(#overview)")) old.remove();
+    const cards = [...drawn.querySelectorAll(":scope > [data-card]:not(#overview)")].map((card) => document.adoptNode(card));
+    parts.append(...cards);
+    cards.forEach((card) => htmx.process(card));
+    nameCountries();
+    mark();
   }
 
   // Countries by their name in the page's language, sorted by it where they're picked from.

@@ -1,6 +1,6 @@
 {# Who goes, each with the document they travel with; amber when it expires within 6 months of the trip, red before. #}
 {% set abroad = trip.stays | selectattr('home_country') | rejectattr('country', 'none') | list | length and trip.stays | map(attribute='country') | select | reject('equalto', trip.stays[0].home_country) | list %}
-<section class="card part-card" id="travelers">
+<section class="card part-card" id="travelers" data-card="travelers" data-columns="half">
   <header><h2 class="text-heading">{{ t('documents') }}</h2></header>
   {% if trip.documents %}
   <ul class="rows">

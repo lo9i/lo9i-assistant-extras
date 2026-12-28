@@ -1,7 +1,7 @@
 {# What the trip is, over its map (static/map.js draws it from #map-data, and asks for the places not looked up yet). #}
 {# The calendar the trips go to, and picking another. #}
 {% macro which(trip) %}<button class="ghost small which" {{ m.opens('trips/' ~ trip.id ~ '/calendar') }} title="{{ t('calendar_change') }}" aria-label="{{ t('calendar_change') }}: {{ trip.calendar_name }}">{{ trip.calendar_name or t('calendar_which') }}{{ m.icon('edit') }}</button>{% endmacro %}
-<section class="card overview is-{{ trip.phase }}">
+<section class="card overview is-{{ trip.phase }}" id="overview" data-card="map" data-columns="full">
   <header>
     <div>
       <h2>{{ trip.name }} <span class="pill phase">{{ t.countdown(trip) }}</span> <span class="pill">{{ t('status_' ~ trip.status) }}</span></h2>

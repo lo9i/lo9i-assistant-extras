@@ -401,10 +401,16 @@ def test_every_days_color_is_in_the_styles(client):
     assert f"--day-{DAY_COLORS}:" not in css
 
 
-def test_the_packing_list_and_the_travelers_share_a_row(client, trip):
+def test_every_card_is_the_grids_own_with_a_header_to_move_it_by(client, trip):
+    client.post("/trips/madrid/bookings/new", data={"type": "flight", "provider": "Iberia", "start_date": "2027-05-01"})
     page = client.get("/trips/madrid").text
-    parts = page[page.index('id="parts"') : page.index('id="packing"')]
-    # Both are the grid's own, after its two columns, and not in one of them.
-    assert parts.count('<div class="stack">') == 2 and parts.count("<div") == parts.count("</div>")
-    between = page[page.index('id="packing"') : page.index('id="travelers"')]
-    assert between.count("<div") == between.count("</div>") and between.count('<section class="card') == 1
+    parts = page[page.index('id="parts"') : page.index("<dialog")]
+    cards = re.findall(r'<section class="card[^>]* data-card="(\w+)" data-columns="(full|half)">\s*<header', parts)
+    assert [card for card, _ in cards] == [
+        "map", "todos", "itinerary", "bookings", "spots", "budget", "packing", "travelers",
+    ]  # fmt: skip
+    # None is inside another, or in a column of its own.
+    for at in re.finditer(r'<section class="card', parts):
+        before = parts[: at.start()]
+        assert before.count("<section") == before.count("</section>") and before.count("<div") == before.count("</div>")
+    assert "/_lo9i/cards.js" in page

@@ -1,6 +1,6 @@
 {# The packing list (packing.py); changing it draws only this card again. #}
 {% set url = 'trips/' ~ trip.id ~ '/packing' %}
-<section class="card part-card" id="packing">
+<section class="card part-card" id="packing" data-card="packing" data-columns="half">
   <header>
     <h2 class="text-heading">{{ t('packing') }}{% if trip.packing %} <span class="text-caption">{{ trip.packing | selectattr('done') | list | length }}/{{ trip.packing | length }}</span>{% endif %}</h2>
     {% if trip.packing or templates %}<button class="ghost small" {{ m.opens(url ~ '/templates') }}>{{ t('templates') }}</button>{% endif %}

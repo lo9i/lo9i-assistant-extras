@@ -1,6 +1,6 @@
 {# The trip day by day: the itinerary, with the bookings where they start and end (app.py's _timeline). #}
 {% set url = 'trips/' ~ trip.id %}
-<section class="card part-card" id="itinerary">
+<section class="card part-card" id="itinerary" data-card="itinerary" data-columns="half">
   <header><h2 class="text-heading">{{ t('itinerary') }}</h2>{{ m.add(url ~ '/itinerary/new', t('add')) }}</header>
   {% for d in days %}
   <section class="day on-day-{{ d.color }} {{ 'is-today' if d.today }}">

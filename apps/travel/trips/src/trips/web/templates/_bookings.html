@@ -1,6 +1,6 @@
 {% set url = 'trips/' ~ trip.id ~ '/bookings/' %}
 {% macro code(b) %}{% if b.confirmation_code %}<button class="code mono" type="button" onclick="copyCode(this)" data-code="{{ b.confirmation_code }}" title="{{ t('copy') }}" aria-label="{{ t('copy') }}: {{ b.confirmation_code }}">{{ b.confirmation_code }}{{ m.icon('copy') }}</button>{% endif %}{% endmacro %}
-<section class="card part-card" id="bookings">
+<section class="card part-card" id="bookings" data-card="bookings" data-columns="half">
   <header><h2 class="text-heading">{{ t('bookings') }}</h2>{% set total = m.total(t, trip) %}{% if total %}<span class="text-meta num">{{ t('total') }} <strong>{{ total }}</strong></span>{% endif %}{{ m.add(url ~ 'new', t('add')) }}</header>
   {% for b in trip.bookings %}
   <article class="booking" data-key="bookings/{{ b.id }}">

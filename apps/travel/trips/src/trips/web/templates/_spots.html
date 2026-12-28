@@ -1,6 +1,6 @@
 {# Restaurants and sights they may go to: pins on the map (places.py), each to be put on a day of the itinerary. #}
 {% set url = 'trips/' ~ trip.id %}
-<section class="card part-card" id="spots">
+<section class="card part-card" id="spots" data-card="spots" data-columns="half">
   <header><h2 class="text-heading">{{ t('spots') }}</h2>{{ m.add(url ~ '/spots/new', t('add')) }}</header>
   {% if trip.towns %}<div class="visit"><span class="text-caption">{{ t('sights_in') }}</span>{% for town in trip.towns %}<button class="small" {{ m.opens(url ~ '/sights?town=' ~ (town.key | urlencode)) }}>{{ m.icon('spot_sight') }}{{ town.name }}</button>{% endfor %}</div>{% endif %}
   {% if trip.spots %}
