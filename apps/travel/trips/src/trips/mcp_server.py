@@ -642,7 +642,7 @@ def set_trip_calendar(
 
 @mcp.tool()
 def share_trip(trip_id: str, on: bool = True) -> str:
-    """A read-only link to a trip for the family (itinerary, flights and hotels; no costs, codes or documents), or stop
+    """A read-only link to a trip for the family (itinerary, bookings, map, useful facts and packing list; no costs, codes or documents), or stop
     sharing it. Only when the user asks: whoever has the link sees it."""
     with _db() as conn:
         if on and not share.base():

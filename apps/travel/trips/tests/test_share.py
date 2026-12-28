@@ -1,3 +1,4 @@
+import html
 import io
 import re
 from pathlib import Path
@@ -9,7 +10,7 @@ from reportlab.platypus import Paragraph
 from starlette.testclient import TestClient
 
 from helpers import FLIGHT, HOTEL
-from trips import country, db, mail, online, packing, pdf, pdf_map, photos, plugs, rates, service, share, wiki
+from trips import country, db, mail, online, packing, pdf, pdf_map, photos, plugs, rates, service, share, webpage, wiki
 from trips.online import OnlineError, keep
 from trips.web.app import create_app, shared_page
 from trips.words import Words
@@ -61,7 +62,9 @@ def test_the_page_makes_a_link_only_with_a_public_address(conn, chile, monkeypat
     shared = client.post("/trips/chile/share?on=true").text
     assert share.link(share.token_of(conn, chile)) in shared and "https://family.example/t/" in shared
     file = client.get("/trips/chile/share/file")
-    assert "attachment" in file.headers["content-disposition"] and "SECRET" not in file.text
+    # It has the codes, as the PDF; and no more than it.
+    assert "attachment" in file.headers["content-disposition"] and "SECRET-code" in file.text
+    assert "SECRET" not in file.text.replace("SECRET-code", "")
 
 
 # --- The PDF, and sending it ---
@@ -355,6 +358,56 @@ def test_a_countrys_flag_is_the_one_it_has_now():
 
     entity = {"claims": {"P41": [claim("Old.svg", P582=[{}]), claim("Flag_of_Chile.svg")]}}
     assert photos._file(entity, flag=True) == "Flag of Chile.svg" and photos._file(entity) == ""
+
+
+def test_the_page_and_the_pdf_are_made_of_the_same_parts(conn, chile, tiles, monkeypatch):
+    packing.add(conn, "chile", ["Sunscreen"])
+    bus = {"type": "bus", "provider": "Turbus", "from_place": "Alameda", "to_place": "Viña", "start_date": "2027-01-08"}
+    service.add_part(conn, "bookings", "chile", **HOTEL | bus)
+    facts = {"name": "Chile", "code": "CL", "emergency": [], "currency": "peso · CLP", "money": "CLP", "languages": [],
+             "power": [{"volts": 220, "hertz": 50}], "plugs": [{"item": "Q1520890", "name": "Type L"}]}  # fmt: skip
+    monkeypatch.setattr(country, "of", lambda *_: [facts])
+    keep(conn, rates.NOW, {"day": "2026-12-28", "usd": {"USD": 1, "CLP": 912.5}})
+    stories = []
+    story = pdf.story
+    monkeypatch.setattr(pdf, "story", lambda *a: stories.append(story(*a)) or list(stories[-1]))
+    in_pdf = []
+    for draw in ("drawString", "drawRightString"):
+        real = getattr(pdf.Canvas, draw)
+        monkeypatch.setattr(
+            pdf.Canvas,
+            draw,
+            lambda c, x, y, text, *a, real=real, **k: in_pdf.append(text) or real(c, x, y, text, *a, **k),
+        )
+    client = TestClient(create_app())
+    client.get("/trips/chile/share/pdf")
+    page = client.get("/trips/chile/share/file").text
+    first, second = ([type(part).__name__ for part in parts] for parts in stories)
+    assert first == second and {"_Title", "_Summary", "Maps"} <= set(first)
+    # What's drawn in the PDF is drawn in the page, but the foot of each sheet.
+    wide = html.unescape(re.sub(r'<svg[^>]* class="narrow".*?</svg>', "", page, flags=re.DOTALL))
+    drawn = [text for text in in_pdf if text and not text.startswith(("Page ", "Chile · "))]
+    assert len(drawn) > 30 and [text for text in drawn if f">{text}<" not in wide] == []
+    titles = re.findall(r"<h2[^>]*>(.*?)</h2>", page)
+    assert titles == ["Transport", "Itinerary", "Bookings", "Good to know", "Packing list"]
+    for said in ("Departure", "Flight time", "Arrival", "SECRET-code", "1 USD = 912.50 CLP", "220 V · 50 Hz", "Type L"):
+        assert said in wide, said
+
+
+def test_the_page_draws_every_kind_of_part_or_says_so():
+    with pytest.raises(TypeError, match="can't draw a Flowable"):
+        webpage.make([pdf.Flowable()], "x", Words("en"))
+
+
+def test_the_page_needs_nothing_from_elsewhere_and_fits_a_phone(conn, chile, tiles):
+    items = [f"Thing {n}" for n in range(1, 9)]
+    packing.add(conn, "chile", items)
+    page = TestClient(create_app()).get("/trips/chile/share/file").text
+    # In one column there, so in the list's order.
+    assert re.findall(r">(Thing \d)<", page) == items
+    assert not re.search(r"<script|<link|src=|url\((?!data:|#)|href=\"(?!data:|https://)", page)
+    assert page.count('class="wide"') == page.count('class="narrow"') > 4
+    assert 'format("woff")' in page and len(page) < 1_000_000
 
 
 def test_every_socket_with_a_letter_is_drawn():

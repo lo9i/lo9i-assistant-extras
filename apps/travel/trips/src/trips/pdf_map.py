@@ -82,18 +82,24 @@ def views(found: dict, colors: dict[str, Any], flights: str) -> list[View]:
 class Maps(Flowable):
     """The first view large, the others in a column at its right. Raises OnlineError without the tiles."""
 
-    def __init__(self, shown: list[View], width: float, plain: Any) -> None:
+    def __init__(self, shown: list[View], width: float, plain: Any, stacked: bool = False) -> None:
         super().__init__()
-        self.width, self.height = width, HIGH
-        main, *rest = shown
+        self.shown, self.width, self.height = shown, width, HIGH
+        rest = shown[1:]
         aside = ASIDE if rest else 0
         boxes = [(0.0, 0.0, width - (aside + GAP if rest else 0), HIGH)]
         each = (HIGH - GAP * (len(rest) - 1)) / len(rest) if rest else 0
         boxes += [(width - aside, HIGH - each * (n + 1) - GAP * n, aside, each) for n in range(len(rest))]
+        if stacked:
+            boxes, self.height = _stacked(len(rest), width)
         self.drawn = [
             (_Drawn(v, w, h, n == 0), x, y) for n, (v, (x, y, w, h)) in enumerate(zip(shown, boxes, strict=True))
         ]
         self.plain = plain
+
+    def narrow(self, width: float) -> "Maps":
+        """The same for a phone: the others under the first."""
+        return Maps(self.shown, width, self.plain, stacked=True)
 
     def wrap(self, *_: float) -> tuple[float, float]:
         return self.width, self.height
@@ -104,6 +110,19 @@ class Maps(Flowable):
             self.canv.translate(x, y)
             drawn.draw(self.canv, self.plain)
             self.canv.restoreState()
+
+
+def _stacked(rest: int, width: float) -> tuple[list[tuple[float, float, float, float]], float]:
+    """The boxes (x, y, width, height) of the first map and, two by two under it, the others; and how high it all is."""
+    first, small, gap = 66 * mm, 44 * mm, 2.5 * mm
+    rows = -(-rest // 2)
+    high = first + rows * (small + gap)
+    out = [(0.0, high - first, width, first)]
+    for n in range(rest):
+        alone = n == rest - 1 and n % 2 == 0
+        each = width if alone else (width - gap) / 2
+        out.append((n % 2 * (each + gap), high - first - (n // 2 + 1) * (small + gap), each, small))
+    return out, high
 
 
 class _Drawn:

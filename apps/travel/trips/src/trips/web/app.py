@@ -55,6 +55,7 @@ from .. import (
     suggestions,
     todos,
     view,
+    webpage,
 )
 from ..online import OnlineError
 from ..service import NotFound, TripsError, ValidationError
@@ -850,9 +851,9 @@ def _more_routes(app: FastAPI) -> None:
 
     @app.get("/trips/{id}/share/file")
     def shared_file(request: Request, id: str) -> Response:
-        """What the link shows, as a file."""
+        """The PDF as a page, in a file."""
         with _db() as conn:
-            page = shared_page(share.seen(service.get_trip(conn, id)), _words(request).lang)
+            page = _webpage(conn, id, _words(request))
         headers = {"Content-Disposition": f'attachment; filename="{id}.html"', "Cache-Control": "no-store"}
         return HTMLResponse(page, headers=headers)
 
@@ -863,9 +864,14 @@ def _pdf(conn: sqlite3.Connection, id: str, t: Words) -> tuple[dict, bytes]:
     return trip, pdf.make(conn, trip, found, _timeline(trip), t)
 
 
-def shared_page(trip: dict, lang: str) -> str:
-    """The page for the family (share.py), whole in one file."""
-    return templates.get_template("shared.html").render(t=Words(lang), trip=trip, days=share.days(trip))
+def _webpage(conn: sqlite3.Connection, id: str, t: Words, public: bool = False) -> str:
+    trip, found = view.get(conn, id, t.lang)
+    return webpage.make(pdf.told(conn, trip, found, _timeline(trip), t, public), trip["name"], t)
+
+
+def shared_page(conn: sqlite3.Connection, id: str) -> str:
+    """The page for the family (share.py), as anyone with the link may see it."""
+    return _webpage(conn, id, Words(language(db.setting(conn, "language"))), public=True)
 
 
 def _at(id: str, part: str, number: int | None = None) -> dict[str, Any]:

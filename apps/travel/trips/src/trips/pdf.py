@@ -1,11 +1,13 @@
 """A trip as a document to print or send: a map with each day's color, its flights as boarding
 passes, its days with the places' photos, where they sleep, what's useful to know there and what to pack.
 
-It has what `seen` picks of the trip, never its costs, notes or the travelers' documents. Unlike the shared link (share.py)
-it does have the confirmation codes: it goes only to who the user sends it to. What can't be read outside (photos, the
+It has what `seen` picks of the trip, never its costs, notes or the travelers' documents. The page to share is made of
+the same parts (webpage.py draws this same `story`), so what's changed here changes there; but the public link has no
+confirmation codes: whoever has it sees it, and this goes only to who the user sends it to. What can't be read outside (photos, the
 map) is left out, and the rest is still made. It's to be printed: nothing in it is filled with ink but the photos and
 the map, which are small or pale, and the few small drawings of its head."""
 
+import copy
 import io
 import logging
 import math
@@ -57,6 +59,8 @@ PAGE_W, PAGE_H = A4
 MARGIN, FOOT = 16 * mm, 17 * mm
 WIDTH = PAGE_W - 2 * MARGIN
 PASS, STUB = 57 * mm, 47 * mm
+# On a phone (webpage.py) what's drawn is this wide, and a pass has its stub under it.
+NARROW, SLIP = 90 * mm, 21 * mm
 THUMB = (27 * mm, 19 * mm)
 # A day with more than these is let go on to the next page, between two of them.
 WHOLE_DAY = 5
@@ -88,9 +92,10 @@ CREDITS = _style("credits", 6.2, color=FAINT)
 # --- What it says ---
 
 
-def seen(trip: dict, days: list[dict]) -> dict:
+def seen(trip: dict, days: list[dict], public: bool = False) -> dict:
     """What of the trip it has, picked one by one: a field added to it later isn't in it until it's added here. `days`
-    is the page's (app.py's _timeline)."""
+    is the page's (app.py's _timeline). `public`: without the codes, nor what each traveler needs to enter, which tells
+    their nationality."""
     entry = ("time", "event", "kind", "title", "detail", "part", "id")
     times = (
         "from_airport",
@@ -120,7 +125,7 @@ def seen(trip: dict, days: list[dict]) -> dict:
     of = {
         k: trip[k] for k in ("name", "destination", "start_date", "end_date", "travelers", "phase", "weather", "entry")
     }
-    return of | {
+    out = of | {
         "flights": [{k: b[k] for k in flight} for b in trip["bookings"] if b["type"] == "flight"],
         "booked": [{k: b[k] for k in stay if k in b} for b in trip["bookings"] if b["type"] != "flight"],
         "days": [
@@ -140,10 +145,22 @@ def seen(trip: dict, days: list[dict]) -> dict:
         },
         "packing": [{k: p[k] for k in ("item", "done")} for p in trip["packing"]],
     }  # fmt: skip
+    if public:
+        out["entry"] = []
+        for b in out["flights"] + out["booked"]:
+            del b["confirmation_code"]
+    return out
 
 
 def make(conn: sqlite3.Connection, trip: dict, found: dict, days: list[dict], t: Words) -> bytes:
     """`trip` and `found`, its map, as view.get gives them. Reads what's missing of the photos and the countries."""
+    return _build(trip, t, told(conn, trip, found, days, t))
+
+
+def told(
+    conn: sqlite3.Connection, trip: dict, found: dict, days: list[dict], t: Words, public: bool = False
+) -> list[Flowable]:
+    """The trip's `story`, with what's outside of it read."""
     items, towns = prepare(conn, found, t.lang)
     pictures = {key: photo for key, item in items.items() if (photo := photos.of(conn, item))}
     home = next((s["home_country"] for s in trip["stays"] if s["home_country"]), None)
@@ -151,7 +168,7 @@ def make(conn: sqlite3.Connection, trip: dict, found: dict, days: list[dict], t:
     flags = {
         code: f for code, i in country.items(conn, towns, t.lang).items() if (f := photos.of(conn, photos.flag(i)))
     }
-    return render(seen(trip, days), found, t, pictures, facts, flags)
+    return story(seen(trip, days, public), found, t, pictures, facts, flags)
 
 
 def prepare(conn: sqlite3.Connection, found: dict, lang: str) -> tuple[dict[str, str], list[str]]:
@@ -173,35 +190,35 @@ def prepare(conn: sqlite3.Connection, found: dict, lang: str) -> tuple[dict[str,
     return items, towns
 
 
-def render(trip: dict, found: dict, t: Words, pictures: dict[str, dict] | None = None,
-           facts: list[dict] | None = None, flags: dict[str, dict] | None = None) -> bytes:  # fmt: skip
-    """`trip` as `seen` gives it; `pictures` of its places, by their key (photos.of); `facts` of its countries, and their
+def story(trip: dict, found: dict, t: Words, pictures: dict[str, dict] | None = None,
+          facts: list[dict] | None = None, flags: dict[str, dict] | None = None) -> list[Flowable]:  # fmt: skip
+    """All it says, in order, for the PDF and the page. `trip` as `seen` gives it; `pictures` of its places, by their key (photos.of); `facts` of its countries, and their
     `flags` by their two-letter code."""
     pictures, facts = pictures or {}, facts or []
-    story: list[Flowable] = [_Title(trip, t, flags or {}), _Summary(_numbers(trip, t)), Spacer(1, 6 * mm)]
+    out: list[Flowable] = [_Title(trip, t, flags or {}), _Summary(_numbers(trip, t)), Spacer(1, 6 * mm)]
     colors = {f"{e['part']}/{e['id']}": DAYS[d["color"] % len(DAYS)] for d in trip["days"] for e in d["entries"]}
     if shown := pdf_map.views(found, colors, t("flights")):
         try:
-            story += [pdf_map.Maps(shown, WIDTH, plain), _Gap(1, 6 * mm)]
+            out += [pdf_map.Maps(shown, WIDTH, plain), _Gap(1, 6 * mm)]
         except OnlineError:
             # Without internet it goes without its map.
             shown = []
     rides: list[Flowable] = [_Pass(f, t) for f in trip["flights"]]
     if rides := rides + [_booked(b, t, ORANGE) for b in trip["booked"] if b["type"] in RIDES]:
-        story += _section(t("rides"), rides, 4 * mm)
+        out += _section(t("rides"), rides, 4 * mm)
     if any(d["entries"] for d in trip["days"]):
-        story += _itinerary(trip, t, pictures)
-    story += _stays(trip, t)
-    story += _useful(trip, t, facts)
+        out += _itinerary(trip, t, pictures)
+    out += _stays(trip, t)
+    out += _useful(trip, t, facts)
     if trip["packing"]:
-        story += _section(t("packing"), _packing(trip["packing"]))
+        out += _section(t("packing"), _packing(trip["packing"]))
     planned = {f"{e['part']}/{e['id']}": e["title"] for d in trip["days"] for e in d["entries"]}
     used = [(planned[key], p) for key, p in pictures.items() if key in planned]
     used += [
         (p["name"].rsplit(".", 1)[0], p) for p in _shown_flags(trip, flags or {}) if p["license"] != "Public domain"
     ]
-    story += [_Gap(1, 6 * mm), _p(_credits(t, used, bool(shown), bool(facts), bool(trip["weather"])), CREDITS)]
-    return _build(trip, t, story)
+    out += [_Gap(1, 6 * mm), _p(_credits(t, used, bool(shown), bool(facts), bool(trip["weather"])), CREDITS)]
+    return out
 
 
 def _route(trip: dict) -> list[dict]:
@@ -313,7 +330,7 @@ def _legs(flight: dict, t: Words, color: Any) -> Table:
         ]
         for what, value, where in t.legs(flight)
     ]
-    table = Table([cells], [46 * mm] * len(cells), hAlign="LEFT")
+    table = _Row("legs", [cells], [46 * mm] * len(cells), hAlign="LEFT")
     table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                ("RIGHTPADDING", (0, 0), (-1, -1), 2 * mm), ("TOPPADDING", (0, 0), (-1, -1), 1 * mm),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))  # fmt: skip
@@ -323,7 +340,7 @@ def _legs(flight: dict, t: Words, color: Any) -> Table:
 def _with_aside(thumb: Flowable, said: list[Flowable], color: Any) -> Flowable:
     """A flight or a hotel has an icon where a place has its photo."""
     aside = THUMB[0] + 4 * mm
-    table = Table([[thumb, said]], [aside, WIDTH - 5 * mm - aside])
+    table = _Row("aside", [[thumb, said]], [aside, WIDTH - 5 * mm - aside])
     table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1.3 * mm),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 1.3 * mm)]))  # fmt: skip
@@ -361,18 +378,17 @@ def _booked(b: dict, t: Words, color: Any) -> Flowable:
         said = [_p(t.flight(b), NAME), _p(t.moment(b["start_date"]), TEXT), _legs(b, t, color)]
     if b["address"]:
         said.append(_p(b["address"], SMALL))
-    code = (
-        [_p(t("code"), LABEL), _p(b["confirmation_code"], _style("code", 12, BOLD))] if b["confirmation_code"] else None
-    )
+    code = b.get("confirmation_code") and [_p(t("code"), LABEL), _p(b["confirmation_code"], _style("code", 12, BOLD))]
     return _card(said, code, color)
 
 
 def _card(said: list, aside: list | None, color: Any) -> Table:
-    table = Table([["", said, aside or ""]], [1 * mm, WIDTH - 46 * mm, 45 * mm])
+    table = _Row("card", [["", said, aside or ""]], [1 * mm, WIDTH - 46 * mm, 45 * mm])
     table.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.6, LINE), ("BACKGROUND", (0, 0), (0, -1), color),
                                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm),
                                ("TOPPADDING", (0, 0), (-1, -1), 2.6 * mm),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.8 * mm)]))  # fmt: skip
+    table.color = color
     return table
 
 
@@ -408,7 +424,7 @@ def _useful(trip: dict, t: Words, facts: list[dict]) -> list[Flowable]:
         if it
     ]
     if rows:
-        table = Table(rows, [42 * mm, WIDTH - 42 * mm])
+        table = _Row("facts", rows, [42 * mm, WIDTH - 42 * mm])
         table.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -2), 0.5, LINE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                                    ("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 2 * mm),
                                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2 * mm)]))  # fmt: skip
@@ -449,7 +465,7 @@ def _packing(items: list[dict]) -> list[Flowable]:
     # A row at a time, so a long list may go on in the next page.
     out: list[Flowable] = []
     for row in cells:
-        table = Table([row], [WIDTH / 3] * 3)
+        table = _Row("ticks", [row], [WIDTH / 3] * 3)
         table.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0),
                                    ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))  # fmt: skip
         out.append(table)
@@ -467,6 +483,14 @@ class _Gap(Spacer):
         return self.width, 0 if frame is not None and frame._atTop else self.height
 
 
+class _Row(Table):
+    """A table that says what it is (`kind`), for the page to lay it out its own way (webpage.py)."""
+
+    def __init__(self, kind: str, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.kind = kind
+
+
 class _Drawing(Flowable):
     """One that says its size and draws itself whole: it's never split between pages."""
 
@@ -476,6 +500,19 @@ class _Drawing(Flowable):
 
     def wrap(self, *_: float) -> tuple[float, float]:
         return self.width, self.height
+
+    def narrow(self) -> "_Drawing | None":
+        """The same for a phone, when it would be too small there."""
+        return None
+
+    def _narrowed(self, height: float, width: float = NARROW) -> Any:
+        other = copy.copy(self)
+        other.width, other.height = width, height
+        return other
+
+    @property
+    def tight(self) -> bool:
+        return self.width <= NARROW
 
     def write(self, x: float, y: float, text: str, font: str = REGULAR, size: float = 8, color: Any = INK,
               most: float = 0, right: bool = False) -> float:  # fmt: skip
@@ -501,12 +538,23 @@ class _Title(_Drawing):
         self.when = " · ".join(filter(None, (where, t.days(trip["start_date"], trip["end_date"]))))
         self.route, self.flags = _route(trip), flags
         self.colors = [DAYS[d["color"] % len(DAYS)] for d in trip["days"]] or [BLUE]
-        super().__init__((23 if self.who or self.route else 18.4) * mm)
+        # How far down its lines of text go; on a phone the way is under them.
+        self.last = (17.8 if self.who or self.route else 13.2) * mm
+        super().__init__(self.last + 5.2 * mm)
+
+    def narrow(self) -> "_Title":
+        self_ = self._narrowed(0)
+        self_.last = (17.8 if self.who else 13.2) * mm
+        self_.last += 12.2 * mm if self.route else 0
+        self_.height = self_.last + 5.2 * mm
+        return self_
 
     def draw(self) -> None:
-        size = next((s for s in (24, 21, 18) if pdfmetrics.stringWidth(plain(self.name), BOLD, s) <= WIDTH), 16)
-        self.write(0, self.height - 7 * mm, self.name, BOLD, size, BLUE, most=WIDTH)
-        most = WIDTH - (self._way() + 5 * mm if self.route else 0)
+        sizes = (24, 21, 18) if not self.tight else (24, 21, 18, 16, 14)
+        size = next((s for s in sizes if pdfmetrics.stringWidth(plain(self.name), BOLD, s) <= self.width), 16)
+        self.write(0, self.height - 7 * mm, self.name, BOLD, size, BLUE, most=self.width)
+        wide = self._way(self.height - self.last + (4.2 if self.tight else 4.6) * mm) if self.route else 0
+        most = self.width - (wide + 5 * mm if wide and not self.tight else 0)
         self.write(0, self.height - 13.2 * mm, self.when, SEMI, 10, most=most)
         self.write(0, self.height - 17.8 * mm, self.who, size=9, color=MUTED, most=most)
         each = self.width / len(self.colors)
@@ -514,12 +562,15 @@ class _Title(_Drawing):
             self.canv.setFillColor(color)
             self.canv.rect(n * each, 2.2 * mm, each - (2 if n < len(self.colors) - 1 else 0), 1.4, stroke=0, fill=1)
 
-    def _way(self) -> float:
+    def _way(self, y: float) -> float:
         """The airports on a dashed line, each but the first with its country's flag. Returns how wide it is."""
-        c, y, gap = self.canv, self.height - 13.2 * mm, 2 * mm
-        line = (24 if len(self.route) == 2 else 13) * mm
+        c, gap = self.canv, 2 * mm
         codes = [pdfmetrics.stringWidth(a["code"], BOLD, 12) for a in self.route]
-        wide = sum(codes) + (len(codes) - 1) * (line + 2 * gap + self.FLAG[0] + 1.5 * mm)
+        rest = sum(codes) + (len(codes) - 1) * (2 * gap + self.FLAG[0] + 1.5 * mm)
+        line = (24 if len(self.route) == 2 else 13) * mm
+        if self.tight:
+            line = (self.width - rest) / max(1, len(codes) - 1)
+        wide = rest + (len(codes) - 1) * line
         x = self.width - wide
         for n, (airport, code) in enumerate(zip(self.route, codes, strict=True)):
             if n:
@@ -540,8 +591,9 @@ class _Title(_Drawing):
         c.setStrokeColor(BLUE)
         c.setLineWidth(1)
         c.setDash(3, 2.5)
-        c.line(x, y, middle - 8, y)
-        c.line(middle + 8, y, x + wide, y)
+        if wide > 22:
+            c.line(x, y, middle - 8, y)
+            c.line(middle + 8, y, x + wide, y)
         c.setDash()
         _plane(c, middle, y, 12, BLUE)
 
@@ -554,7 +606,7 @@ class _Title(_Drawing):
             # Whole, whatever its shape.
             w, h = (wide, wide / shape) if shape > wide / high else (high * shape, high)
             left, low = x + (wide - w) / 2, y + (high - h) / 2
-            c.drawImage(ImageReader(str(flag["path"])), left, low, w, h)
+            c.drawImage(ImageReader(io.BytesIO(flag["path"].read_bytes())), left, low, w, h)
             c.setStrokeColor(LINE)
             c.setLineWidth(0.5)
             c.rect(left, low, w, h, stroke=1, fill=0)
@@ -575,11 +627,20 @@ class _Summary(_Drawing):
         super().__init__(11 * mm if numbers else 0)
         self.numbers = numbers
 
+    def narrow(self) -> "_Summary":
+        return self._narrowed((14 * ((len(self.numbers) + 1) // 2) - 3) * mm if self.numbers else 0)
+
     def draw(self) -> None:
-        if not self.numbers:
-            return
-        c, each = self.canv, self.width / len(self.numbers)
-        for n, (kind, number, what) in enumerate(self.numbers):
+        across = 2 if self.tight else len(self.numbers)
+        for n in range(0, len(self.numbers), across):
+            self.canv.saveState()
+            self.canv.translate(0, self.height - 11 * mm - n / across * 14 * mm)
+            self._row(self.numbers[n : n + across], self.width / across)
+            self.canv.restoreState()
+
+    def _row(self, numbers: list[tuple[str, str, str]], each: float) -> None:
+        c = self.canv
+        for n, (kind, number, what) in enumerate(numbers):
             x, color = n * each, self.ICONS[kind]
             if n:
                 c.setStrokeColor(color, alpha=0.45)
@@ -613,9 +674,19 @@ class _Sockets(_Drawing):
         super().__init__(self.SIDE + 2 * mm, WIDTH - 42 * mm)
         self.kinds, self.t = kinds, t
 
+    def narrow(self) -> "_Sockets":
+        return self._narrowed((self.SIDE + 2 * mm) * ((len(self.kinds) + 1) // 2))
+
     def draw(self) -> None:
-        each = self.width / 4
-        for n, (letter, standard) in enumerate(self.kinds):
+        across = 2 if self.tight else 4
+        for n in range(0, len(self.kinds), across):
+            self.canv.saveState()
+            self.canv.translate(0, self.height - (n // across + 1) * (self.SIDE + 2 * mm))
+            self._row(self.kinds[n : n + across], self.width / across)
+            self.canv.restoreState()
+
+    def _row(self, kinds: list[tuple[str, str]], each: float) -> None:
+        for n, (letter, standard) in enumerate(kinds):
             x, beside = n * each, n * each + self.SIDE + 2 * mm
             plugs.draw(self.canv, letter, x, 0, self.SIDE, white, FAINT, LINE, INK)
             most = each - self.SIDE - 3 * mm
@@ -630,36 +701,49 @@ class _Pass(_Drawing):
         super().__init__(PASS)
         self.f, self.t = f, t
 
+    def narrow(self) -> "_Pass":
+        return self._narrowed(PASS + SLIP)
+
     def draw(self) -> None:
-        f, t, c, tear = self.f, self.t, self.canv, self.width - STUB
-        band = 9 * mm
+        f, t, c = self.f, self.t, self.canv
+        band, low, tear = 9 * mm, SLIP if self.tight else 0, self.width - (0 if self.tight else STUB)
         c.setStrokeColor(HexColor("#a9b5c6"))
         c.setLineWidth(0.8)
         c.line(0, self.height - band, self.width, self.height - band)
         c.roundRect(0, 0, self.width, self.height, 7, stroke=1, fill=0)
         c.setDash(2, 2.5)
-        c.line(tear, 3 * mm, tear, self.height - band - 3 * mm)
+        if self.tight:
+            c.line(3 * mm, low, self.width - 3 * mm, low)
+            notches = [(0, low, 270), (self.width, low, 90)]
+        else:
+            c.line(tear, 3 * mm, tear, self.height - band - 3 * mm)
+            notches = [(tear, 0, 0), (tear, self.height, 180)]
         c.setDash()
         # The notches where it's torn.
         c.setFillColor(white)
-        for y in (0, self.height):
+        for x, y, turned in notches:
             path = c.beginPath()
-            path.arc(tear - 5, y - 5, tear + 5, y + 5, 0 if y == 0 else 180, 180)
+            path.arc(x - 5, y - 5, x + 5, y + 5, turned, 180)
             c.drawPath(path, stroke=1, fill=1)
 
         base = self.height - band + 3 * mm
-        wide = self.write(5 * mm, base, f["provider"], BOLD, 11, most=70 * mm)
+        wide = self.write(5 * mm, base, f["provider"], BOLD, 11, most=(38 if self.tight else 70) * mm)
         self.write(5 * mm + wide + 6, base, f["flight_number"] or "", SEMI, 11, BLUE)
         self.write(tear - 5 * mm, base, t.moment(f["start_date"]), SEMI, 9, right=True)
-        self.write(tear + 5 * mm, base, f"{f['from_airport'] or ''} → {f['to_airport'] or ''}", SEMI, 9)
-
+        if self.tight:
+            self._slip()
+        else:
+            self.write(tear + 5 * mm, base, f"{f['from_airport'] or ''} → {f['to_airport'] or ''}", SEMI, 9)
+            self._stub(tear)
+        c.saveState()
+        c.translate(0, low)
         self._route(tear)
         self._bags(tear)
-        self._stub(tear)
+        c.restoreState()
 
     def _route(self, tear: float) -> None:
         f, t, c = self.f, self.t, self.canv
-        top, left, right = self.height - 9 * mm, 5 * mm, tear - 5 * mm
+        top, left, right = PASS - 9 * mm, 5 * mm, tear - 5 * mm
         half = (right - left) / 2 - 5 * mm
         for what, code, time, day, x, is_right in (
             ("departure", f["from_airport"], f["start_time"], t.moment(f["start_date"]), left, False),
@@ -669,7 +753,10 @@ class _Pass(_Drawing):
             self.write(x, top - 4.8 * mm, t(what), SEMI, 7.5, MUTED, right=is_right)
             self.write(x, top - 12.6 * mm, code or "—", BOLD, 22, right=is_right)
             wide = self.write(x, top - 18.8 * mm, time or "—", SEMI, 15, BLUE, right=is_right) + 2 * mm
-            self.write(x - wide if is_right else x + wide, top - 18.8 * mm, day, SEMI, 8.5, right=is_right)
+            # On a phone there's no room for the day it leaves, which is over it.
+            if is_right or not self.tight:
+                at = x - wide if is_right else x + wide
+                self.write(at, top - 18.8 * mm, day, SEMI, 7.2 if self.tight else 8.5, right=is_right)
             if airport:
                 self.write(x, top - 23.4 * mm, airport["city"], SEMI, 8, most=half, right=is_right)
                 self.write(
@@ -712,30 +799,31 @@ class _Pass(_Drawing):
         bags = list(f["baggage"]["bags"].items())
         each = (tear - 10 * mm) / max(1, len(bags))
         for n, (kind, bag) in enumerate(bags):
+            said = {True: "bag_included", False: "bag_extra"}.get(bag["included"], "bag_depends")
+            if self.tight:
+                # One under another: side by side they'd be cut.
+                y, end = (13 - 4.6 * n) * mm, tear - 5 * mm
+                wide = self.write(end, y, t(said), SEMI if bag["included"] else REGULAR, 7.2,
+                                  GREEN if bag["included"] else MUTED, right=True)  # fmt: skip
+                self.write(5 * mm, y, t(f"bag_{kind}"), SEMI, 7.2, most=22 * mm)
+                self.write(5 * mm + 23 * mm, y, t.bag(bag), size=7.2, color=MUTED, most=end - wide - 29 * mm)
+                continue
             x, most = 5 * mm + n * each, each - 2 * mm
             self.write(x, 13.2 * mm, t(f"bag_{kind}"), SEMI, 8, most=most)
             self.write(x, 9.2 * mm, t.bag(bag), size=7.2, color=MUTED, most=most)
-            said = {True: "bag_included", False: "bag_extra"}.get(bag["included"], "bag_depends")
             self.write(x, 5.2 * mm, t(said), SEMI if bag["included"] else REGULAR, 7.2,
                        GREEN if bag["included"] else MUTED, most=most)  # fmt: skip
 
     def _stub(self, tear: float) -> None:
         f, t = self.f, self.t
         x, most, top = tear + 5 * mm, STUB - 9 * mm, self.height - 9 * mm
-        self.write(x, top - 6 * mm, t("code"), size=7, color=FAINT, most=most)
-        code = f["confirmation_code"]
-        if code:
-            # Whole, however long: one that's cut is of no use.
-            wide = pdfmetrics.stringWidth(plain(code), BOLD, 18)
-            self.write(x, top - 13 * mm, code, BOLD, min(18, 18 * most / wide))
+        if "confirmation_code" in f:
+            self.write(x, top - 6 * mm, t("code"), size=7, color=FAINT, most=most)
+            self._code(x, top - 13 * mm, 18, most)
         else:
-            self.write(x, top - 13 * mm, t("pdf_pending"), size=11, color=FAINT)
-        checkin = f["checkin"]
-        opens = {"open": t("checkin_open"), "checked_in": t("checkin_done")}.get(checkin["state"], "")
-        where = ""
-        if checkin["state"] == "scheduled":
-            opens = t.moment(checkin["opens_at"])
-            where = t("time_at", code=f["from_airport"]) if f["from_airport"] else ""
+            # The public link has none: the rest goes up.
+            top += 16 * mm
+        opens, where = self._checkin()
         if opens:
             self.write(x, top - 22 * mm, t("pdf_checkin"), size=7, color=FAINT, most=most)
             self.write(x, top - 26.6 * mm, opens, SEMI, 9.5, most=most)
@@ -744,11 +832,46 @@ class _Pass(_Drawing):
             self.write(x, 9.2 * mm, t("pdf_fare"), size=7, color=FAINT, most=most)
             self.write(x, 5.2 * mm, f["fare"], SEMI, 8, most=most)
 
+    def _slip(self) -> None:
+        """The stub on a phone: side by side, under the pass."""
+        f, t, up = self.f, self.t, 14 * mm
+        x = 5 * mm
+        if "confirmation_code" in f:
+            self.write(x, up, t("code"), size=7, color=FAINT, most=33 * mm)
+            self._code(x, up - 6 * mm, 14, 31 * mm)
+            x += 34 * mm
+        opens, where = self._checkin()
+        if opens:
+            self.write(x, up, t("pdf_checkin"), size=7, color=FAINT, most=28 * mm)
+            self.write(x, up - 5.4 * mm, opens, SEMI, 8.5, most=28 * mm)
+            self.write(x, up - 9 * mm, where, size=7, color=MUTED, most=28 * mm)
+            x += 29 * mm
+        if f["fare"]:
+            self.write(x, up, t("pdf_fare"), size=7, color=FAINT, most=self.width - x - 2 * mm)
+            self.write(x, up - 5.4 * mm, f["fare"], SEMI, 8.5, most=self.width - x - 2 * mm)
+
+    def _code(self, x: float, y: float, size: float, most: float) -> None:
+        if code := self.f["confirmation_code"]:
+            # Whole, however long: one that's cut is of no use.
+            self.write(x, y, code, BOLD, min(size, size * most / pdfmetrics.stringWidth(plain(code), BOLD, size)))
+        else:
+            self.write(x, y, self.t("pdf_pending"), size=11, color=FAINT)
+
+    def _checkin(self) -> tuple[str, str]:
+        """When it opens, or how it is; and whose time that is."""
+        t, checkin, start = self.t, self.f["checkin"], self.f["from_airport"]
+        if checkin["state"] == "scheduled":
+            return t.moment(checkin["opens_at"]), t("time_at", code=start) if start else ""
+        return {"open": t("checkin_open"), "checked_in": t("checkin_done")}.get(checkin["state"], ""), ""
+
 
 class _DayHead(_Drawing):
     def __init__(self, day: dict, weather: dict | None, t: Words, color: Any) -> None:
         super().__init__(9.5 * mm)
         self.day, self.weather, self.t, self.color = day, weather, t, color
+
+    def narrow(self) -> "_DayHead":
+        return self._narrowed(self.height)
 
     def draw(self) -> None:
         c, t, y = self.canv, self.t, 3 * mm
@@ -820,18 +943,31 @@ class _Weather(_Drawing):
         super().__init__(25 * mm)
         self.days, self.weather, self.t, self.across = days, weather, t, across
 
+    def narrow(self) -> "_Weather":
+        across = 4 if len(self.days) > 5 else 5
+        other = self._narrowed(27 * mm * -(-len(self.days) // across) - 2 * mm)
+        other.across = across
+        return other
+
     def draw(self) -> None:
-        c, gap = self.canv, 2 * mm
+        for n in range(0, len(self.days), self.across):
+            self.canv.saveState()
+            self.canv.translate(0, self.height - 25 * mm - n // self.across * 27 * mm)
+            self._row(self.days[n : n + self.across])
+            self.canv.restoreState()
+
+    def _row(self, days: list[dict]) -> None:
+        c, gap, high = self.canv, (1.4 if self.tight else 2) * mm, 25 * mm
         each = (self.width - gap * (self.across - 1)) / self.across
-        for n, day in enumerate(self.days):
+        for n, day in enumerate(days):
             x, w, middle = n * (each + gap), self.weather[day["date"]], n * (each + gap) + each / 2
             c.setStrokeColor(LINE)
             c.setLineWidth(0.6)
-            c.roundRect(x, 0, each, self.height, 4, stroke=1, fill=0)
+            c.roundRect(x, 0, each, high, 4, stroke=1, fill=0)
             c.setFillColor(DAYS[day["color"] % len(DAYS)])
-            c.rect(x + 4, self.height - 2, each - 8, 2, stroke=0, fill=1)
-            self._middle(middle, self.height - 6 * mm, self.t.moment(day["date"]), SEMI, 7.5, INK, each)
-            _sky(c, middle, self.height - 11.2 * mm, 15, w["kind"])
+            c.rect(x + 4, high - 2, each - 8, 2, stroke=0, fill=1)
+            self._middle(middle, high - 6 * mm, self.t.moment(day["date"]), SEMI, 7.5, INK, each)
+            _sky(c, middle, high - 11.2 * mm, 15, w["kind"])
             self._middle(middle, 5.4 * mm, f"{w['high']}° / {w['low']}°", SEMI, 8.5, INK, each)
             rain = self.t("pdf_rain", n=str(w["rain"])) if w["rain"] is not None else ""
             self._middle(middle, 2 * mm, self.t("weather_usual") if w["usual"] else rain, REGULAR, 6.5, MUTED, each)
