@@ -31,16 +31,25 @@
     return path;
   }
 
-  // What a point or a flight says when it's picked, with its form.
-  function card({ title, label: name, detail, lines, edit }) {
-    const box = label({ title: title ?? name, detail });
-    for (const line of lines) box.append(Object.assign(document.createElement("div"), { textContent: line }));
-    if (edit) {
-      const button = document.createElement("button");
-      Object.assign(button, { type: "button", className: "small", textContent: document.getElementById("map").dataset.edit });
-      button.onclick = () => htmx.ajax("GET", edit, { target: "#panel", swap: "innerHTML" });
+  // What a point or a flight says when it's picked, with what's known of the place (about.py) and its form.
+  function card({ key, kind, title, label: name, detail, lines, edit, about }) {
+    const box = label({ title: title ?? name, detail: detail === title ? "" : detail });
+    const { edit: change, details } = document.getElementById("map").dataset;
+    const line = (text, className = "") => text && box.append(Object.assign(document.createElement("div"), { textContent: text, className }));
+    line(about?.what);
+    lines.forEach((text) => line(text));
+    line(about?.hours);
+    line(about?.summary, "summary-short");
+    const opens = (text, url) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", className: "small", textContent: text });
+      button.onclick = () => htmx.ajax("GET", url, { target: "#panel", swap: "innerHTML" });
       box.append(button);
+    };
+    const trip = document.getElementById("trip").dataset.trip;
+    if (["destination", "place", "spot"].includes(kind)) {
+      opens(details, `trips/${encodeURIComponent(trip)}/about?key=${encodeURIComponent(key)}`);
     }
+    if (edit) opens(change, edit);
     return box;
   }
 

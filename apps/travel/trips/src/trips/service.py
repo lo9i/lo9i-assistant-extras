@@ -260,17 +260,23 @@ def _clean_spot(row: dict) -> dict:
 
 
 def _exactly(row: dict) -> dict:
-    """Its `lat` and `lon`, both or none."""
+    """Its `lat` and `lon`, both or none, and which place that is in OpenStreetMap (`osm`) and Wikidata."""
     lat, lon = row.get("lat"), row.get("lon")
     if lat in (None, "") or lon in (None, ""):
-        return {"lat": None, "lon": None}
+        return {"lat": None, "lon": None, "osm": "", "wikidata": ""}
     try:
         lat, lon = float(lat), float(lon)
     except ValueError:
         raise ValidationError(f"not a place on the map: {lat}, {lon}") from None
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise ValidationError(f"not a place on the map: {lat}, {lon}")
-    return {"lat": lat, "lon": lon}
+    osm, item = _text(row.get("osm")), _text(row.get("wikidata"))
+    return {
+        "lat": lat,
+        "lon": lon,
+        "osm": osm if re.fullmatch(r"[NWR]\d+", osm) else "",
+        "wikidata": item if re.fullmatch(r"Q\d+", item) else "",
+    }
 
 
 # What belongs to a trip, by its table: how its fields are checked, the order it's listed in and its name in errors.

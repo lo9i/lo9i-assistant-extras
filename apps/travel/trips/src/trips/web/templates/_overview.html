@@ -53,7 +53,7 @@
     </div>
     <button type="button" class="icon-button" id="map-size" title="{{ t('map_bigger') }}" aria-label="{{ t('map_bigger') }}" aria-pressed="false" {{ 'hidden' if not (map.points or map.pending) }}>{{ m.icon('bigger') }}</button>
   </div>
-  <div id="map" role="region" aria-label="{{ t('map') }}" data-edit="{{ t('edit') }}" {{ 'hidden' if not (map.points or map.pending) }}></div>
+  <div id="map" role="region" aria-label="{{ t('map') }}" data-edit="{{ t('edit') }}" data-details="{{ t('details') }}" {{ 'hidden' if not (map.points or map.pending) }}></div>
   </div>
   <p id="map-note" class="text-caption" data-looking="{{ t('map_looking') }}" data-missing="{{ t('map_missing', names='{names}') }}" data-offline="{{ t('map_offline') }}">{{ t('map_empty') if not (map.points or map.pending or map.missing) }}</p>
   {# The nights in each place and its time difference (stays.py). map.js draws it again once it has looked places up. #}

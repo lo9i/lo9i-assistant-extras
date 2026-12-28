@@ -1,0 +1,21 @@
+{% import "_macros.html" as m %}
+{# What a place is (about.py). Opened before it was read, it asks for it. #}
+{% set url = 'trips/' ~ trip_id %}
+<div id="form" class="about">
+  <h2 id="dialog-title">{{ v.title }}</h2>
+  {% if about and about.what or v.detail and v.detail != v.title %}<p class="text-meta">{{ [about.what if about, v.detail if v.detail != v.title] | select | join(' · ') }}</p>{% endif %}
+  {% if about %}
+  {% if about.summary %}<p>{{ about.summary }}</p>{% endif %}
+  {% if about.hours %}<p class="line"><span class="faint">{{ t('about_hours') }}</span>{{ about.hours }}</p>{% endif %}
+  {% if about.website or about.url %}<p class="line">{% if about.website %}<a href="{{ about.website }}" target="_blank" rel="noopener noreferrer">{{ t('about_website') }}</a>{% endif %}{% if about.url %}<a href="{{ about.url }}" target="_blank" rel="noopener noreferrer">{{ about.source }}</a>{% endif %}</p>{% endif %}
+  {% if not (about.summary or about.hours or about.website) %}<p class="text-caption">{{ t('about_nothing') }}</p>{% endif %}
+  <p class="text-caption">{{ t('about_from', source=about.source ~ ' (CC BY-SA), OpenStreetMap' if about.source else 'OpenStreetMap') }}</p>
+  {% elif error or read %}<p class="error">{{ error or t('about_unread') }}</p>
+  {% else %}<p class="text-caption" hx-get="{{ url }}/about?key={{ key | urlencode }}&read=true" hx-trigger="load" hx-target="#panel" hx-swap="innerHTML">{{ t('about_reading') }}</p>{% endif %}
+  <div class="buttons">
+    {% if town %}<button class="small" {{ m.opens(url ~ '/sights?town=' ~ (key | urlencode)) }}>{{ m.icon('spot_sight') }}{{ t('sights') }}</button>{% endif %}
+    <span class="spacer"></span>
+    {% if edit %}<button class="small" {{ m.opens(edit) }}>{{ m.icon('edit') }}{{ t('edit') }}</button>{% endif %}
+    <button type="button" class="ghost small" onclick="closePanel()">{{ t('close') }}</button>
+  </div>
+</div>

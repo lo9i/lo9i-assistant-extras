@@ -34,7 +34,7 @@ def ask(params: dict[str, Any]) -> list[dict]:
 
 
 def near(conn: sqlite3.Connection, trip: dict, text: str, search: Search | None = None) -> list[dict]:
-    """The places a text may be (`name`, `address`, `lat`, `lon`), those within places.NEAR_KM of a destination when the
+    """The places a text may be (`name`, `address`, `lat`, `lon`, `osm`), those within places.NEAR_KM of a destination when the
     map found any. Raises OnlineError.
     A text that another one, typed after it, left behind gets none."""
     global _last, _typed
@@ -89,5 +89,6 @@ def _listed(features: list[dict], around: list[places.Point]) -> list[dict]:
             continue
         parts = (street, p.get("district"), p.get("city"), p.get("state"), p.get("country"))
         address = ", ".join(dict.fromkeys(part for part in parts if part and part != name))
-        found.append({"name": name, "address": address, "lat": lat, "lon": lon})
+        osm = f"{p.get('osm_type', '')}{p.get('osm_id', '')}"
+        found.append({"name": name, "address": address, "lat": lat, "lon": lon, "osm": osm})
     return found[:MOST]

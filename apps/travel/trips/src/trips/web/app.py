@@ -37,6 +37,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from .. import (
+    about,
     airports,
     background,
     calendar_sync,
@@ -49,6 +50,7 @@ from .. import (
     rates,
     service,
     share,
+    sights,
     status,
     suggestions,
     todos,
@@ -155,7 +157,7 @@ PART_FIELDS = {
     ),
     "itinerary": ("title", "date", "time", "place", "notes"),
     "expenses": ("description", "date", "amount", "currency"),
-    "spots": ("name", "kind", "address", "lat", "lon", "notes"),
+    "spots": ("name", "kind", "address", "lat", "lon", "osm", "wikidata", "notes"),
 }  # fmt: skip
 
 
@@ -257,9 +259,19 @@ def _map(t: Words, trip: dict, found: dict) -> dict:
     def told(item: dict) -> dict:
         key = item["key"]
         edit = f"trips/{trip['id']}/{key}" if key.startswith(PARTS_ON_MAP) else ""
-        return item | {"lines": [line for line in lines.get(key, []) if line], "edit": edit}
+        shown = {k: v for k, v in item.items() if k not in ("source", "wikidata")}
+        return shown | {
+            "lines": [line for line in lines.get(key, []) if line],
+            "edit": edit,
+            "about": _told(t, trip["about"][key]) if key in trip["about"] else None,
+        }
 
     return found | {kind: [told(i) for i in found[kind]] for kind in ("points", "routes")}
+
+
+def _told(t: Words, told: dict) -> dict:
+    """What a place is (about.py), in words."""
+    return told | {"what": told["description"] or t.osm_type(told["type"]), "hours": t.hours(told["hours"])}
 
 
 def _watching(conn: sqlite3.Connection, trip: dict) -> str | None:
@@ -306,7 +318,7 @@ def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HT
     ctx: dict[str, Any] = {"t": _words(request), "trips": trips, "trip": None, "stamp": _stamp(conn)}
     if trip_id:
         t = ctx["t"]
-        trip, found = view.get(conn, trip_id)
+        trip, found = view.get(conn, trip_id, t.lang)
         ctx |= {
             "trip": trip,
             "days": _timeline(trip),
@@ -314,6 +326,7 @@ def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HT
             "stay_weather": [_stay_weather(t, trip, s) for s in trip["stays"]],
             "watching": _watching(conn, trip),
             "planned": {(i["title"], i["place"]): i["date"] for i in trip["itinerary"]},
+            "about": {key: _told(t, told) for key, told in trip["about"].items()},
             "shared": bool(trip["share_link"]),
             "templates": packing.templates(conn),
         }
@@ -399,15 +412,15 @@ def _trip_routes(app: FastAPI) -> None:
             try:
                 trip = service.get_trip(conn, id)
                 places.trip_map(conn, trip, places.ask, places.MOST)
-                return JSONResponse(_map(_words(request), *view.get(conn, id)))
+                return JSONResponse(_map(_words(request), *view.get(conn, id, _words(request).lang)))
             except places.MapError as e:
                 return JSONResponse({"error": str(e)}, status_code=502)
 
     @app.get("/trips/{id}/fresh")
-    def fresh(id: str) -> JSONResponse:
+    def fresh(request: Request, id: str) -> JSONResponse:
         """Read what goes with the trip that's missing or old (view.py), once it's drawn; whether to draw it again."""
         with _db() as conn:
-            return JSONResponse({"changed": view.update(conn, id)})
+            return JSONResponse({"changed": view.update(conn, id, lang=_words(request).lang)})
 
     @app.get("/trips/{id}/edit", response_class=HTMLResponse)
     def edit(request: Request, id: str) -> HTMLResponse:
@@ -597,6 +610,58 @@ def _more_routes(app: FastAPI) -> None:
         with _db() as conn:
             packing.remove(conn, number, trip_id=id)
             return _page(request, conn, id)
+
+    @app.get("/trips/{id}/about", response_class=HTMLResponse)
+    def details(request: Request, id: str, key: str, read: bool = False) -> HTMLResponse:
+        """What a place of the map is (about.py); what isn't kept is read (`read`) once the popup is open."""
+        t = _words(request)
+        with _db() as conn:
+            points = places.trip_map(conn, service.get_trip(conn, id))["points"]
+            point = next((p for p in points if key in (p["key"], p.get("also")) and p["kind"] in about.KINDS), None)
+            if point is None:
+                raise NotFound(f"no {key!r} on the map")
+            error = None
+            if read:
+                try:
+                    about.update(conn, [point], t.lang)
+                except OnlineError:
+                    error = TripsError(t("about_unread"))
+            told = about.of(conn, point, t.lang)
+            town = bool(told and told["town"])
+        ctx = {"trip_id": id, "key": key, "about": _told(t, told) if told else None, "town": town, "read": read}
+        ctx["edit"] = f"trips/{id}/{key}" if key.startswith(PARTS_ON_MAP) else ""
+        return _panel(request, "_about.html", point, error, **ctx)
+
+    @app.get("/trips/{id}/sights", response_class=HTMLResponse)
+    def to_visit(request: Request, id: str, town: str, read: bool = False) -> HTMLResponse:
+        """What to visit in a town of the trip (sights.py), read once the popup is open."""
+        t = _words(request)
+        with _db() as conn:
+            trip = service.get_trip(conn, id)
+            where = town_of(conn, trip, town)
+            error = None
+            if read:
+                try:
+                    sights.update(conn, where, t.lang)
+                except OnlineError:
+                    error = TripsError(t("sights_unread"))
+            found = sights.of(conn, trip, where, t.lang)
+        ctx = {"trip_id": id, "town": where, "sights": found, "read": read}
+        return _panel(request, "_sights.html", {}, error, **ctx)
+
+    @app.post("/trips/{id}/sights", response_class=HTMLResponse)
+    def add_sight(request: Request, id: str, town: str, sight: str) -> HTMLResponse:
+        """One saved; the popup stays, for more."""
+        with _db() as conn:
+            trip = service.get_trip(conn, id)
+            sights.save(conn, trip, town_of(conn, trip, town), sight, _words(request).lang)
+            return _page(request, conn, id)
+
+    def town_of(conn: sqlite3.Connection, trip: dict, key: str) -> dict:
+        for found in about.towns(conn, places.trip_map(conn, trip)["points"]):
+            if found["key"] == key:
+                return found
+        raise NotFound(f"no town {key!r} in the trip")
 
     @app.get("/trips/{id}/suggest")
     def suggested(id: str, q: str = "") -> JSONResponse:

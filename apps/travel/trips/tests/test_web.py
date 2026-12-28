@@ -217,7 +217,7 @@ def test_every_day_of_a_short_trip_is_there(client, trip):
 
 
 def test_the_page_asks_for_whats_missing_after(client, trip, monkeypatch):
-    monkeypatch.setattr(view, "update", lambda conn, id: True)
+    monkeypatch.setattr(view, "update", lambda conn, id, lang: True)
     assert client.get("/trips/madrid/fresh").json() == {"changed": True}
 
 

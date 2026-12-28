@@ -152,7 +152,7 @@ def get_trip(id: str) -> dict:
     each with its problem when it expires before the trip ends or soon after. `stays` are the nights in each place, from
     the flights and hotels, how many have no hotel, and how far its clock is ahead of `compared_to` (home when null).
     `weather` by day (`usual`: not a forecast yet), each flight's `leave` (when to leave for the airport) and `status`
-    (its delay, gate and terminal, from the day before), `spots` saved to go to, the `packing` list, what travelers need
+    (its delay, gate and terminal, from the day before), `spots` saved to go to, what its places are (`about`, by `spots/id` or `itinerary/id`), the `packing` list, what travelers need
     to enter (`entry`), and a `summary` once it's over."""
     with _db() as conn:
         return _on_page(view.get(conn, id)[0])

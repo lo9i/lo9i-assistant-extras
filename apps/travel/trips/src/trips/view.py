@@ -8,8 +8,10 @@ from collections.abc import Callable
 from datetime import date, timedelta
 
 from . import (
+    about,
     airports,
     calendar_sync,
+    db,
     entry,
     leave,
     packing,
@@ -23,6 +25,7 @@ from . import (
     weather,
 )
 from .online import OnlineError
+from .words import language
 
 log = logging.getLogger(__name__)
 
@@ -30,8 +33,9 @@ log = logging.getLogger(__name__)
 AHEAD = timedelta(days=30)
 
 
-def get(conn: sqlite3.Connection, id: str) -> tuple[dict, dict]:
-    """The trip, and its map (places.trip_map)."""
+def get(conn: sqlite3.Connection, id: str, lang: str | None = None) -> tuple[dict, dict]:
+    """The trip, and its map (places.trip_map). `lang`: what's told about its places; the page's last, without it."""
+    lang = lang or language(db.setting(conn, "language"))
     trip = service.get_trip(conn, id)
     found = places.trip_map(conn, trip)
     for b in trip["bookings"]:
@@ -43,6 +47,14 @@ def get(conn: sqlite3.Connection, id: str) -> tuple[dict, dict]:
     trip |= {
         "weather": weather.by_day(conn, trip, found),
         "entry": entry.notes(conn, trip),
+        "about": {
+            key: told
+            for p in found["points"]
+            if (told := about.of(conn, p, lang))
+            for key in (p["key"], p.get("also"))
+            if key
+        },
+        "towns": [{k: t[k] for k in ("key", "name")} for t in about.towns(conn, found["points"])],
         "packing": packing.of(conn, id),
         "in_calendar": there,
         "calendar_name": calendar_sync.picked_name(conn),
@@ -74,7 +86,7 @@ def summary(trip: dict) -> dict:
     }
 
 
-def update(conn: sqlite3.Connection, id: str, search: places.Search = places.ask) -> bool:
+def update(conn: sqlite3.Connection, id: str, search: places.Search = places.ask, lang: str | None = None) -> bool:
     """Read what the trip lacks or has old. Whether anything changed; one that can't be read doesn't stop the rest."""
     trip = service.get_trip(conn, id)
     changed = False
@@ -85,6 +97,7 @@ def update(conn: sqlite3.Connection, id: str, search: places.Search = places.ask
             lambda: weather.update(conn, trip, found),
             lambda: entry.update(conn, trip),
             lambda: leave.update(conn, trip, search),
+            lambda: about.update(conn, found["points"], lang or language(db.setting(conn, "language"))),
         ]
     for job in jobs:
         try:

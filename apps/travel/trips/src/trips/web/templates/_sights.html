@@ -1,0 +1,21 @@
+{% import "_macros.html" as m %}
+{# What to visit in a town (sights.py): a click saves one, and the popup stays for more. #}
+{% set url = 'trips/' ~ trip_id ~ '/sights?town=' ~ (town.key | urlencode) %}
+<div id="form">
+  <h2 id="dialog-title">{{ t('sights_title', town=town.name) }}</h2>
+  {% if sights %}
+  <ul class="rows sights">
+    {% for s in sights %}
+    <li class="line">
+      <span class="what"><strong>{{ s.name }}</strong>{% if s.description %}<span class="text-caption" title="{{ s.description }}">{{ s.description }}</span>{% endif %}</span>
+      <span class="spacer"></span>
+      <button type="button" class="icon-button" hx-post="{{ url }}&sight={{ s.id | urlencode }}" {{ m.redraws() }} hx-disabled-elt="this" hx-on::after-request="if (event.detail.successful) sightAdded(this)" title="{{ t('sights_add') }}" aria-label="{{ t('sights_add') }}: {{ s.name }}" data-done="{{ t('sights_added') }}: {{ s.name }}" {{ 'disabled' if s.saved }}>{{ m.icon('add') }}{{ m.icon('check') }}</button>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="text-caption">{{ t('about_from', source='Wikivoyage, Wikidata, OpenStreetMap') }}</p>
+  {% elif error %}<p class="error">{{ error }}</p>
+  {% elif sights is not none %}<p class="text-caption">{{ t('sights_none') }}</p>
+  {% else %}<p class="text-caption" hx-get="{{ url }}&read=true" hx-trigger="load" hx-target="#panel" hx-swap="innerHTML">{{ t('sights_reading') }}</p>{% endif %}
+  <div class="buttons"><span class="spacer"></span><button type="button" class="ghost small" onclick="closePanel()">{{ t('close') }}</button></div>
+</div>

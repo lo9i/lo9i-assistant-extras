@@ -207,6 +207,11 @@ MIGRATIONS = (
     ALTER TABLE spots ADD COLUMN lat REAL;
     ALTER TABLE spots ADD COLUMN lon REAL;
     """,
+    # 7: which place it is there (N123, W123, R123) and in Wikidata, for what's told about it (about.py, sights.py).
+    """
+    ALTER TABLE spots ADD COLUMN osm TEXT NOT NULL DEFAULT '';
+    ALTER TABLE spots ADD COLUMN wikidata TEXT NOT NULL DEFAULT '';
+    """,
 )
 _ROUTE = re.compile(r"\b([A-Z]{3})\s*(?:→|->|–|-|>)\s*([A-Z]{3})\b")
 

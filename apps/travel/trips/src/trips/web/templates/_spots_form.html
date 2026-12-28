@@ -10,6 +10,7 @@
       </label>
       <label class="wide"><span>{{ t('address') }}</span><input name="address" value="{{ v.address or '' }}" autocomplete="off"></label>
       <input type="hidden" name="lat" value="{{ v.lat if v.lat is not none }}"><input type="hidden" name="lon" value="{{ v.lon if v.lon is not none }}">
+      <input type="hidden" name="osm" value="{{ v.osm or '' }}"><input type="hidden" name="wikidata" value="{{ v.wikidata or '' }}">
       <ul id="suggested" class="suggested" role="listbox" aria-label="{{ t('spots_suggested') }}" hidden></ul>
       {{ m.notes(t, v.notes) }}
     </div>

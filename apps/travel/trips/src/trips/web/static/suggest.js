@@ -55,7 +55,8 @@
 
   function pick(place) {
     const { form } = input();
-    for (const field of ["name", "address", "lat", "lon"]) form.elements[field].value = place[field];
+    for (const field of ["name", "address", "lat", "lon", "osm"]) form.elements[field].value = place[field];
+    form.elements.wikidata.value = "";
     form.querySelector("button[type=submit]").disabled = false;
     close();
   }

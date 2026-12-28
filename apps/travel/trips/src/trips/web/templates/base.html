@@ -86,6 +86,12 @@
       if (!form) return;
       form.querySelector("button[type=submit]").disabled = !("failed" in form.dataset) && ![...form.elements].some(changed);
     });
+    // One to visit, saved (_sights.html): it stays marked.
+    function sightAdded(button) {
+      button.disabled = true;
+      button.title = button.dataset.done;
+      button.setAttribute("aria-label", button.dataset.done);
+    }
     // Removing asks first, in the form's own foot.
     function askRemove(button, asking) {
       const foot = button.closest(".foot-ask");

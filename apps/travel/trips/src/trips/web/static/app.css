@@ -341,7 +341,7 @@ main > .page-head { flex: none; width: 100%; }
 .leaflet-popup-content-wrapper { border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .leaflet-popup-content { margin: 10px 26px 10px 14px; font-size: var(--font-size-xs); line-height: 1.5; color: var(--color-text-muted); }
 .leaflet-popup-content strong { color: var(--color-text-primary); font-size: var(--font-size-sm); }
-.leaflet-popup-content button { margin-top: 8px; }
+.leaflet-popup-content button { margin: 8px 6px 0 0; }
 .route-line { stroke: var(--upcoming); stroke-dasharray: 6 5; }
 .route-line.lit { stroke-width: 4; }
 .route-reach { stroke: transparent; }
@@ -444,6 +444,20 @@ li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px;
 /* Saved places, the packing list and what each traveler needs to get in. */
 #spots .what { min-width: 0; display: flex; flex-direction: column; }
 #spots li { padding: 4px 0; }
+#spots button.what { flex: 0 1 auto; align-items: flex-start; gap: 0; padding: 0; border: 0; background: none; text-align: left; white-space: normal; line-height: 1.4; font-weight: 400; }
+#spots button.what:hover strong { text-decoration: underline; }
+#spots button.what .text-caption, .sights .text-caption { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.visit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+/* What to visit in a town: added, its plus is a check. */
+.sights { max-height: 50dvh; overflow-y: auto; }
+.sights li { padding: 5px 0; }
+.sights .what { min-width: 0; display: flex; flex-direction: column; }
+.sights strong { font-weight: 500; }
+.sights button:disabled { opacity: 1; color: var(--color-success); }
+.sights button:not(:disabled) .icon + .icon, .sights button:disabled .icon:first-child { display: none; }
+.about p { margin-bottom: 0; }
+.about p.line { gap: 14px; }
+.summary-short { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; }
 #spots strong { font-weight: 500; overflow-wrap: anywhere; }
 select.day-of { width: auto; flex: 0 1 120px; min-width: 0; min-height: 28px; padding: 3px 6px; font-size: var(--font-size-xs); }
 .pack { list-style: none; margin: 0; padding: 0; columns: 2 170px; column-gap: 20px; }

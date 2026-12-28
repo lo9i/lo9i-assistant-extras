@@ -1,6 +1,18 @@
 import pytest
 
-from trips import db
+from trips import db, places, sights, wiki
+from trips.online import OnlineError
+
+
+@pytest.fixture(autouse=True)
+def alone(monkeypatch):
+    """No test reads outside: what it needs from there, it says."""
+
+    def refuse(*_, **__):
+        raise OnlineError("offline")
+
+    for module, name in ((wiki, "read"), (sights, "read"), (places, "_read")):
+        monkeypatch.setattr(module, name, refuse)
 
 
 @pytest.fixture

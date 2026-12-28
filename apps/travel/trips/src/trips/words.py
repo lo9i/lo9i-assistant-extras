@@ -2,6 +2,7 @@
 dates and amounts written each language's way. lo9i gives the app's language in the page's first address (?lang=es) and
 to the tools it calls itself; the last one is kept for the reminders, which nobody asks for (db.setting)."""
 
+import re
 from datetime import date
 
 LANGUAGES = ("en", "es")
@@ -218,6 +219,22 @@ TEXTS = {
         "add_spot": "Add place",
         "spot_name": "Name",
         "spots_suggested": "Places it may be",
+        "sights": "What to visit",
+        "sights_in": "What to visit in",
+        "sights_title": "What to visit in {town}",
+        "sights_reading": "Finding what to visit…",
+        "sights_none": "Nothing found to visit here.",
+        "sights_unread": "It couldn't be looked up now; try again in a while.",
+        "sights_add": "Save",
+        "sights_added": "Saved",
+        "details": "Details",
+        "close": "Close",
+        "about_reading": "Reading about it…",
+        "about_unread": "It couldn't be read now; try again in a while.",
+        "about_nothing": "Nothing else is known about it.",
+        "about_hours": "Hours",
+        "about_website": "Website",
+        "about_from": "From {source}",
         "spot_food": "Food",
         "spot_sight": "Sight",
         "spot_shop": "Shop",
@@ -575,6 +592,22 @@ TEXTS = {
         "add_spot": "Agregar lugar",
         "spot_name": "Nombre",
         "spots_suggested": "Lugares que puede ser",
+        "sights": "Qué visitar",
+        "sights_in": "Qué visitar en",
+        "sights_title": "Qué visitar en {town}",
+        "sights_reading": "Buscando qué visitar…",
+        "sights_none": "No se encontró nada para visitar acá.",
+        "sights_unread": "No se pudo buscar ahora; prueba de nuevo en un rato.",
+        "sights_add": "Guardar",
+        "sights_added": "Guardado",
+        "details": "Detalles",
+        "close": "Cerrar",
+        "about_reading": "Leyendo sobre el lugar…",
+        "about_unread": "No se pudo leer ahora; prueba de nuevo en un rato.",
+        "about_nothing": "No se sabe nada más del lugar.",
+        "about_hours": "Horario",
+        "about_website": "Sitio web",
+        "about_from": "De {source}",
         "spot_food": "Comida",
         "spot_sight": "Para visitar",
         "spot_shop": "Compras",
@@ -727,6 +760,31 @@ MONTHS = {
     "es": "ene feb mar abr may jun jul ago sep oct nov dic".split(),
 }
 WEEKDAYS = {"en": "Mon Tue Wed Thu Fri Sat Sun".split(), "es": "lun mar mié jue vie sáb dom".split()}
+
+
+# OpenStreetMap's types of place that are worth saying (about.py).
+OSM_TYPES = {
+    "en": {"theme_park": "Theme park", "fast_food": "Fast food", "place_of_worship": "Place of worship",
+           "marketplace": "Market", "mall": "Shopping mall", "arts_centre": "Arts centre"}
+    | {k: k.capitalize() for k in ("museum", "attraction", "viewpoint", "gallery", "zoo", "aquarium", "park", "garden",
+       "restaurant", "cafe", "bar", "pub", "supermarket", "theatre", "cinema", "beach", "peak", "city", "town",
+       "village", "suburb", "neighbourhood", "monument", "memorial", "castle", "ruins", "stadium", "hotel")},
+    "es": {"museum": "Museo", "attraction": "Atracción", "viewpoint": "Mirador", "gallery": "Galería", "zoo": "Zoológico",
+           "aquarium": "Acuario", "theme_park": "Parque de diversiones", "park": "Parque", "garden": "Jardín",
+           "restaurant": "Restaurante", "cafe": "Café", "bar": "Bar", "pub": "Pub", "fast_food": "Comida rápida",
+           "mall": "Centro comercial", "supermarket": "Supermercado", "marketplace": "Mercado",
+           "place_of_worship": "Templo", "theatre": "Teatro", "cinema": "Cine", "arts_centre": "Centro cultural",
+           "beach": "Playa", "peak": "Cerro", "city": "Ciudad", "town": "Ciudad", "village": "Pueblo",
+           "suburb": "Barrio", "neighbourhood": "Barrio", "monument": "Monumento", "memorial": "Memorial",
+           "castle": "Castillo", "ruins": "Ruinas", "stadium": "Estadio", "hotel": "Hotel"},
+}  # fmt: skip
+# How OpenStreetMap writes opening hours: "Mo-Fr 09:00-18:00; PH off".
+HOURS = {
+    "en": dict(zip("Mo Tu We Th Fr Sa Su PH off closed".split(),
+                   [*WEEKDAYS["en"], "holidays", "closed", "closed"], strict=True)),
+    "es": dict(zip("Mo Tu We Th Fr Sa Su PH off closed".split(),
+                   [*WEEKDAYS["es"], "feriados", "cerrado", "cerrado"], strict=True)),
+}  # fmt: skip
 
 
 def language(asked: str | None) -> str:
@@ -988,6 +1046,16 @@ class Words:
         if note["needs"] == "free":
             return self("entry_free", days=str(note["days"])) if note["days"] else self("entry_free_open")
         return self(f"entry_{note['needs']}")
+
+    def osm_type(self, type: str) -> str:
+        return OSM_TYPES[self.lang].get(type, "")
+
+    def hours(self, text: str) -> str:
+        """OpenStreetMap's opening hours: "Mo-Fr 09:00-18:00" -> "lun-vie 09:00-18:00"."""
+        if text.strip() == "24/7":
+            return "Siempre abierto" if self.lang == "es" else "Always open"
+        words = HOURS[self.lang]
+        return re.sub(r"\b(?:Mo|Tu|We|Th|Fr|Sa|Su|PH|off|closed)\b", lambda m: words[m[0]], text).replace(";", " ·")
 
     def rate(self, converted: dict, currency: str) -> str:
         """1 USD = 950.40 CLP, 5 Jan 2027."""

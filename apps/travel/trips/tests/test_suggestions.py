@@ -30,7 +30,7 @@ def test_places_near_the_destination_once_each_and_kept(conn, trip):
     def search(params):
         asked.append(params)
         return [
-            feature("Las Condes", -33.41, -70.57, city="Santiago", state="Santiago"),
+            feature("Las Condes", -33.41, -70.57, city="Santiago", state="Santiago", osm_type="R", osm_id=1),
             feature("Las Condes", -33.411, -70.571, osm_value="bus_stop"),
             feature("Las Condes", 40.0, -3.0),
             feature(None, -33.4, -70.5, street="Apoquindo", housenumber="3400"),
@@ -38,8 +38,8 @@ def test_places_near_the_destination_once_each_and_kept(conn, trip):
 
     found = suggestions.near(conn, trip, " Las  cond", search)
     assert found == [
-        {"name": "Las Condes", "address": "Santiago, Chile", "lat": -33.41, "lon": -70.57},
-        {"name": "Apoquindo 3400", "address": "Chile", "lat": -33.4, "lon": -70.5},
+        {"name": "Las Condes", "address": "Santiago, Chile", "lat": -33.41, "lon": -70.57, "osm": "R1"},
+        {"name": "Apoquindo 3400", "address": "Chile", "lat": -33.4, "lon": -70.5, "osm": ""},
     ]
     assert (asked[0]["lat"], asked[0]["lon"]) == (-33.44, -70.65) and "bbox" in asked[0]
     assert suggestions.near(conn, trip, "las cond", search) == found and len(asked) == 1
