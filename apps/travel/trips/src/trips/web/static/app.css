@@ -349,6 +349,14 @@ main > .page-head { flex: none; width: 100%; }
 .pin { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid var(--color-bg-page); background: var(--kind, var(--color-accent)); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
 .pin.kind-destination { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
 .pin.kind-airport { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-width: 1.5px; }
+/* A place's pin (map.js's PIN), its tip at the exact point; only what's drawn of it takes the pointer. */
+.pin.is-pin { width: 28px; height: 28px; margin: -26px 0 0 -14px; border: 0; border-radius: 0; background: none; box-shadow: none; pointer-events: none; }
+.is-pin svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)); }
+.is-pin path { fill: var(--kind); stroke: var(--color-bg-page); stroke-width: 1.5; pointer-events: auto; }
+.is-pin circle { fill: var(--color-bg-page); pointer-events: none; }
+.is-pin.lit { outline: 0; }
+.is-pin.lit path { stroke: var(--color-text-primary); }
+.pin.is-pin .name { top: 12px; pointer-events: auto; }
 /* Its code or its place's name, beside its dot: map.js moves it from the dot's middle. */
 .pin .name { position: absolute; left: 50%; top: 50%; padding: 0 5px; border-radius: 5px; background: var(--kind); box-shadow: 0 0 0 1px var(--color-bg-page); font-size: 10px; font-weight: 700; line-height: 15px; white-space: nowrap; color: #04202e; }
 :root[data-theme="light"] .pin .name { color: #ffffff; }

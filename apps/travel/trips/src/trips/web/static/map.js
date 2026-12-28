@@ -119,14 +119,23 @@
     placeNames(data.paths);
   }
 
-  // A dot, its middle at the exact place; an airport's has its code beside it, a saved or planned place its name
-  // (placeNames).
+  // Lucide's map-pin (_macros.html's 'place'), filled, for the saved and planned places: its tip is the exact place, and
+  // its head, which its name goes beside, is `up` from there (app.css has its size).
+  const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>';
+  const HEAD = { up: 14, size: 19 };
+
+  // A pin for a saved or planned place, with its name; for the rest a dot, its middle at the exact place, an airport's
+  // with its code (placeNames).
   function drawPoint(layer, point, at) {
     const airport = point.kind === "airport";
     const named = NAMED.includes(point.kind);
     const name = Object.assign(document.createElement("span"), { className: "name", textContent: point.title });
-    const icon = L.divIcon({ className: `pin kind-${point.kind}`, iconSize: null, html: named ? name : "" });
+    const pinned = named && !airport;
+    const anchor = pinned ? [0, -HEAD.up - 8] : [0, 0];
+    const className = `pin kind-${point.kind}${pinned ? " is-pin" : ""}`;
+    const icon = L.divIcon({ className, iconSize: null, html: named ? name : "", popupAnchor: anchor, tooltipAnchor: anchor });
     const pin = L.marker(at, { icon, alt: point.title, zIndexOffset: airport ? 500 : 0 }).addTo(layer);
+    if (pinned) pin.getElement().insertAdjacentHTML("afterbegin", PIN);
     pin.bindTooltip(label(point)).bindPopup(() => card(point), POPUP);
     const close = airport || point.kind === "destination" ? 11 : 15;
     const show = () => {
@@ -136,8 +145,9 @@
     add(point.key, pin, pin, show);
     // A saved place put on a day: its own row shows the day's.
     if (point.also) on.set(point.also, on.get(point.key));
-    dots.push({ at, size: pin.getElement().offsetWidth });
-    if (named) names.push({ at, el: name, always: airport });
+    const { up, size } = pinned ? HEAD : { up: 0, size: pin.getElement().offsetWidth };
+    dots.push({ at, up, size });
+    if (named) names.push({ at, up, el: name, always: airport, gap: pinned ? 12 : 8 });
   }
 
   // Each name goes against its dot, on the side where it covers the least: another name, a dot, then a route. An airport's
@@ -145,11 +155,10 @@
   let names = [];
   let dots = [];
   function placeNames(paths) {
-    const GAP = 8;
-    const spot = (at) => map.latLngToContainerPoint(at);
+    const spot = (at, up = 0) => map.latLngToContainerPoint(at).subtract([0, up]);
     const size = map.getSize();
     const taken = [];
-    const around = dots.map(({ at, size }) => ({ ...spot(at), r: size / 2 }));
+    const around = dots.map(({ at, up, size }) => ({ ...spot(at, up), r: size / 2 }));
     // The routes near the airports, a point every few pixels.
     const lines = [];
     for (const path of paths) {
@@ -160,8 +169,8 @@
         for (let d = 8; d < 64; d += 4) lines.push({ x: a.x + ((b.x - a.x) * d) / long, y: a.y + ((b.y - a.y) * d) / long });
       }
     }
-    for (const { at, el, always } of [...names].sort((a, b) => b.always - a.always)) {
-      const [p, w, h] = [spot(at), el.offsetWidth, el.offsetHeight];
+    for (const { at, up, gap: GAP, el, always } of [...names].sort((a, b) => b.always - a.always)) {
+      const [p, w, h] = [spot(at, up), el.offsetWidth, el.offsetHeight];
       const sides = [
         [GAP, -h / 2], [-GAP - w, -h / 2], [-w / 2, GAP], [-w / 2, -GAP - h],
         [GAP - 2, GAP - 2], [GAP - 2, 2 - GAP - h], [2 - GAP - w, GAP - 2], [2 - GAP - w, 2 - GAP - h],
