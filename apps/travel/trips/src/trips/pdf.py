@@ -4,10 +4,11 @@ passes, its days with the places' photos, where they sleep, what's useful to kno
 It has what `seen` picks of the trip, never its costs, notes or the travelers' documents. Unlike the shared link (share.py)
 it does have the confirmation codes: it goes only to who the user sends it to. What can't be read outside (photos, the
 map) is left out, and the rest is still made. It's to be printed: nothing in it is filled with ink but the photos and
-the map, which are small or pale."""
+the map, which are small or pale, and the few small drawings of its head."""
 
 import io
 import logging
+import math
 import re
 import sqlite3
 import unicodedata
@@ -59,6 +60,8 @@ PASS, STUB = 57 * mm, 47 * mm
 THUMB = (27 * mm, 19 * mm)
 # A day with more than these is let go on to the next page, between two of them.
 WHOLE_DAY = 5
+# Airports this near (km) are the same city's: a flight back to one of them is the way home.
+SAME_CITY = 100
 IN_A_LINE = 115
 
 INK, MUTED, FAINT, LINE = (HexColor(c) for c in ("#0f172a", "#526077", "#8592a6", "#d5dce6"))
@@ -145,7 +148,10 @@ def make(conn: sqlite3.Connection, trip: dict, found: dict, days: list[dict], t:
     pictures = {key: photo for key, item in items.items() if (photo := photos.of(conn, item))}
     home = next((s["home_country"] for s in trip["stays"] if s["home_country"]), None)
     facts = [c | {"dollar": rates.with_dollar(conn, c["money"])} for c in country.of(conn, towns, t.lang, home)]
-    return render(seen(trip, days), found, t, pictures, facts)
+    flags = {
+        code: f for code, i in country.items(conn, towns, t.lang).items() if (f := photos.of(conn, photos.flag(i)))
+    }
+    return render(seen(trip, days), found, t, pictures, facts, flags)
 
 
 def prepare(conn: sqlite3.Connection, found: dict, lang: str) -> tuple[dict[str, str], list[str]]:
@@ -157,6 +163,7 @@ def prepare(conn: sqlite3.Connection, found: dict, lang: str) -> tuple[dict[str,
     for read in (
         lambda: photos.update(conn, planned),
         lambda: country.update(conn, towns, lang),
+        lambda: photos.update(conn, [photos.flag(i) for i in country.items(conn, towns, lang).values()]),
         lambda: rates.update_now(conn),
     ):
         try:
@@ -167,10 +174,11 @@ def prepare(conn: sqlite3.Connection, found: dict, lang: str) -> tuple[dict[str,
 
 
 def render(trip: dict, found: dict, t: Words, pictures: dict[str, dict] | None = None,
-           facts: list[dict] | None = None) -> bytes:  # fmt: skip
-    """`trip` as `seen` gives it; `pictures` of its places, by their key (photos.of); `facts` of its countries."""
+           facts: list[dict] | None = None, flags: dict[str, dict] | None = None) -> bytes:  # fmt: skip
+    """`trip` as `seen` gives it; `pictures` of its places, by their key (photos.of); `facts` of its countries, and their
+    `flags` by their two-letter code."""
     pictures, facts = pictures or {}, facts or []
-    story: list[Flowable] = [_Title(trip, t), _Summary(_numbers(trip, t)), Spacer(1, 6 * mm)]
+    story: list[Flowable] = [_Title(trip, t, flags or {}), _Summary(_numbers(trip, t)), Spacer(1, 6 * mm)]
     colors = {f"{e['part']}/{e['id']}": DAYS[d["color"] % len(DAYS)] for d in trip["days"] for e in d["entries"]}
     if shown := pdf_map.views(found, colors, t("flights")):
         try:
@@ -189,21 +197,49 @@ def render(trip: dict, found: dict, t: Words, pictures: dict[str, dict] | None =
         story += _section(t("packing"), _packing(trip["packing"]))
     planned = {f"{e['part']}/{e['id']}": e["title"] for d in trip["days"] for e in d["entries"]}
     used = [(planned[key], p) for key, p in pictures.items() if key in planned]
+    used += [
+        (p["name"].rsplit(".", 1)[0], p) for p in _shown_flags(trip, flags or {}) if p["license"] != "Public domain"
+    ]
     story += [_Gap(1, 6 * mm), _p(_credits(t, used, bool(shown), bool(facts), bool(trip["weather"])), CREDITS)]
     return _build(trip, t, story)
 
 
-def _numbers(trip: dict, t: Words) -> list[tuple[str, str]]:
-    """The trip in a few numbers, with what each is."""
+def _route(trip: dict) -> list[dict]:
+    """The airports they go through until they're there, from where they leave: without the flight back home."""
+    codes: list[str] = []
+    for f in trip["flights"]:
+        if f["from_airport"] and f["to_airport"]:
+            codes += [c for c in (f["from_airport"], f["to_airport"]) if c != (codes or [""])[-1]]
+    stops = [a | {"code": c} for c in codes if (a := airports.find(c))]
+    if len(stops) > 2 and _apart(stops[0], stops[-1]) < SAME_CITY:
+        stops.pop()
+    # A trip of many flights is said by where it starts and ends.
+    return stops if len(stops) <= 4 else [stops[0], stops[-1]]
+
+
+def _apart(a: dict, b: dict) -> float:
+    """In km, flat: enough for two that are near."""
+    across = abs(a["lon"] - b["lon"]) % 360
+    return 111 * math.hypot(a["lat"] - b["lat"], min(across, 360 - across) * math.cos(math.radians(a["lat"])))
+
+
+def _shown_flags(trip: dict, flags: dict[str, dict]) -> list[dict]:
+    return [flags[code] for code in dict.fromkeys(a["country"] for a in _route(trip)[1:]) if code in flags]
+
+
+def _numbers(trip: dict, t: Words) -> list[tuple[str, str, str]]:
+    """The trip in a few numbers, with what each is of (_Summary's icons) and what it says."""
     nights = t.nights(trip) or sum(s["nights"] for s in trip["stays"])
     entries = [e for d in trip["days"] for e in d["entries"] if e["part"] == "itinerary"]
-    said = [t.count("nights", nights) if nights else ""]
-    said += [t.count("summary_flights", len(trip["flights"])) if trip["flights"] else ""]
-    said += [t.count("pdf_places", len(entries)) if entries else ""]
-    out = [tuple(s.split(" ", 1)) for s in said if s]
+    said = {
+        "nights": t.count("nights", nights) if nights else "",
+        "flights": t.count("summary_flights", len(trip["flights"])) if trip["flights"] else "",
+        "plans": t.count("pdf_places", len(entries)) if entries else "",
+    }
+    out = [(kind, *s.split(" ", 1)) for kind, s in said.items() if s]
     if weather := list(trip["weather"].values()):
         low, high = min(w["low"] for w in weather), max(w["high"] for w in weather)
-        out.append((f"{low}° – {high}°", t("pdf_usual") if weather[0]["usual"] else t("pdf_forecast")))
+        out.append(("weather", f"{low}° – {high}°", t("pdf_usual") if weather[0]["usual"] else t("pdf_forecast")))
     return out
 
 
@@ -454,40 +490,118 @@ class _Drawing(Flowable):
 
 
 class _Title(_Drawing):
-    """The trip's name, where and when it is and who goes."""
+    """The trip's name, where and when it is and who goes, with the way there beside, over a line of its days' colors."""
 
-    def __init__(self, trip: dict, t: Words) -> None:
+    FLAG = (6.6 * mm, 4.4 * mm)
+
+    def __init__(self, trip: dict, t: Words, flags: dict[str, dict]) -> None:
         self.name, self.who = trip["name"], ", ".join(trip["travelers"])
         where = trip["destination"] or ""
         where = "" if where.casefold() in self.name.casefold() else where
         self.when = " · ".join(filter(None, (where, t.days(trip["start_date"], trip["end_date"]))))
-        super().__init__((22 if self.who else 17) * mm)
+        self.route, self.flags = _route(trip), flags
+        self.colors = [DAYS[d["color"] % len(DAYS)] for d in trip["days"]] or [BLUE]
+        super().__init__((23 if self.who or self.route else 18.4) * mm)
 
     def draw(self) -> None:
         size = next((s for s in (24, 21, 18) if pdfmetrics.stringWidth(plain(self.name), BOLD, s) <= WIDTH), 16)
-        self.write(0, self.height - 7 * mm, self.name, BOLD, size, most=WIDTH)
-        self.write(0, self.height - 13.2 * mm, self.when, SEMI, 10, most=WIDTH)
-        self.write(0, self.height - 17.8 * mm, self.who, size=9, color=MUTED, most=WIDTH)
+        self.write(0, self.height - 7 * mm, self.name, BOLD, size, BLUE, most=WIDTH)
+        most = WIDTH - (self._way() + 5 * mm if self.route else 0)
+        self.write(0, self.height - 13.2 * mm, self.when, SEMI, 10, most=most)
+        self.write(0, self.height - 17.8 * mm, self.who, size=9, color=MUTED, most=most)
+        each = self.width / len(self.colors)
+        for n, color in enumerate(self.colors):
+            self.canv.setFillColor(color)
+            self.canv.rect(n * each, 2.2 * mm, each - (2 if n < len(self.colors) - 1 else 0), 1.4, stroke=0, fill=1)
+
+    def _way(self) -> float:
+        """The airports on a dashed line, each but the first with its country's flag. Returns how wide it is."""
+        c, y, gap = self.canv, self.height - 13.2 * mm, 2 * mm
+        line = (24 if len(self.route) == 2 else 13) * mm
+        codes = [pdfmetrics.stringWidth(a["code"], BOLD, 12) for a in self.route]
+        wide = sum(codes) + (len(codes) - 1) * (line + 2 * gap + self.FLAG[0] + 1.5 * mm)
+        x = self.width - wide
+        for n, (airport, code) in enumerate(zip(self.route, codes, strict=True)):
+            if n:
+                self._leg(x + gap, y + 1.5 * mm, line)
+                x += line + 2 * gap
+                self._flag(airport["country"], x, y - 0.7 * mm)
+                x += self.FLAG[0] + 1.5 * mm
+            self.write(x, y, airport["code"], BOLD, 12)
+            # The city under it, in the room of its own: the first's goes on to its right, the others' to their left.
+            city, most = airport["city"], code + line - gap
+            self.write(x if n == 0 else x + code, y - 4.2 * mm, city, size=7, color=MUTED, most=most, right=n > 0)
+            x += code
+        c.setDash()
+        return wide
+
+    def _leg(self, x: float, y: float, wide: float) -> None:
+        c, middle = self.canv, x + wide / 2
+        c.setStrokeColor(BLUE)
+        c.setLineWidth(1)
+        c.setDash(3, 2.5)
+        c.line(x, y, middle - 8, y)
+        c.line(middle + 8, y, x + wide, y)
+        c.setDash()
+        _plane(c, middle, y, 12, BLUE)
+
+    def _flag(self, code: str, x: float, y: float) -> None:
+        """The country's; without it, a pennant that says it's where they go."""
+        c, (wide, high) = self.canv, self.FLAG
+        if flag := self.flags.get(code):
+            with Picture.open(flag["path"]) as picture:
+                shape = picture.width / picture.height
+            # Whole, whatever its shape.
+            w, h = (wide, wide / shape) if shape > wide / high else (high * shape, high)
+            left, low = x + (wide - w) / 2, y + (high - h) / 2
+            c.drawImage(ImageReader(str(flag["path"])), left, low, w, h)
+            c.setStrokeColor(LINE)
+            c.setLineWidth(0.5)
+            c.rect(left, low, w, h, stroke=1, fill=0)
+            return
+        c.setStrokeColor(ORANGE)
+        c.setLineWidth(1.1)
+        c.line(x + 4, y - 1, x + 4, y + high)
+        c.setFillColor(ORANGE)
+        _shape(c, [(0, 0), (1, -0.32), (0, -0.64)], x + 4, y + high, 11)
 
 
 class _Summary(_Drawing):
-    def __init__(self, numbers: list[tuple[str, str]]) -> None:
+    """The trip's numbers, each with its icon and a line of its color before it."""
+
+    ICONS = {"nights": PURPLE, "flights": BLUE, "plans": DAYS[1], "weather": ORANGE}
+
+    def __init__(self, numbers: list[tuple[str, str, str]]) -> None:
         super().__init__(11 * mm if numbers else 0)
         self.numbers = numbers
 
     def draw(self) -> None:
         if not self.numbers:
             return
-        each = self.width / len(self.numbers)
-        for n, (number, what) in enumerate(self.numbers):
-            x = n * each
+        c, each = self.canv, self.width / len(self.numbers)
+        for n, (kind, number, what) in enumerate(self.numbers):
+            x, color = n * each, self.ICONS[kind]
             if n:
-                self.canv.setStrokeColor(LINE)
-                self.canv.setLineWidth(0.8)
-                self.canv.line(x, 0.5 * mm, x, 10.5 * mm)
+                c.setStrokeColor(color, alpha=0.45)
+                c.setLineWidth(0.8)
+                c.line(x, 0.5 * mm, x, 10.5 * mm)
+                c.setStrokeAlpha(1)
             left = x + (5 * mm if n else 0)
-            self.write(left, 5.4 * mm, number, BOLD, 14, most=each - 7 * mm)
-            self.write(left, 1.4 * mm, what[:1].upper() + what[1:], size=8, color=MUTED, most=each - 7 * mm)
+            self._icon(kind, left + 3 * mm, 5.6 * mm, color)
+            left, most = left + 9 * mm, each - 16 * mm
+            self.write(left, 5.4 * mm, number, BOLD, 14, most=most)
+            self.write(left, 1.4 * mm, what[:1].upper() + what[1:], size=8, color=MUTED, most=most)
+
+    def _icon(self, kind: str, x: float, y: float, color: Any) -> None:
+        c = self.canv
+        if kind == "nights":
+            _moon(c, x, y, color)
+        elif kind == "flights":
+            _plane(c, x, y, 18, color)
+        elif kind == "plans":
+            pdf_map._pin(c, x, y - 8.4, color)
+        else:
+            _thermometer(c, x, y, color)
 
 
 class _Sockets(_Drawing):
@@ -759,6 +873,26 @@ def _plane(canvas: Any, x: float, y: float, size: float, color: Any) -> None:
     half = [(0.5, 0), (0.44, 0.055), (0.16, 0.065), (-0.12, 0.46), (-0.22, 0.46), (-0.09, 0.065), (-0.33, 0.055),
             (-0.42, 0.18), (-0.5, 0.18), (-0.44, 0)]  # fmt: skip
     _shape(canvas, half + [(a, -b) for a, b in reversed(half)], x, y, size)
+
+
+def _moon(canvas: Any, x: float, y: float, color: Any) -> None:
+    canvas.setFillColor(color)
+    canvas.circle(x, y, 7.4, stroke=0, fill=1)
+    canvas.setFillColor(white)
+    canvas.circle(x + 3.6, y + 2.6, 6.2, stroke=0, fill=1)
+
+
+def _thermometer(canvas: Any, x: float, y: float, color: Any) -> None:
+    canvas.setStrokeColor(color)
+    canvas.setFillColor(white)
+    canvas.setLineWidth(1.1)
+    canvas.roundRect(x - 2.4, y - 5, 4.8, 13.4, 2.4, stroke=1, fill=1)
+    canvas.circle(x, y - 4.8, 3.9, stroke=1, fill=1)
+    canvas.setFillColor(color)
+    canvas.circle(x, y - 4.8, 2.4, stroke=0, fill=1)
+    canvas.rect(x - 0.9, y - 4.8, 1.8, 8.6, stroke=0, fill=1)
+    for up in (0.6, 3.2, 5.8):
+        canvas.line(x + 4.4, y + up, x + 6.4, y + up)
 
 
 def _bus(canvas: Canvas, x: float, y: float, color: Any) -> None:

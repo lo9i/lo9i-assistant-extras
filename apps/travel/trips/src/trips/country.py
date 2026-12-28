@@ -34,6 +34,12 @@ def of(conn: sqlite3.Connection, towns: list[str], lang: str, home: str | None =
     return [c for c in found if c and c["code"] != home]
 
 
+def items(conn: sqlite3.Connection, towns: list[str], lang: str) -> dict[str, str]:
+    """Wikidata's items of the countries that are kept, by their two-letter code; home too."""
+    found = dict.fromkeys(filter(None, (known(conn, f"country-of:{t}") for t in towns if t)))
+    return {c["code"]: i for i in found if (c := known(conn, f"{_KEPT}:{lang}:{i}")) and c["code"]}
+
+
 def _read(item: str, lang: str) -> dict:
     entity = wiki.entities([item], "claims|labels")[item]
     numbers = [(v, _uses(c)) for v, c in _claims(entity, NUMBERS)]

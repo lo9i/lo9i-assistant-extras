@@ -306,6 +306,55 @@ def test_the_pdf_has_what_moves_them_apart_from_what_they_go_to(conn, chile, til
     assert not any("77,123" in s or "77123" in s for s in written)
 
 
+def test_the_pdfs_head_goes_from_home_to_the_last_place():
+    def through(*legs):
+        return [a["code"] for a in pdf._route({"flights": [{"from_airport": a, "to_airport": b} for a, b in legs]})]
+
+    # Back to the other airport of the same city is back home.
+    assert through(("AEP", "SCL"), ("SCL", "EZE")) == ["AEP", "SCL"]
+    assert through(("EZE", "GRU"), ("GRU", "LIS"), ("OPO", "MAD")) == ["EZE", "MAD"]
+    assert through(("EZE", "GRU"), ("GRU", "LIS")) == ["EZE", "GRU", "LIS"]
+    assert through(("AEP", "SCL")) == ["AEP", "SCL"]
+    # One that lacks an airport has no way to draw.
+    assert through(("AEP", None)) == through() == []
+
+
+def test_the_pdfs_head_has_the_flag_or_a_pennant(conn, chile, tiles, monkeypatch, tmp_path):
+    drawn = []
+    draw = pdf.Canvas.drawImage
+    monkeypatch.setattr(pdf.Canvas, "drawImage", lambda c, *a, **k: drawn.append(a[3:5]) or draw(c, *a, **k))
+    client = TestClient(create_app())
+    client.get("/trips/chile/share/pdf")
+    without = len(drawn)
+    Image.new("RGB", (330, 220), "red").save(tmp_path / "flag.jpg")
+    flag = {"path": tmp_path / "flag.jpg", "name": "Flag of Chile.svg", "artist": "", "license": "Public domain"}
+    monkeypatch.setattr(country, "items", lambda *_: {"CL": "Q298"})
+    monkeypatch.setattr(photos, "of", lambda _, item: flag if item == photos.flag("Q298") else None)
+    drawn.clear()
+    assert client.get("/trips/chile/share/pdf").status_code == 200
+    assert len(drawn) == without + 1 and drawn[0] == pytest.approx(pdf._Title.FLAG)
+
+
+def test_the_first_page_has_the_flights_there_and_back(conn, chile, tiles, monkeypatch):
+    pages = []
+    draw = pdf._Pass.draw
+    monkeypatch.setattr(pdf._Pass, "draw", lambda card: pages.append(card.canv.getPageNumber()) or draw(card))
+    back = dict(conn.execute("SELECT * FROM bookings WHERE type = 'flight'").fetchone())
+    fields = {k: back[k] for k in service.get_part(conn, "bookings", back["id"]) if k in HOTEL}
+    fields |= {"from_airport": "SCL", "to_airport": "EZE", "start_date": "2027-01-10", "end_date": "2027-01-10"}
+    service.add_part(conn, "bookings", "chile", **HOTEL | fields)
+    TestClient(create_app()).get("/trips/chile/share/pdf")
+    assert pages == [1, 1]
+
+
+def test_a_countrys_flag_is_the_one_it_has_now():
+    def claim(name, **said):
+        return {"mainsnak": {"datavalue": {"value": name}}, "qualifiers": said}
+
+    entity = {"claims": {"P41": [claim("Old.svg", P582=[{}]), claim("Flag_of_Chile.svg")]}}
+    assert photos._file(entity, flag=True) == "Flag of Chile.svg" and photos._file(entity) == ""
+
+
 def test_every_socket_with_a_letter_is_drawn():
     assert sorted(letter for letter, _ in plugs.TYPES.values()) == sorted(plugs.FACES)
     canvas = pdf.Canvas(io.BytesIO())
