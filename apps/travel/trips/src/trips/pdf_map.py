@@ -26,7 +26,7 @@ TOGETHER_KM = 25
 # Pixels in a millimeter of paper: fewer would blur, more would make the streets' names too small to read.
 FINE, COARSE = 9.5, 5.5
 CLOSEST = 15
-HIGH, GAP, ASIDE = 124 * mm, 4 * mm, 56 * mm
+HIGH, GAP, ASIDE = 77 * mm, 4 * mm, 56 * mm
 INK, LINE, FLIGHT, HOTEL, TOWN = (HexColor(c) for c in ("#0f172a", "#e2e8f0", "#0284c7", "#7c3aed", "#16a34a"))
 
 
@@ -150,8 +150,8 @@ class _Drawn:
             for (x, y), data in zip(tiles, pool.map(lambda at: tile(zoom, at[0] % 2**zoom, at[1]), tiles), strict=True):
                 part = Picture.open(io.BytesIO(data)).convert("RGB")
                 picture.paste(part, (round(x * SIZE - self.left), round(y * SIZE - self.top)))
-        # Paler, so what's seen is the pins.
-        picture = Picture.blend(picture, Picture.new("RGB", picture.size, "white"), 0.22)
+        # Paler, so what's seen is the pins, and it takes little ink.
+        picture = Picture.blend(picture, Picture.new("RGB", picture.size, "white"), 0.5)
         out = io.BytesIO()
         picture.save(out, "JPEG", quality=88)
         out.seek(0)

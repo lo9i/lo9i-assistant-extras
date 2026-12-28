@@ -368,7 +368,6 @@ TEXTS = {
         "share_unsure": "There was no answer in time: it may have been sent. Look in your Sent mail before trying again.",
         "share_not_sent": "It wasn't sent. {why}",
         "mail_body": "Here's the trip {trip}: the flights, hotels and itinerary are in the attached PDF.",
-        "pdf_cover": "Cover",
         "pdf_places_one": "1 plan",
         "pdf_places_other": "{n} plans",
         "pdf_usual": "usual temperature",
@@ -808,7 +807,6 @@ TEXTS = {
         "share_unsure": "No hubo respuesta a tiempo: puede que se haya enviado. Mira en Enviados de tu correo antes de probar de nuevo.",
         "share_not_sent": "No se envió. {why}",
         "mail_body": "Te comparto el viaje {trip}: los vuelos, hoteles e itinerario están en el PDF adjunto.",
-        "pdf_cover": "Portada",
         "pdf_places_one": "1 plan",
         "pdf_places_other": "{n} planes",
         "pdf_usual": "temperatura habitual",
@@ -1061,6 +1059,17 @@ class Words:
         """JetSMART JA 123 AEP → SCL."""
         route = " → ".join(c for c in (booking["from_airport"], booking["to_airport"]) if c)
         return " ".join(p for p in (booking["provider"], booking["flight_number"], route) if p)
+
+    def legs(self, flight: dict) -> list[tuple[str, str, str]]:
+        """What a flight's times are, each with its value and where: its departure, how long it's in the air when that's
+        known, and its arrival, with its day when it's another."""
+        landed = " · ".join(filter(None, (flight["to_airport"], self.lands_on(flight))))
+        air = flight["minutes_in_air"]
+        return [
+            (self("departure"), flight["start_time"] or "—", flight["from_airport"] or ""),
+            *([(self("flight_time"), self.duration(air), "")] if air else []),
+            (self("arrival_time"), flight["end_time"] or "—", landed),
+        ]
 
     def leaves(self, flight: dict) -> str:
         return self.moment(f"{flight['start_date']}T{flight['start_time'] or ''}")

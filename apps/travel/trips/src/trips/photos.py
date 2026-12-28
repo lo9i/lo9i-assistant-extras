@@ -17,17 +17,17 @@ from .online import OnlineError, known, read, refresh
 
 COMMONS = "https://commons.wikimedia.org/w/api.php"
 LASTS = timedelta(days=30)
-# Two of the widths Wikimedia keeps made: the cover's and a place's.
+# Two of the widths Wikimedia keeps made: the one asked for, and the one that's read.
 LARGE, SMALL = 1280, 330
 
 _reading = threading.Lock()
 
 
-def update(conn: sqlite3.Connection, items: list[str], cover: str = "") -> None:
-    """Read those that aren't kept, one after another; `cover` in large too. Raises OnlineError."""
+def update(conn: sqlite3.Connection, items: list[str]) -> None:
+    """Read those that aren't kept, one after another. Raises OnlineError."""
     # Two readings at once (the page's and a PDF asked for) would ask for the same.
     with _reading:
-        items = list(dict.fromkeys(filter(None, [cover, *items])))
+        items = list(dict.fromkeys(filter(None, items)))
         lacking = [i for i in items if known(conn, f"photo:{i}") is None]
         said = _about(lacking) if lacking else {}
         for item in items:
@@ -36,16 +36,15 @@ def update(conn: sqlite3.Connection, items: list[str], cover: str = "") -> None:
                 conn, f"photo:{item}", LASTS, lambda item=item: said[item] if item in said else _about([item])[item]
             )
             about = known(conn, f"photo:{item}")
-            for width in (SMALL, LARGE) if item == cover else (SMALL,):
-                path = _path(about, width) if about else None
-                if path and not path.exists():
-                    _save(about["url"].replace(f"/{LARGE}px-", f"/{width}px-"), path, width)
+            path = _path(about) if about else None
+            if path and not path.exists():
+                _save(about["url"].replace(f"/{LARGE}px-", f"/{SMALL}px-"), path)
 
 
-def of(conn: sqlite3.Connection, item: str, large: bool = False) -> dict | None:
+def of(conn: sqlite3.Connection, item: str) -> dict | None:
     """A kept one: its file (`path`), `artist`, `license` and `page`."""
     about = known(conn, f"photo:{item}") if item else None
-    path = _path(about, LARGE if large else SMALL) if about else None
+    path = _path(about) if about else None
     return about | {"path": path} if path and path.exists() else None
 
 
@@ -80,18 +79,18 @@ def _text(html: str) -> str:
     return " ".join(unescape(re.sub(r"<[^>]+>", "", html)).split())[:80]
 
 
-def _path(about: dict, width: int) -> Path:
+def _path(about: dict) -> Path:
     name = re.sub(r"\W+", "-", about["name"])[:80]
-    return Path(os.environ["TRIPS_DB"]).parent / "photos" / f"{name}-{width}.jpg"
+    return Path(os.environ["TRIPS_DB"]).parent / "photos" / f"{name}-{SMALL}.jpg"
 
 
-def _save(url: str, path: Path, width: int) -> None:
+def _save(url: str, path: Path) -> None:
     try:
         with Image.open(io.BytesIO(read(url).content)) as picture:
             picture = picture.convert("RGB")
     except (OSError, Image.DecompressionBombError) as e:
         raise OnlineError(f"Couldn't read a photo: {type(e).__name__}") from None
-    picture.thumbnail((width, width * 2))
+    picture.thumbnail((SMALL, SMALL * 2))
     path.parent.mkdir(exist_ok=True)
     half = path.with_suffix(".part")
     picture.save(half, "JPEG", quality=86)

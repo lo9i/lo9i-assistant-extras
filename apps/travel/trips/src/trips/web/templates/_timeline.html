@@ -20,7 +20,8 @@
           <span class="dot kind-{{ kind }}">{{ m.icon(kind) }}</span>
           <span class="what">
             <strong>{{ e.title }}</strong>
-            {% set detail = [t(e.event) if e.event not in ('place', 'other'), e.detail] | select | join(' · ') %}
+            {% if e.flight %}<span class="legs">{% for what, value, where in t.legs(e.flight) %}<span><span class="text-caption">{{ what }}</span><span class="text-meta"><strong>{{ value }}</strong> {{ where }}</span></span>{% endfor %}</span>{% endif %}
+            {% set detail = [t(e.event) if e.event not in ('place', 'other') and not e.flight, e.detail] | select | join(' · ') %}
             {% if detail %}<span class="text-meta">{{ detail }}</span>{% endif %}
             {% if e.notes %}<span class="text-caption note">{{ e.notes }}</span>{% endif %}
           </span>

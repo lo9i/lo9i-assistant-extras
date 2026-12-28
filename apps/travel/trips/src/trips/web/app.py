@@ -200,7 +200,11 @@ def _timeline(trip: dict) -> list[dict]:
         title = Words.flight(b) if b["type"] == "flight" else b["provider"]
         base = {"title": title, "detail": b["address"], "notes": "", "part": "bookings", "id": b["id"]}
         if b["start_date"]:
-            entries.append(base | {"date": b["start_date"], "time": b["start_time"], "event": starts})
+            entries.append(
+                base
+                | {"date": b["start_date"], "time": b["start_time"], "event": starts}
+                | ({"flight": b} if b["type"] == "flight" else {})
+            )
         if ends and b["end_date"]:
             entries.append(base | {"date": b["end_date"], "time": b["end_time"], "event": ends})
     days: dict[str, list[dict]] = {}

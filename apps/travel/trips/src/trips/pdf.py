@@ -1,9 +1,10 @@
-"""A trip as a document to print or send: a cover with the destination's photo, a map with each day's color, its flights as
-boarding passes, its days with the places' photos, where they sleep, what's useful to know there and what to pack.
+"""A trip as a document to print or send: a map with each day's color, its flights as boarding
+passes, its days with the places' photos, where they sleep, what's useful to know there and what to pack.
 
 It has what `seen` picks of the trip, never its costs, notes or the travelers' documents. Unlike the shared link (share.py)
 it does have the confirmation codes: it goes only to who the user sends it to. What can't be read outside (photos, the
-map) is left out, and the rest is still made."""
+map) is left out, and the rest is still made. It's to be printed: nothing in it is filled with ink but the photos and
+the map, which are small or pale."""
 
 import io
 import logging
@@ -17,7 +18,6 @@ from typing import Any
 from xml.sax.saxutils import escape
 
 from PIL import Image as Picture
-from PIL import ImageDraw
 from reportlab.lib.colors import HexColor, white
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -31,7 +31,6 @@ from reportlab.platypus import (
     Flowable,
     Frame,
     KeepTogether,
-    NextPageTemplate,
     PageTemplate,
     Paragraph,
     Spacer,
@@ -55,14 +54,13 @@ _HAS = pdfmetrics.getFont(REGULAR).face.charToGlyph
 PAGE_W, PAGE_H = A4
 MARGIN, FOOT = 16 * mm, 17 * mm
 WIDTH = PAGE_W - 2 * MARGIN
-COVER, PLAIN_COVER = 104 * mm, 58 * mm
 PASS, STUB = 57 * mm, 47 * mm
 THUMB = (27 * mm, 19 * mm)
 # A day with more than these is let go on to the next page, between two of them.
 WHOLE_DAY = 5
 IN_A_LINE = 115
 
-INK, MUTED, FAINT, LINE, TINT = (HexColor(c) for c in ("#0f172a", "#526077", "#8592a6", "#e2e8f0", "#f5f7fa"))
+INK, MUTED, FAINT, LINE = (HexColor(c) for c in ("#0f172a", "#526077", "#8592a6", "#d5dce6"))
 BLUE, GREEN, PURPLE, ORANGE, AMBER = (HexColor(c) for c in ("#0284c7", "#15803d", "#7c3aed", "#c2620a", "#eab308"))
 # The days', the page's own for a light background (app.css's --day-0 and on).
 DAYS = [HexColor(c) for c in ("#c026a8", "#0f8578", "#8a6a4a", "#3f55d8", "#5c8a0c", "#4a7d9c", "#8b34e0", "#5f6b24",
@@ -88,6 +86,7 @@ def seen(trip: dict, days: list[dict]) -> dict:
     """What of the trip it has, picked one by one: a field added to it later isn't in it until it's added here. `days`
     is the page's (app.py's _timeline)."""
     entry = ("time", "event", "title", "detail", "part", "id")
+    times = ("from_airport", "to_airport", "start_date", "start_time", "end_date", "end_time", "minutes_in_air")
     flight = ("provider", "flight_number", "confirmation_code", "from_airport", "to_airport", "start_date", "start_time",
               "end_date", "end_time", "minutes_in_air", "fare", "baggage", "checkin")  # fmt: skip
     stay = ("type", "provider", "address", "confirmation_code", "start_date", "start_time", "end_date", "end_time")
@@ -98,7 +97,10 @@ def seen(trip: dict, days: list[dict]) -> dict:
         "flights": [{k: b[k] for k in flight} for b in trip["bookings"] if b["type"] == "flight"],
         "booked": [{k: b[k] for k in stay} for b in trip["bookings"] if b["type"] != "flight"],
         "days": [
-            {k: d[k] for k in ("date", "number", "color")} | {"entries": [{k: e[k] for k in entry} for e in d["entries"]]}
+            {k: d[k] for k in ("date", "number", "color")} | {"entries": [
+                {k: e[k] for k in entry} | {"flight": e.get("flight") and {k: e["flight"][k] for k in times}}
+                for e in d["entries"]
+            ]}
             for d in days
         ],
         "stays": [
@@ -115,22 +117,21 @@ def seen(trip: dict, days: list[dict]) -> dict:
 
 def make(conn: sqlite3.Connection, trip: dict, found: dict, days: list[dict], t: Words) -> bytes:
     """`trip` and `found`, its map, as view.get gives them. Reads what's missing of the photos and the countries."""
-    items, towns, cover = prepare(conn, found, t.lang)
+    items, towns = prepare(conn, found, t.lang)
     pictures = {key: photo for key, item in items.items() if (photo := photos.of(conn, item))}
     home = next((s["home_country"] for s in trip["stays"] if s["home_country"]), None)
     facts = [c | {"dollar": rates.with_dollar(conn, c["money"])} for c in country.of(conn, towns, t.lang, home)]
-    return render(seen(trip, days), found, t, photos.of(conn, cover, large=True), pictures, facts)
+    return render(seen(trip, days), found, t, pictures, facts)
 
 
-def prepare(conn: sqlite3.Connection, found: dict, lang: str) -> tuple[dict[str, str], list[str], str]:
-    """Read what's missing of the photos, the countries and the rates. Wikidata's items of the map's places by their key, of its
-    towns, and of the cover's photo."""
+def prepare(conn: sqlite3.Connection, found: dict, lang: str) -> tuple[dict[str, str], list[str]]:
+    """Read what's missing of the photos, the countries and the rates. Wikidata's items of the
+    map's places by their key, and of its towns."""
     items = {p["key"]: about.item(conn, p) for p in found["points"] if p["kind"] in about.KINDS}
     towns = [town["wikidata"] for town in about.towns(conn, found["points"]) if town["wikidata"]]
-    cover = next((i for key, i in items.items() if key.startswith("destination/") and i), "") or next(iter(towns), "")
     planned = [i for key, i in items.items() if key.startswith("itinerary/")]
     for read in (
-        lambda: photos.update(conn, planned, cover),
+        lambda: photos.update(conn, planned),
         lambda: country.update(conn, towns, lang),
         lambda: rates.update_now(conn),
     ):
@@ -138,14 +139,14 @@ def prepare(conn: sqlite3.Connection, found: dict, lang: str) -> tuple[dict[str,
             read()
         except OnlineError as e:
             log.warning("Reading what goes in a trip's PDF: %s", e)
-    return items, towns, cover
+    return items, towns
 
 
-def render(trip: dict, found: dict, t: Words, cover: dict | None = None, pictures: dict[str, dict] | None = None,
+def render(trip: dict, found: dict, t: Words, pictures: dict[str, dict] | None = None,
            facts: list[dict] | None = None) -> bytes:  # fmt: skip
     """`trip` as `seen` gives it; `pictures` of its places, by their key (photos.of); `facts` of its countries."""
     pictures, facts = pictures or {}, facts or []
-    story: list[Flowable] = [NextPageTemplate("more"), _Summary(_numbers(trip, t)), Spacer(1, 6 * mm)]
+    story: list[Flowable] = [_Title(trip, t), _Summary(_numbers(trip, t)), Spacer(1, 6 * mm)]
     colors = {f"{e['part']}/{e['id']}": DAYS[d["color"] % len(DAYS)] for d in trip["days"] for e in d["entries"]}
     if shown := pdf_map.views(found, colors, t("flights")):
         try:
@@ -161,11 +162,10 @@ def render(trip: dict, found: dict, t: Words, cover: dict | None = None, picture
     story += _useful(trip, t, facts)
     if trip["packing"]:
         story += _section(t("packing"), _packing(trip["packing"]))
-    used = [(t("pdf_cover"), cover)] if cover else []
     planned = {f"{e['part']}/{e['id']}": e["title"] for d in trip["days"] for e in d["entries"]}
-    used += [(planned[key], p) for key, p in pictures.items() if key in planned]
+    used = [(planned[key], p) for key, p in pictures.items() if key in planned]
     story += [_Gap(1, 6 * mm), _p(_credits(t, used, bool(shown), bool(facts), bool(trip["weather"])), CREDITS)]
-    return _build(trip, t, cover, story)
+    return _build(trip, t, story)
 
 
 def _numbers(trip: dict, t: Words) -> list[tuple[str, str]]:
@@ -223,6 +223,8 @@ def _itinerary(trip: dict, t: Words, pictures: dict[str, dict]) -> list[Flowable
 def _entry(e: dict, trip: dict, t: Words, color: Any, pictures: dict[str, dict]) -> Flowable:
     key = f"{e['part']}/{e['id']}"
     told = trip["about"].get(key) or {}
+    if e["flight"]:
+        return _with_aside(_Thumb(None, "flight", color), [_p(e["title"], NAME), _legs(e["flight"], t, color)], color)
     what = _in_a_line(told) or t.osm_type(told.get("type", ""))
     if e["event"] not in ("place", "other"):
         what = t(e["event"])
@@ -237,16 +239,34 @@ def _entry(e: dict, trip: dict, t: Words, color: Any, pictures: dict[str, dict])
     if where := rest if first.casefold() == e["title"].casefold() else e["detail"]:
         said.append(_p(where, SMALL))
     kind = {
-        "departure": "flight",
         "check_in": "hotel",
         "check_out": "hotel",
         "pick_up": "rental",
         "return": "rental",
     }.get(e["event"], "place")
-    photo = pictures.get(key)
-    # A flight or a hotel has an icon where a place has its photo.
+    return _with_aside(_Thumb(pictures.get(key), kind, color), said, color)
+
+
+def _legs(flight: dict, t: Words, color: Any) -> Table:
+    """When it leaves, how long it flies and when it arrives, side by side, each with what it is."""
+    cells = [
+        [
+            _p(what, LABEL),
+            Paragraph(f'<font name="{SEMI}" color="#{color.hexval()[2:]}">{_said(value)}</font>  {_said(where)}', TEXT),
+        ]
+        for what, value, where in t.legs(flight)
+    ]
+    table = Table([cells], [46 * mm] * len(cells), hAlign="LEFT")
+    table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                               ("RIGHTPADDING", (0, 0), (-1, -1), 2 * mm), ("TOPPADDING", (0, 0), (-1, -1), 1 * mm),
+                               ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))  # fmt: skip
+    return table
+
+
+def _with_aside(thumb: Flowable, said: list[Flowable], color: Any) -> Flowable:
+    """A flight or a hotel has an icon where a place has its photo."""
     aside = THUMB[0] + 4 * mm
-    table = Table([[_Thumb(photo, kind, color), said]], [aside, WIDTH - 5 * mm - aside])
+    table = Table([[thumb, said]], [aside, WIDTH - 5 * mm - aside])
     table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1.3 * mm),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 1.3 * mm)]))  # fmt: skip
@@ -293,7 +313,7 @@ def _booked(b: dict, t: Words, color: Any) -> Flowable:
 
 def _card(said: list, aside: list | None, color: Any) -> Table:
     table = Table([["", said, aside or ""]], [1 * mm, WIDTH - 46 * mm, 45 * mm])
-    table.setStyle(TableStyle([("BACKGROUND", (1, 0), (-1, -1), TINT), ("BACKGROUND", (0, 0), (0, -1), color),
+    table.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.6, LINE), ("BACKGROUND", (0, 0), (0, -1), color),
                                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm),
                                ("TOPPADDING", (0, 0), (-1, -1), 2.6 * mm),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.8 * mm)]))  # fmt: skip
@@ -413,9 +433,26 @@ class _Drawing(Flowable):
         return pdfmetrics.stringWidth(text, font, size)
 
 
+class _Title(_Drawing):
+    """The trip's name, where and when it is and who goes."""
+
+    def __init__(self, trip: dict, t: Words) -> None:
+        self.name, self.who = trip["name"], ", ".join(trip["travelers"])
+        where = trip["destination"] or ""
+        where = "" if where.casefold() in self.name.casefold() else where
+        self.when = " · ".join(filter(None, (where, t.days(trip["start_date"], trip["end_date"]))))
+        super().__init__((22 if self.who else 17) * mm)
+
+    def draw(self) -> None:
+        size = next((s for s in (24, 21, 18) if pdfmetrics.stringWidth(plain(self.name), BOLD, s) <= WIDTH), 16)
+        self.write(0, self.height - 7 * mm, self.name, BOLD, size, most=WIDTH)
+        self.write(0, self.height - 13.2 * mm, self.when, SEMI, 10, most=WIDTH)
+        self.write(0, self.height - 17.8 * mm, self.who, size=9, color=MUTED, most=WIDTH)
+
+
 class _Summary(_Drawing):
     def __init__(self, numbers: list[tuple[str, str]]) -> None:
-        super().__init__(15 * mm if numbers else 0)
+        super().__init__(11 * mm if numbers else 0)
         self.numbers = numbers
 
     def draw(self) -> None:
@@ -427,10 +464,10 @@ class _Summary(_Drawing):
             if n:
                 self.canv.setStrokeColor(LINE)
                 self.canv.setLineWidth(0.8)
-                self.canv.line(x, 1 * mm, x, 14 * mm)
+                self.canv.line(x, 0.5 * mm, x, 10.5 * mm)
             left = x + (5 * mm if n else 0)
-            self.write(left, 7 * mm, number, BOLD, 18, most=each - 7 * mm)
-            self.write(left, 2.2 * mm, what[:1].upper() + what[1:], size=8, color=MUTED, most=each - 7 * mm)
+            self.write(left, 5.4 * mm, number, BOLD, 14, most=each - 7 * mm)
+            self.write(left, 1.4 * mm, what[:1].upper() + what[1:], size=8, color=MUTED, most=each - 7 * mm)
 
 
 class _Sockets(_Drawing):
@@ -462,19 +499,9 @@ class _Pass(_Drawing):
     def draw(self) -> None:
         f, t, c, tear = self.f, self.t, self.canv, self.width - STUB
         band = 9 * mm
-        c.saveState()
-        path = c.beginPath()
-        path.roundRect(0, 0, self.width, self.height, 7)
-        c.clipPath(path, stroke=0, fill=0)
-        c.setFillColor(white)
-        c.rect(0, 0, self.width, self.height, stroke=0, fill=1)
-        c.setFillColor(TINT)
-        c.rect(tear, 0, STUB, self.height, stroke=0, fill=1)
-        c.setFillColor(INK)
-        c.rect(0, self.height - band, self.width, band, stroke=0, fill=1)
-        c.restoreState()
-        c.setStrokeColor(HexColor("#cbd5e1"))
+        c.setStrokeColor(HexColor("#a9b5c6"))
         c.setLineWidth(0.8)
+        c.line(0, self.height - band, self.width, self.height - band)
         c.roundRect(0, 0, self.width, self.height, 7, stroke=1, fill=0)
         c.setDash(2, 2.5)
         c.line(tear, 3 * mm, tear, self.height - band - 3 * mm)
@@ -484,13 +511,13 @@ class _Pass(_Drawing):
         for y in (0, self.height):
             path = c.beginPath()
             path.arc(tear - 5, y - 5, tear + 5, y + 5, 0 if y == 0 else 180, 180)
-            c.drawPath(path, stroke=1 if y == 0 else 0, fill=1)
+            c.drawPath(path, stroke=1, fill=1)
 
         base = self.height - band + 3 * mm
-        wide = self.write(5 * mm, base, f["provider"], BOLD, 11, white, most=70 * mm)
-        self.write(5 * mm + wide + 6, base, f["flight_number"] or "", SEMI, 11, HexColor("#7dd3fc"))
-        self.write(tear - 5 * mm, base, t.moment(f["start_date"]), SEMI, 9, white, right=True)
-        self.write(tear + 5 * mm, base, f"{f['from_airport'] or ''} → {f['to_airport'] or ''}", SEMI, 9, white)
+        wide = self.write(5 * mm, base, f["provider"], BOLD, 11, most=70 * mm)
+        self.write(5 * mm + wide + 6, base, f["flight_number"] or "", SEMI, 11, BLUE)
+        self.write(tear - 5 * mm, base, t.moment(f["start_date"]), SEMI, 9, right=True)
+        self.write(tear + 5 * mm, base, f"{f['from_airport'] or ''} → {f['to_airport'] or ''}", SEMI, 9)
 
         self._route(tear)
         self._bags(tear)
@@ -592,10 +619,10 @@ class _DayHead(_Drawing):
     def draw(self) -> None:
         c, t, y = self.canv, self.t, 3 * mm
         c.setFillColor(self.color)
-        c.setFillAlpha(0.09)
-        c.rect(0, 0, self.width, self.height, stroke=0, fill=1)
-        c.setFillAlpha(1)
         c.rect(0, 0, 1 * mm, self.height, stroke=0, fill=1)
+        c.setStrokeColor(self.color)
+        c.setLineWidth(0.6)
+        c.line(5 * mm, 1 * mm, self.width, 1 * mm)
         wide = self.write(5 * mm, y, t.moment(self.day["date"]), BOLD, 12, self.color)
         if self.day["number"]:
             self.write(5 * mm + wide + 7, y, t("day_n", n=str(self.day["number"])), size=8.5, color=MUTED)
@@ -643,10 +670,6 @@ class _Thumb(_Drawing):
             )
             c.restoreState()
             return
-        c.setFillColor(self.color)
-        c.setFillAlpha(0.1)
-        c.roundRect(0, 0, self.width, self.height, 4, stroke=0, fill=1)
-        c.setFillAlpha(1)
         x, y = self.width / 2, self.height / 2
         if self.kind == "flight":
             _plane(c, x, y, 15, self.color)
@@ -666,8 +689,9 @@ class _Weather(_Drawing):
         each = (self.width - gap * (self.across - 1)) / self.across
         for n, day in enumerate(self.days):
             x, w, middle = n * (each + gap), self.weather[day["date"]], n * (each + gap) + each / 2
-            c.setFillColor(TINT)
-            c.roundRect(x, 0, each, self.height, 4, stroke=0, fill=1)
+            c.setStrokeColor(LINE)
+            c.setLineWidth(0.6)
+            c.roundRect(x, 0, each, self.height, 4, stroke=1, fill=0)
             c.setFillColor(DAYS[day["color"] % len(DAYS)])
             c.rect(x + 4, self.height - 2, each - 8, 2, stroke=0, fill=1)
             self._middle(middle, self.height - 6 * mm, self.t.moment(day["date"]), SEMI, 7.5, INK, each)
@@ -778,12 +802,8 @@ class _Numbered(Canvas):
         super().save()
 
 
-def _build(trip: dict, t: Words, cover: dict | None, story: list[Flowable]) -> bytes:
-    high = COVER if cover else PLAIN_COVER
+def _build(trip: dict, t: Words, story: list[Flowable]) -> bytes:
     dates = t.days(trip["start_date"], trip["end_date"])
-
-    def first(canvas: Canvas, _: Any) -> None:
-        _cover(canvas, trip, dates, cover, high)
 
     def foot(canvas: Canvas, number: int, pages: int) -> None:
         canvas.setStrokeColor(LINE)
@@ -799,46 +819,9 @@ def _build(trip: dict, t: Words, cover: dict | None, story: list[Flowable]) -> b
     none = {"leftPadding": 0, "rightPadding": 0, "topPadding": 0, "bottomPadding": 0}
     out = io.BytesIO()
     doc = BaseDocTemplate(out, pagesize=A4, title=plain(trip["name"]), author="", lang=t.lang, invariant=1)
-    doc.addPageTemplates([
-        PageTemplate("first", [Frame(MARGIN, FOOT, WIDTH, PAGE_H - high - 6 * mm - FOOT, **none)], onPage=first),
-        PageTemplate("more", [Frame(MARGIN, FOOT, WIDTH, PAGE_H - MARGIN - FOOT, **none)]),
-    ])  # fmt: skip
+    doc.addPageTemplates(PageTemplate("page", [Frame(MARGIN, FOOT, WIDTH, PAGE_H - MARGIN - FOOT, **none)]))
     doc.build(story, canvasmaker=canvas)
     return out.getvalue()
-
-
-def _cover(canvas: Canvas, trip: dict, dates: str, photo: dict | None, high: float) -> None:
-    """To the page's edges, with the trip's name over the photo."""
-    canvas.saveState()
-    canvas.drawImage(ImageReader(_backdrop(photo, PAGE_W / high)), 0, PAGE_H - high, PAGE_W, high)
-    name, y = plain(trip["name"]), PAGE_H - high + 21 * mm
-    size = next((s for s in (34, 30, 26, 22) if pdfmetrics.stringWidth(name, BOLD, s) <= WIDTH), 20)
-    canvas.setFillColor(white)
-    canvas.setFont(BOLD, size)
-    canvas.drawString(MARGIN, y, _cut(name, BOLD, size, WIDTH))
-    if trip["destination"] and trip["destination"].casefold() not in trip["name"].casefold():
-        canvas.setFont(SEMI, 10)
-        canvas.drawString(MARGIN, y + size + 2 * mm, _cut(plain(trip["destination"]), SEMI, 10, WIDTH))
-    canvas.setFont(SEMI, 12)
-    canvas.drawString(MARGIN, y - 8 * mm, dates)
-    canvas.setFont(REGULAR, 10)
-    canvas.drawString(MARGIN, y - 13.5 * mm, _cut(plain(", ".join(trip["travelers"])), REGULAR, 10, WIDTH))
-    canvas.restoreState()
-
-
-def _backdrop(photo: dict | None, shape: float) -> io.BytesIO:
-    """The photo, darker toward its foot for what's written there; without one, plain ink."""
-    if photo:
-        with Picture.open(photo["path"]) as opened:
-            picture = _crop(opened.convert("RGB"), shape)
-    else:
-        picture = Picture.new("RGB", (round(400 * shape), 400), "#1e4a6b")
-    shade = Picture.new("L", (1, 256))
-    draw = ImageDraw.Draw(shade)
-    for y in range(256):
-        draw.point((0, y), fill=round(225 * max(0.0, (y / 255 - 0.25) / 0.75) ** 1.15))
-    picture.paste(Picture.new("RGB", picture.size, "#0b1220"), (0, 0), shade.resize(picture.size))
-    return _jpeg(picture)
 
 
 def _cropped(path: Path, shape: float) -> io.BytesIO:

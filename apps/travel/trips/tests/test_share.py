@@ -12,6 +12,7 @@ from helpers import FLIGHT, HOTEL
 from trips import country, db, mail, online, packing, pdf, pdf_map, photos, plugs, rates, service, share, wiki
 from trips.online import OnlineError, keep
 from trips.web.app import create_app, shared_page
+from trips.words import Words
 
 
 @pytest.fixture
@@ -116,7 +117,7 @@ def test_without_internet_the_pdf_goes_without_its_map(conn, chile, monkeypatch)
 
     monkeypatch.setattr(pdf_map, "tile", offline)
     file = TestClient(create_app()).get("/trips/chile/share/pdf?download=1")
-    assert file.content.startswith(b"%PDF") and file.content.count(b"/Subtype /Image") == 1
+    assert file.content.startswith(b"%PDF") and b"/Subtype /Image" not in file.content
     assert file.headers["content-disposition"].startswith("attachment")
 
 
@@ -189,8 +190,8 @@ def test_photos_are_read_once_with_whose_they_are(conn, path, monkeypatch):
     monkeypatch.setattr(wiki, "get", lambda *_: {"query": {"pages": [{"title": "File:A b.jpg", "imageinfo": [info]}]}})
     monkeypatch.setattr(photos, "read", lambda url: asked.append(url) or Answer())
     for _ in range(2):
-        photos.update(conn, ["Q1", "Q2"], "Q1")
-    assert asked == [["Q1", "Q2"], "https://thumb/330px-A_b.jpg", "https://thumb/1280px-A_b.jpg"]
+        photos.update(conn, ["Q1", "Q2"])
+    assert asked == [["Q1", "Q2"], "https://thumb/330px-A_b.jpg"]
     photo = photos.of(conn, "Q1")
     assert (photo["artist"], photo["license"]) == ("Ana & co", "CC BY 4.0") and photo[
         "path"
@@ -271,6 +272,22 @@ def test_a_flight_says_what_each_of_its_times_is(conn, chile, tiles, written):
     assert "Fri 8 Jan" in pdf_ and "SCL · Fri 8 Jan" in page and "SCL · Fri 8 Jan" in shared
     db.set_setting(conn, "language", "es")
     assert all(s in client.get("/trips/chile").text for s in ("Salida", "Tiempo de vuelo", "Hora de llegada"))
+
+
+def test_a_flight_in_the_itinerary_says_when_it_arrives_too(conn, chile, tiles, monkeypatch):
+    rows = []
+    legs = pdf._legs
+    monkeypatch.setattr(pdf, "_legs", lambda flight, t, color: rows.append(t.legs(flight)) or legs(flight, t, color))
+    client = TestClient(create_app())
+    client.get("/trips/chile/share/pdf")
+    assert rows == [[("Departure", "20:00", "AEP"), ("Flight time", "2 h 22 min", ""), ("Arrival", "22:22", "SCL")]]
+    page = client.get("/trips/chile").text
+    entry = page.split('class="legs"')[1].split("</button>")[0]
+    for said in ("Departure", "20:00", "AEP", "Flight time", "2 h 22 min", "Arrival", "22:22", "SCL"):
+        assert said in entry, said
+    flight = {"from_airport": "AEP", "to_airport": None, "start_date": "2027-01-06", "start_time": None,
+              "end_date": "2027-01-07", "end_time": "05:40", "minutes_in_air": None}  # fmt: skip
+    assert Words("en").legs(flight) == [("Departure", "—", "AEP"), ("Arrival", "05:40", "Thu 7 Jan")]
 
 
 def test_every_socket_with_a_letter_is_drawn():

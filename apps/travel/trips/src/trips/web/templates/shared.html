@@ -29,7 +29,7 @@ ul { margin: 0; padding: 0; list-style: none; } li { display: flex; gap: 10px; p
 {% for h in trip.hotels %}<div class="card"><strong>{{ h.provider }}</strong><p class="muted">{{ [t.days(h.start_date, h.end_date), h.address] | select | join(' · ') }}</p></div>{% endfor %}{% endif %}
 {% if days %}<h2>{{ t('itinerary') }}</h2>
 {% for day, events in days.items() %}<h3>{{ t.moment(day) }}</h3>
-<ul>{% for e in events %}<li><time>{{ e.time or '' }}</time><span>{{ e.icon }} {{ e.title }}{% if e.detail %}<br><span class="muted">{{ e.detail }}</span>{% endif %}</span></li>{% endfor %}</ul>
+<ul>{% for e in events %}<li><time>{{ e.time or '' }}</time><span>{{ e.icon }} {{ e.title }}{% if e.flight %}{% for what, value, where in t.legs(e.flight) %}<br><span class="muted">{{ what }}: {{ value }} {{ where }}</span>{% endfor %}{% endif %}{% if e.detail %}<br><span class="muted">{{ e.detail }}</span>{% endif %}</span></li>{% endfor %}</ul>
 {% endfor %}{% endif %}
 </body>
 </html>

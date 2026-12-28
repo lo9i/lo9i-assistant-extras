@@ -76,7 +76,8 @@ def seen(trip: dict) -> dict:
 def days(trip: dict) -> dict[str, list[dict]]:
     """What's `seen` of it, by day: its flights and its itinerary."""
     events = [
-        {"date": f["start_date"], "time": f["start_time"], "icon": "✈️", "title": Words.flight(f), "detail": ""}
+        {"date": f["start_date"], "time": f["start_time"], "icon": "✈️", "title": Words.flight(f), "detail": "",
+         "flight": f}
         for f in trip["flights"]
     ] + [
         {"date": i["date"], "time": i["time"], "icon": "📍", "title": i["title"],

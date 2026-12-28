@@ -421,6 +421,8 @@ main > .page-head { flex: none; width: 100%; }
 li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px; height: 16px; border-left: 2px solid var(--color-divider); }
 .entry .what { min-width: 0; display: flex; flex-direction: column; gap: 1px; padding-top: 3px; }
 .entry strong { font-weight: 500; overflow-wrap: anywhere; }
+.entry .legs { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 1px 10px; }
+.entry .legs > span { display: contents; }
 
 /* A booking; a flight as on a boarding pass. */
 .booking { display: flex; flex-direction: column; gap: 6px; }
