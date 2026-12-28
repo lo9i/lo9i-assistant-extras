@@ -4,10 +4,10 @@ import json
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from helpers import FLIGHT, HOTEL
 
+from helpers import FLIGHT, HOTEL
 from trips import entry, leave, online, packing, places, rates, reminders, service, view, weather
-from trips.online import OnlineError
+from trips.online import OnlineError, keep
 from trips.words import Words
 
 
@@ -86,6 +86,28 @@ def test_a_days_rates_fall_back_to_the_day_before(conn, monkeypatch):
     assert rates.convert(conn, 950, "CLP", "USD", "2026-12-02") == {
         "amount": 1, "currency": "USD", "rate": 950, "rate_date": "2026-12-01",
     }  # fmt: skip
+
+
+def test_the_last_rate_with_the_dollar_either_way(conn, monkeypatch):
+    asked = []
+
+    class Answer:
+        def json(self):
+            return {"usd": {"usd": 1, "clp": 912.5, "eur": 0.8, "ron": 4.4}}
+
+    monkeypatch.setattr(rates, "read", lambda url: asked.append(url) or Answer())
+    for _ in range(2):
+        rates.update_now(conn)
+    today = date.today().isoformat()
+    assert len(asked) == 1 and today in asked[0]
+    clp = rates.with_dollar(conn, "CLP")
+    assert (clp["rate"], clp["amount"], round(clp["dollars"], 2), clp["day"]) == (912.5, 1000, 1.1, today)
+    assert rates.with_dollar(conn, "EUR") | {"day": ""} == {"rate": 0.8, "amount": 1, "dollars": 1.25, "day": ""}
+    # One nothing can be spent in here has it too; the dollar needs none.
+    assert rates.with_dollar(conn, "RON")["amount"] == 10
+    keep(conn, rates.NOW, {"day": today, "usd": {"USD": 1, "CLP": 1014.57}})
+    assert rates.with_dollar(conn, "CLP")["amount"] == 1000
+    assert rates.with_dollar(conn, "USD") is None and rates.with_dollar(conn, "") is None
 
 
 def test_each_day_has_the_forecast_where_they_are_or_whats_usual(conn, chile, monkeypatch):

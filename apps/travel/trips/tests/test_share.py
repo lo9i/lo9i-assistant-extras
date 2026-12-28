@@ -5,11 +5,12 @@ from pathlib import Path
 import httpx
 import pytest
 from PIL import Image
+from reportlab.platypus import Paragraph
 from starlette.testclient import TestClient
 
 from helpers import FLIGHT, HOTEL
-from trips import country, mail, online, packing, pdf, pdf_map, photos, service, share, wiki
-from trips.online import OnlineError
+from trips import country, mail, online, packing, pdf, pdf_map, photos, plugs, rates, service, share, wiki
+from trips.online import OnlineError, keep
 from trips.web.app import create_app, shared_page
 
 
@@ -206,17 +207,52 @@ def test_a_country_says_its_numbers_that_hold_now(conn, monkeypatch):
     names = {"Q10": "133", "Q11": "policía", "Q12": "peso", "Q13": "escudo", "Q14": "Tipo L", "Q15": "español"}
     items = {id: {"labels": {"es": {"value": name}}} for id, name in names.items()}
     items["Q12"]["claims"] = {"P498": [claim("CLP")]}
+    volts = claim("") | {"mainsnak": {"datavalue": {"value": {"amount": "+220", "unit": "V"}}}}
+    volts["qualifiers"] = {"P2144": [{"datavalue": {"value": {"amount": "+50", "unit": "Hz"}}}]}
     items["Q1"] = {"claims": {"P17": [claim("Q2")]}}
     items["Q2"] = {"labels": {"es": {"value": "Chile"}}, "claims": {
         "P297": [claim("CL")], "P2852": [claim("Q10", P366="Q11")], "P38": [claim("Q13", P582="Q9"), claim("Q12")],
-        "P2853": [claim("Q14")], "P37": [claim("Q15")]}}  # fmt: skip
+        "P2853": [claim("Q14")], "P37": [claim("Q15")], "P2884": [volts]}}  # fmt: skip
     monkeypatch.setattr(wiki, "entities", lambda ids, _: {i: items[i] for i in ids})
     country.update(conn, ["Q1"], "es")
     [chile] = country.of(conn, ["Q1"], "es", "AR")
     assert chile["emergency"] == [{"for": "policía", "number": "133"}] and chile["currency"] == "peso · CLP"
-    assert (chile["plugs"], chile["languages"]) == (["Tipo L"], ["español"])
+    assert (chile["plugs"], chile["languages"]) == ([{"item": "Q14", "name": "Tipo L"}], ["español"])
+    assert (chile["money"], chile["power"]) == ("CLP", [{"volts": 220, "hertz": 50}])
     # At home there's nothing to tell.
     assert country.of(conn, ["Q1"], "es", "CL") == []
+
+
+def test_the_dollar_and_the_sockets_of_where_they_go(conn, chile, tiles, written, monkeypatch):
+    facts = {"name": "Chile", "code": "CL", "emergency": [], "currency": "peso · CLP", "money": "CLP", "languages": [],
+             "power": [{"volts": 220, "hertz": 50}],
+             "plugs": [{"item": i, "name": n} for i, n in (("Q1520890", "Type L"), ("Q1378312", "Europlug"), ("Q9", "odd"))]}  # fmt: skip
+    monkeypatch.setattr(country, "of", lambda *_: [facts])
+    paragraphs = []
+
+    class Written(Paragraph):
+        def __init__(self, text, style):
+            paragraphs.append(text)
+            super().__init__(text, style)
+
+    monkeypatch.setattr(pdf, "Paragraph", Written)
+    client = TestClient(create_app())
+    # Its rate isn't known: the rest is said without it.
+    assert client.get("/trips/chile/share/pdf").status_code == 200
+    assert "Peso · CLP" in written and not any("1 USD" in p for p in paragraphs)
+    keep(conn, rates.NOW, {"day": "2026-12-28", "usd": {"USD": 1, "CLP": 912.5}})
+    client.get("/trips/chile/share/pdf")
+    said = "\n".join(paragraphs)
+    assert "1 USD = 912.50 CLP" in said and "1,000 CLP = 1.10 USD" in said
+    assert "28 Dec 2026" in said and rates.SOURCE_PAGE in said
+    assert {"220 V · 50 Hz", "Type C", "Type L", "Odd"} <= set(written)
+
+
+def test_every_socket_with_a_letter_is_drawn():
+    assert sorted(letter for letter, _ in plugs.TYPES.values()) == sorted(plugs.FACES)
+    canvas = pdf.Canvas(io.BytesIO())
+    for letter in plugs.FACES:
+        plugs.draw(canvas, letter, 0, 0, 40, "white", "gray", "gray", "black")
 
 
 @pytest.fixture

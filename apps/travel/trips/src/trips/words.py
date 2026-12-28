@@ -377,6 +377,8 @@ TEXTS = {
         "pdf_emergency": "Emergencies",
         "pdf_currency": "Currency",
         "pdf_plugs": "Plugs",
+        "pdf_plug": "Type {letter}",
+        "pdf_rate": "Rate of {day}, from {source}",
         "pdf_languages": "Language",
         "pdf_time": "Local time",
         "pdf_entry": "Entry",
@@ -812,6 +814,8 @@ TEXTS = {
         "pdf_emergency": "Emergencias",
         "pdf_currency": "Moneda",
         "pdf_plugs": "Enchufes",
+        "pdf_plug": "Tipo {letter}",
+        "pdf_rate": "Cotización del {day}, de {source}",
         "pdf_languages": "Idioma",
         "pdf_time": "Hora local",
         "pdf_entry": "Ingreso",
@@ -1185,7 +1189,9 @@ class Words:
         if text.strip() == "24/7":
             return "Siempre abierto" if self.lang == "es" else "Always open"
         words = HOURS[self.lang]
-        return re.sub(r"\b(?:Mo|Tu|We|Th|Fr|Sa|Su|PH|off|closed|sunrise|sunset)\b", lambda m: words[m[0]], text).replace(";", " ·")
+        return re.sub(
+            r"\b(?:Mo|Tu|We|Th|Fr|Sa|Su|PH|off|closed|sunrise|sunset)\b", lambda m: words[m[0]], text
+        ).replace(";", " ·")
 
     def rate(self, converted: dict, currency: str) -> str:
         """1 USD = 950.40 CLP, 5 Jan 2027."""

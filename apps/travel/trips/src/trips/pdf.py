@@ -39,7 +39,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from . import about, airports, country, pdf_map, photos
+from . import about, airports, country, pdf_map, photos, plugs, rates
 from .online import OnlineError
 from .words import Words
 
@@ -118,18 +118,22 @@ def make(conn: sqlite3.Connection, trip: dict, found: dict, days: list[dict], t:
     items, towns, cover = prepare(conn, found, t.lang)
     pictures = {key: photo for key, item in items.items() if (photo := photos.of(conn, item))}
     home = next((s["home_country"] for s in trip["stays"] if s["home_country"]), None)
-    facts = country.of(conn, towns, t.lang, home)
+    facts = [c | {"dollar": rates.with_dollar(conn, c["money"])} for c in country.of(conn, towns, t.lang, home)]
     return render(seen(trip, days), found, t, photos.of(conn, cover, large=True), pictures, facts)
 
 
 def prepare(conn: sqlite3.Connection, found: dict, lang: str) -> tuple[dict[str, str], list[str], str]:
-    """Read what's missing of the photos and the countries. Wikidata's items of the map's places by their key, of its
+    """Read what's missing of the photos, the countries and the rates. Wikidata's items of the map's places by their key, of its
     towns, and of the cover's photo."""
     items = {p["key"]: about.item(conn, p) for p in found["points"] if p["kind"] in about.KINDS}
     towns = [town["wikidata"] for town in about.towns(conn, found["points"]) if town["wikidata"]]
     cover = next((i for key, i in items.items() if key.startswith("destination/") and i), "") or next(iter(towns), "")
     planned = [i for key, i in items.items() if key.startswith("itinerary/")]
-    for read in (lambda: photos.update(conn, planned, cover), lambda: country.update(conn, towns, lang)):
+    for read in (
+        lambda: photos.update(conn, planned, cover),
+        lambda: country.update(conn, towns, lang),
+        lambda: rates.update_now(conn),
+    ):
         try:
             read()
         except OnlineError as e:
@@ -303,15 +307,16 @@ def _useful(trip: dict, t: Words, facts: list[dict]) -> list[Flowable]:
     parts += [
         _Weather(dated[n : n + 7], trip["weather"], t, 5 if len(dated) <= 5 else 7) for n in range(0, len(dated), 7)
     ]
-    said: list[tuple[str, str]] = []
+    said: list[tuple[str, str | list[Flowable]]] = []
     for c in facts:
         of = f" · {c['name']}" if len(facts) > 1 else ""
         numbers = [f'{_said(e["for"])} <font name="{BOLD}">{_said(e["number"])}</font>'.strip() for e in c["emergency"]]
         said += [
             (t("pdf_emergency") + of, _capital(", ".join(numbers))),
-            (t("pdf_currency") + of, _said(c["currency"])),
+            (t("pdf_currency") + of, _money(c, t)),
+            (t("pdf_plugs") + of, _plugs(c, t)),
+            (t("pdf_languages") + of, _said(", ".join(c["languages"]))),
         ]
-        said += [(t(f"pdf_{k}") + of, _said(", ".join(c[k]))) for k in ("plugs", "languages")]
     for s in trip["stays"]:
         if s["kind"] == "place" and s["difference_minutes"] is not None and s["country"] != s["home_country"]:
             of = f" · {s['place']}" if len(trip["stays"]) > 1 else ""
@@ -322,7 +327,9 @@ def _useful(trip: dict, t: Words, facts: list[dict]) -> list[Flowable]:
             (f"{t('pdf_entry')} · {n['traveler']}", _said(f"{names.get(n['country'], n['country'])}: {t.entry(n)}"))
         )
     rows = [
-        [_p(label, _style("fact", 8, SEMI, MUTED)), Paragraph(_capital(text), TEXT)] for label, text in said if text
+        [_p(label, _style("fact", 8, SEMI, MUTED)), Paragraph(_capital(it), TEXT) if isinstance(it, str) else it]
+        for label, it in said
+        if it
     ]
     if rows:
         table = Table(rows, [42 * mm, WIDTH - 42 * mm])
@@ -333,6 +340,30 @@ def _useful(trip: dict, t: Words, facts: list[dict]) -> list[Flowable]:
     if trip["entry"]:
         parts.append(_p(t("pdf_entry_source"), LABEL))
     return _section(t("pdf_useful"), parts, 3 * mm) if parts else []
+
+
+def _money(c: dict, t: Words) -> list[Flowable]:
+    """The currency, and how much it is in dollars and a dollar in it, with the day and whose the rate is."""
+    out: list[Flowable] = [_p(_capital(c["currency"]), TEXT)] if c["currency"] else []
+    if found := c.get("dollar"):
+        one = f"1 USD = {t.number(round(found['rate'], 2))} {c['money']}"
+        other = f"{t.number(found['amount'])} {c['money']} = {t.number(round(found['dollars'], 2))} USD"
+        source = f'<a href="{rates.SOURCE_PAGE}">{rates.SOURCE}</a>'
+        out.append(Paragraph(f'<font name="{SEMI}">{one}</font>  ·  <font name="{SEMI}">{other}</font>', TEXT))
+        out.append(Paragraph(t("pdf_rate", day=t.day(found["day"]), source=source), LABEL))
+    return out
+
+
+def _plugs(c: dict, t: Words) -> list[Flowable]:
+    """The mains, and each kind of socket: drawn, or its name when it's none of those with a letter."""
+    power = " / ".join(
+        f"{p['volts']:g} V" + (f" · {p['hertz']:g} Hz" if p["hertz"] else "") for p in c["power"]
+    )  # fmt: skip
+    drawn = [plugs.TYPES[p["item"]] for p in c["plugs"] if p["item"] in plugs.TYPES]
+    others = ", ".join(p["name"] for p in c["plugs"] if p["item"] not in plugs.TYPES and p["name"])
+    out: list[Flowable] = [_p(power, _style("power", 9, SEMI))] if power else []
+    out += [_Sockets(sorted(drawn)[n : n + 4], t) for n in range(0, len(drawn), 4)]
+    return [*out, _p(_capital(others), TEXT)] if others else out
 
 
 def _packing(items: list[dict]) -> list[Flowable]:
@@ -400,6 +431,25 @@ class _Summary(_Drawing):
             left = x + (5 * mm if n else 0)
             self.write(left, 7 * mm, number, BOLD, 18, most=each - 7 * mm)
             self.write(left, 2.2 * mm, what[:1].upper() + what[1:], size=8, color=MUTED, most=each - 7 * mm)
+
+
+class _Sockets(_Drawing):
+    """Up to four in a row, each with its letter and its standard."""
+
+    SIDE = 13 * mm
+
+    def __init__(self, kinds: list[tuple[str, str]], t: Words) -> None:
+        super().__init__(self.SIDE + 2 * mm, WIDTH - 42 * mm)
+        self.kinds, self.t = kinds, t
+
+    def draw(self) -> None:
+        each = self.width / 4
+        for n, (letter, standard) in enumerate(self.kinds):
+            x, beside = n * each, n * each + self.SIDE + 2 * mm
+            plugs.draw(self.canv, letter, x, 0, self.SIDE, white, FAINT, LINE, INK)
+            most = each - self.SIDE - 3 * mm
+            self.write(beside, 7.2 * mm, self.t("pdf_plug", letter=letter), SEMI, 9, most=most)
+            self.write(beside, 3.6 * mm, standard, size=6.5, color=MUTED, most=most)
 
 
 class _Pass(_Drawing):
