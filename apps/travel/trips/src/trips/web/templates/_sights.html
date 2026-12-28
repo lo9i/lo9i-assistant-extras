@@ -1,21 +1,43 @@
 {% import "_macros.html" as m %}
-{# What to visit in a town (sights.py): a click saves one, and the popup stays for more. #}
+{# What to visit in a town (sights.py), as a guide: a card opens with a click (static/guide.js), its plus saves it, and the
+   popup stays for more. #}
 {% set url = 'trips/' ~ trip_id ~ '/sights?town=' ~ (town.key | urlencode) %}
-<div id="form">
-  <h2 id="dialog-title">{{ t('sights_title', town=town.name) }}</h2>
+<div id="form" class="guide">
+  <header class="line">
+    <h2 id="dialog-title">{{ t('sights_title', town=town.name) }}</h2>
+    <span class="spacer"></span>
+    <button type="button" class="icon-button" onclick="closePanel()" title="{{ t('close') }}" aria-label="{{ t('close') }}">{{ m.icon('close') }}</button>
+  </header>
   {% if sights %}
-  <ul class="rows sights">
-    {% for s in sights %}
-    <li class="line">
-      <span class="what"><strong>{{ s.name }}</strong>{% if s.description %}<span class="text-caption" title="{{ s.description }}">{{ s.description }}</span>{% endif %}</span>
-      <span class="spacer"></span>
-      <button type="button" class="icon-button" hx-post="{{ url }}&sight={{ s.id | urlencode }}" {{ m.redraws() }} hx-disabled-elt="this" hx-on::after-request="if (event.detail.successful) sightAdded(this)" title="{{ t('sights_add') }}" aria-label="{{ t('sights_add') }}: {{ s.name }}" data-done="{{ t('sights_added') }}: {{ s.name }}" {{ 'disabled' if s.saved }}>{{ m.icon('add') }}{{ m.icon('check') }}</button>
+  {% set top = sights | selectattr('top') | list | length %}
+  <div class="filters" role="group" aria-label="{{ t('sights_filter') }}">
+    <button type="button" class="small" data-show="" aria-pressed="true">{{ t('sights_all') }} <span class="faint">{{ sights | length }}</span></button>
+    {% if top %}<button type="button" class="small" data-show="top" aria-pressed="false">{{ t('sights_top') }} <span class="faint">{{ top }}</span></button>{% endif %}
+    {% if categories | length > 1 %}{% for c in categories %}<button type="button" class="small" data-show="{{ c }}" aria-pressed="false">{{ t('cat_' ~ c) }} <span class="faint">{{ sights | selectattr('category', 'equalto', c) | list | length }}</span></button>{% endfor %}{% endif %}
+  </div>
+  <ul class="sights">
+    {% for s in sights %}{% set said = s.summary or s.description %}
+    <li class="sight" data-category="{{ s.category }}" {{ 'data-top' if s.top }}>
+      <div class="photo">{{ m.icon('spot_sight') }}{% if s.image %}<img src="{{ s.image }}" alt="" loading="lazy" decoding="async" onerror="this.remove()">{% endif %}</div>
+      <div class="what">
+        <button type="button" class="open" aria-expanded="false"><strong>{{ s.name }}</strong></button>
+        <span class="facts"><span class="pill">{{ t('cat_' ~ s.category) }}</span>{% if s.top %}<span class="pill top">{{ t('sights_must') }}</span>{% endif %}{% if s.km is not none %}<span class="text-caption num">{{ t('sights_from_hotel' if s.from_hotel else 'sights_from_centre', far=t.distance(s.km)) }}</span>{% endif %}</span>
+        {% if said %}<p class="said" {% if s.summary and s.lang and s.lang != t.lang %}lang="{{ s.lang }}"{% endif %}>{{ said }}</p>{% endif %}
+        {% set price = s.price or (t('sights_free') if s.free) %}
+        {% if s.hours or price %}<p class="text-caption when">{{ [t.hours(s.hours), price] | select | join(' · ') }}</p>{% endif %}
+        <p class="more text-caption">
+          {% if s.address %}<span>{{ s.address }}</span>{% endif %}
+          {% if s.website %}<a href="{{ s.website }}" target="_blank" rel="noopener noreferrer">{{ t('about_website') }}</a>{% endif %}
+          {% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">Wikipedia</a>{% endif %}
+          {% if s.photo %}<a href="{{ s.photo }}" target="_blank" rel="noopener noreferrer">{{ t('sights_photo') }}</a>{% endif %}
+        </p>
+      </div>
+      <button type="button" class="icon-button add" hx-post="{{ url }}&sight={{ s.id | urlencode }}" {{ m.redraws() }} hx-disabled-elt="this" hx-on::after-request="if (event.detail.successful) sightAdded(this)" title="{{ t('sights_added') if s.saved else t('sights_add') }}" aria-label="{{ t('sights_added') if s.saved else t('sights_add') }}: {{ s.name }}" data-done="{{ t('sights_added') }}: {{ s.name }}" {{ 'disabled' if s.saved }}>{{ m.icon('add') }}{{ m.icon('check') }}</button>
     </li>
     {% endfor %}
   </ul>
-  <p class="text-caption">{{ t('about_from', source='Wikivoyage, Wikidata, OpenStreetMap') }}</p>
+  <p class="text-caption">{{ t('about_from', source='Wikipedia, Wikivoyage (CC BY-SA), Wikimedia Commons, Wikidata, OpenStreetMap') }}</p>
   {% elif error %}<p class="error">{{ error }}</p>
   {% elif sights is not none %}<p class="text-caption">{{ t('sights_none') }}</p>
   {% else %}<p class="text-caption" hx-get="{{ url }}&read=true" hx-trigger="load" hx-target="#panel" hx-swap="innerHTML">{{ t('sights_reading') }}</p>{% endif %}
-  <div class="buttons"><span class="spacer"></span><button type="button" class="ghost small" onclick="closePanel()">{{ t('close') }}</button></div>
 </div>

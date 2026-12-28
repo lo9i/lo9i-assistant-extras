@@ -19,6 +19,7 @@ from . import (
     rates,
     service,
     share,
+    sights,
     status,
     stays,
     todos,
@@ -107,6 +108,19 @@ def update(conn: sqlite3.Connection, id: str, search: places.Search = places.ask
     return changed
 
 
+def prepare(conn: sqlite3.Connection, id: str, lang: str | None = None) -> None:
+    """What to visit in the trip's towns (sights.py), read before it's opened."""
+    lang = lang or language(db.setting(conn, "language"))
+    trip = service.get_trip(conn, id)
+    if trip["phase"] == "past":
+        return
+    for town in about.towns(conn, places.trip_map(conn, trip)["points"]):
+        try:
+            sights.update(conn, town, lang, again=False)
+        except OnlineError as e:
+            log.warning("Reading what to visit in %s: %s", town["name"], e)
+
+
 def update_coming(conn: sqlite3.Connection, today: date | None = None) -> None:
     """The trip going on and the ones to come soon, with their places on the map."""
     last = ((today or date.today()) + AHEAD).isoformat()
@@ -117,3 +131,4 @@ def update_coming(conn: sqlite3.Connection, today: date | None = None) -> None:
             except OnlineError as e:
                 log.warning("Looking up the places of %s: %s", trip["id"], e)
             update(conn, trip["id"])
+            prepare(conn, trip["id"])

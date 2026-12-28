@@ -422,6 +422,12 @@ def _trip_routes(app: FastAPI) -> None:
         with _db() as conn:
             return JSONResponse({"changed": view.update(conn, id, lang=_words(request).lang)})
 
+    @app.post("/trips/{id}/prepare", status_code=204)
+    def prepare(request: Request, id: str) -> None:
+        """Read what to visit in its towns, so it's there when it's opened."""
+        with _db() as conn:
+            view.prepare(conn, id, _words(request).lang)
+
     @app.get("/trips/{id}/edit", response_class=HTMLResponse)
     def edit(request: Request, id: str) -> HTMLResponse:
         with _db() as conn:
@@ -638,6 +644,7 @@ def _more_routes(app: FastAPI) -> None:
         t = _words(request)
         with _db() as conn:
             trip = service.get_trip(conn, id)
+            points = places.trip_map(conn, trip)["points"]
             where = town_of(conn, trip, town)
             error = None
             if read:
@@ -645,8 +652,11 @@ def _more_routes(app: FastAPI) -> None:
                     sights.update(conn, where, t.lang)
                 except OnlineError:
                     error = TripsError(t("sights_unread"))
-            found = sights.of(conn, trip, where, t.lang)
-        ctx = {"trip_id": id, "town": where, "sights": found, "read": read}
+            found = sights.of(conn, trip, where, t.lang, points)
+        there = [s["category"] for s in found or ()]
+        # Those with more to see first.
+        categories = sorted(dict.fromkeys(there), key=lambda c: (c == "other", -there.count(c)))
+        ctx = {"trip_id": id, "town": where, "sights": found, "categories": categories, "read": read}
         return _panel(request, "_sights.html", {}, error, **ctx)
 
     @app.post("/trips/{id}/sights", response_class=HTMLResponse)

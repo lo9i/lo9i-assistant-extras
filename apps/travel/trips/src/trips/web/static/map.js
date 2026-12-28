@@ -307,6 +307,8 @@
       } catch {
         // It's shown as it was, and asked for again the next time.
       }
+      // Nobody waits for it: what to visit in its towns is there when it's opened (sights.py).
+      fetch(`${url}/prepare`, { method: "POST", headers: { "X-Trips-Language": document.documentElement.lang } }).catch(() => {});
       if (!box.isConnected || !(looked || changed)) return;
       if (changed) draw(layer, data);
       await htmx.ajax("GET", url, { target: "#stays", select: "#stays", swap: "outerHTML" });

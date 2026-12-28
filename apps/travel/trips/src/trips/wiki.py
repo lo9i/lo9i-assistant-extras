@@ -26,9 +26,9 @@ def get(url: str, params: dict[str, Any] | None = None) -> dict:
     return found
 
 
-def _by_each(items: list[str]) -> list[str]:
+def _by_each(items: list[str], each: int = EACH) -> list[str]:
     items = list(dict.fromkeys(items))
-    return ["|".join(items[i : i + EACH]) for i in range(0, len(items), EACH)]
+    return ["|".join(items[i : i + each]) for i in range(0, len(items), each)]
 
 
 def entities(ids: list[str], props: str) -> dict[str, dict]:
@@ -43,6 +43,43 @@ def entities(ids: list[str], props: str) -> dict[str, dict]:
 def description(entity: dict, lang: str) -> str:
     said = entity.get("descriptions") or {}
     return (said.get(lang) or {}).get("value", "")
+
+
+def title(entity: dict, site: str) -> str:
+    return ((entity.get("sitelinks") or {}).get(site) or {}).get("title", "")
+
+
+def intros(lang: str, titles: list[str]) -> dict[str, dict]:
+    """How Wikipedia's articles by those titles start (`summary`, `url`, `lang`), with their picture: `image`, small, and
+    `photo`, its page, which says whose it is."""
+    found = {}
+    # It gives the start of 20 at once, at most.
+    for some in _by_each(titles, 20):
+        params = {"action": "query", "titles": some, "prop": "extracts|pageimages", "exintro": 1, "explaintext": 1,
+                  "exlimit": 20, "piprop": "thumbnail|name", "pithumbsize": 330, "pilimit": 50, "pilicense": "free",
+                  "format": "json", "formatversion": 2}  # fmt: skip
+        for page in get(f"https://{lang}.wikipedia.org/w/api.php", params).get("query", {}).get("pages", ()):
+            image, name = (page.get("thumbnail") or {}).get("source", ""), page.get("pageimage", "")
+            found[page["title"]] = {
+                "summary": " ".join(page.get("extract", "").replace("\u200b", "").split()),
+                "url": f"https://{lang}.wikipedia.org/wiki/{quote(page['title'].replace(' ', '_'))}",
+                "lang": lang,
+                "image": image,
+                "photo": f"https://commons.wikimedia.org/wiki/File:{quote(name)}" if image and name else "",
+            }
+    return found
+
+
+def picture(entity: dict) -> dict:
+    """Wikidata's picture (P18), as `intros` gives them; {} without one."""
+    for claim in (entity.get("claims") or {}).get("P18", ()):
+        if name := claim["mainsnak"].get("datavalue", {}).get("value"):
+            file = quote(name.replace(" ", "_"))
+            return {
+                "image": f"https://commons.wikimedia.org/wiki/Special:FilePath/{file}?width=330",
+                "photo": f"https://commons.wikimedia.org/wiki/File:{file}",
+            }
+    return {}
 
 
 def located(entity: dict) -> tuple[float, float] | None:

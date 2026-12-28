@@ -225,6 +225,27 @@ TEXTS = {
         "sights_reading": "Finding what to visit…",
         "sights_none": "Nothing found to visit here.",
         "sights_unread": "It couldn't be looked up now; try again in a while.",
+        "sights_all": "All",
+        "sights_top": "Not to miss",
+        "sights_must": "Must see",
+        "sights_filter": "Categories",
+        "sights_from_hotel": "{far} from the hotel",
+        "sights_from_centre": "{far} from the centre",
+        "sights_free": "Free",
+        "sights_photo": "Photo",
+        "cat_museum": "Museum",
+        "cat_viewpoint": "Viewpoint",
+        "cat_church": "Church",
+        "cat_market": "Market",
+        "cat_culture": "Culture",
+        "cat_park": "Park",
+        "cat_beach": "Beach",
+        "cat_square": "Square",
+        "cat_building": "Building",
+        "cat_area": "Area",
+        "cat_monument": "Monument",
+        "cat_fun": "Family fun",
+        "cat_other": "Attraction",
         "sights_add": "Save",
         "sights_added": "Saved",
         "details": "Details",
@@ -598,6 +619,27 @@ TEXTS = {
         "sights_reading": "Buscando qué visitar…",
         "sights_none": "No se encontró nada para visitar acá.",
         "sights_unread": "No se pudo buscar ahora; prueba de nuevo en un rato.",
+        "sights_all": "Todo",
+        "sights_top": "Imperdibles",
+        "sights_must": "Imperdible",
+        "sights_filter": "Categorías",
+        "sights_from_hotel": "a {far} del hotel",
+        "sights_from_centre": "a {far} del centro",
+        "sights_free": "Gratis",
+        "sights_photo": "Foto",
+        "cat_museum": "Museo",
+        "cat_viewpoint": "Mirador",
+        "cat_church": "Iglesia",
+        "cat_market": "Mercado",
+        "cat_culture": "Cultura",
+        "cat_park": "Parque",
+        "cat_beach": "Playa",
+        "cat_square": "Plaza",
+        "cat_building": "Edificio",
+        "cat_area": "Paseo o barrio",
+        "cat_monument": "Monumento",
+        "cat_fun": "Diversión",
+        "cat_other": "Atracción",
         "sights_add": "Guardar",
         "sights_added": "Guardado",
         "details": "Detalles",
@@ -780,10 +822,10 @@ OSM_TYPES = {
 }  # fmt: skip
 # How OpenStreetMap writes opening hours: "Mo-Fr 09:00-18:00; PH off".
 HOURS = {
-    "en": dict(zip("Mo Tu We Th Fr Sa Su PH off closed".split(),
-                   [*WEEKDAYS["en"], "holidays", "closed", "closed"], strict=True)),
-    "es": dict(zip("Mo Tu We Th Fr Sa Su PH off closed".split(),
-                   [*WEEKDAYS["es"], "feriados", "cerrado", "cerrado"], strict=True)),
+    "en": dict(zip("Mo Tu We Th Fr Sa Su PH off closed sunrise sunset".split(),
+                   [*WEEKDAYS["en"], "holidays", "closed", "closed", "sunrise", "sunset"], strict=True)),
+    "es": dict(zip("Mo Tu We Th Fr Sa Su PH off closed sunrise sunset".split(),
+                   [*WEEKDAYS["es"], "feriados", "cerrado", "cerrado", "amanecer", "atardecer"], strict=True)),
 }  # fmt: skip
 
 
@@ -1047,6 +1089,12 @@ class Words:
             return self("entry_free", days=str(note["days"])) if note["days"] else self("entry_free_open")
         return self(f"entry_{note['needs']}")
 
+    def distance(self, km: float) -> str:
+        if km < 0.975:
+            return f"{max(50, round(km * 20) * 50)} m"
+        text = f"{km:.1f}" if km < 10 else str(round(km))
+        return f"{text.replace('.', ',') if self.lang == 'es' else text} km"
+
     def osm_type(self, type: str) -> str:
         return OSM_TYPES[self.lang].get(type, "")
 
@@ -1055,7 +1103,7 @@ class Words:
         if text.strip() == "24/7":
             return "Siempre abierto" if self.lang == "es" else "Always open"
         words = HOURS[self.lang]
-        return re.sub(r"\b(?:Mo|Tu|We|Th|Fr|Sa|Su|PH|off|closed)\b", lambda m: words[m[0]], text).replace(";", " ·")
+        return re.sub(r"\b(?:Mo|Tu|We|Th|Fr|Sa|Su|PH|off|closed|sunrise|sunset)\b", lambda m: words[m[0]], text).replace(";", " ·")
 
     def rate(self, converted: dict, currency: str) -> str:
         """1 USD = 950.40 CLP, 5 Jan 2027."""

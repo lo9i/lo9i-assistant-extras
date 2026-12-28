@@ -1,5 +1,7 @@
-"""What to visit in a town of the trip: what Wikivoyage lists or names under "See", and the attractions and museums
-OpenStreetMap has near it, those most written about first. Read when it's opened, and kept."""
+"""What to visit in a town of the trip, as a guide: what Wikivoyage lists or names under "See", and the attractions and
+museums OpenStreetMap has near it, the best known first. Each with what Wikipedia says of it in the page's language and
+its picture, its category, and its hours, price and website when they're known. Read before it's opened (view.py's
+prepare), and kept."""
 
 import re
 import sqlite3
@@ -19,6 +21,11 @@ AROUND_M = 6000
 FAR_KM = 30
 SAME_KM = 0.15
 MOST = 30
+# How many are not to be missed, at most, and in how many Wikipedias (_fame) one is to be so.
+TOP = 6
+TOP_FAME = 8
+# One Wikivoyage lists counts as this many Wikipedias more: a traveler chose it.
+LISTED = 6
 KINDS = "attraction|museum|viewpoint|gallery|zoo|aquarium|theme_park"
 
 _SEE = re.compile(
@@ -28,23 +35,58 @@ _LISTING = re.compile(r"\{\{\s*(?:see|do|ver|hacer|listing|listado)\s*\|", re.I)
 _BOLD = re.compile(r"^\*+\s*'''(.+?)'''\s*[-–—:,.]*\s*(.*)$", re.M)
 _ARTICLE = re.compile(r"\[\[:?w:(?:(?:es|en):)?([^|\]#]+)[^\]]*\]\]")
 
+# What a name or a description says it is.
+CATEGORIES = (
+    ("museum", r"museo|museum|galeria|gallery|pinacoteca"),
+    ("viewpoint", r"mirador|viewpoint|lookout|observation deck"),
+    ("church", r"iglesia|catedral|basilica|santuario|templo|church|cathedral|sanctuary|temple|mosque|synagogue"),
+    ("market", r"mercado|feria|market"),
+    ("culture", r"teatro|centro cultural|anfiteatro|biblioteca|theatre|theater|cultural cent|opera|library"),
+    ("park", r"parque|jardin|cerro|reserva|zona preservada|park|garden|hill|nature reserve"),
+    ("beach", r"playa|balneario|beach"),
+    ("square", r"plaza|square"),
+    ("building", r"palacio|castillo|casa|casona|edific|torre|rascacielos|palace|castle|house|building|tower"),
+    ("area", r"barrio|distrito|paseo|calle|neighbou?rhood|district|street"),
+    ("monument", r"monumento a|estatua|escultura|fuente|memorial|statue|sculpture|fountain"),
+)
+_IS_A = re.compile(r"\b(?:es|fue|is|was)\s+(?:un|una|el|la|uno|a|an|the|one)\s+(\S+(?:\s+\S+)?)", re.I)
+_TAGS = {
+    "museum": "museum", "gallery": "museum", "viewpoint": "viewpoint", "zoo": "fun", "aquarium": "fun",
+    "theme_park": "fun", "place_of_worship": "church", "marketplace": "market", "theatre": "culture",
+    "arts_centre": "culture", "park": "park", "garden": "park", "peak": "park", "beach": "beach",
+}  # fmt: skip
+
 _reading = threading.Lock()
 
 
-def of(conn: sqlite3.Connection, trip: dict, town: dict, lang: str) -> list[dict] | None:
-    """What's kept for a town, each with whether it's `saved` in the trip; None when it wasn't read yet."""
+def of(conn: sqlite3.Connection, trip: dict, town: dict, lang: str, points: list[dict] = ()) -> list[dict] | None:
+    """What's kept for a town, each with whether it's `saved` in the trip and how far it is (`km`) from the hotel there,
+    by the map's `points`, or without one from the centre (`from_hotel`); None when it wasn't read yet."""
     found = known(conn, _key(town, lang))
-    return None if found is None else [s | {"saved": _saved(trip, s)} for s in found["sights"]]
+    if found is None:
+        return None
+    centre = (town["lat"], town["lon"])
+    hotels = [(p["lat"], p["lon"]) for p in points if p["kind"] == "hotel"]
+    hotel = min((h for h in hotels if places.km(h, centre) <= FAR_KM), key=lambda h: places.km(h, centre), default=None)
+    return [
+        s | {
+            "saved": _saved(trip, s),
+            "km": None if s["lat"] is None else places.km((s["lat"], s["lon"]), hotel or centre),
+            "from_hotel": hotel is not None,
+        }
+        for s in found["sights"]
+    ]  # fmt: skip
 
 
-def update(conn: sqlite3.Connection, town: dict, lang: str) -> None:
-    """Raises OnlineError when neither could be read."""
+def update(conn: sqlite3.Connection, town: dict, lang: str, again: bool = True) -> None:
+    """Raises OnlineError when neither could be read. `again`: though it just failed, for who's waiting for it."""
     key = _key(town, lang)
     with _reading:
         before = known(conn, key)
         lasts = LASTS_IN_PART if before and before["in_part"] else LASTS
-        # Asked for by the user: one that just failed is tried again.
-        conn.execute("DELETE FROM kept WHERE key = ?", (f"tried:{key}",))
+        if again:
+            with conn:
+                conn.execute("DELETE FROM kept WHERE key = ?", (f"tried:{key}",))
         refresh(conn, key, lasts, lambda: find(town, lang))
 
 
@@ -62,7 +104,7 @@ def save(conn: sqlite3.Connection, trip: dict, town: dict, id: str, lang: str) -
 
 
 def _key(town: dict, lang: str) -> str:
-    return f"sights:{lang}:{town['id']}"
+    return f"guide:{lang}:{town['id']}"
 
 
 def _saved(trip: dict, sight: dict) -> bool:
@@ -98,7 +140,7 @@ def find(town: dict, lang: str) -> dict:
     except OnlineError as e:
         failed.append(e)
     try:
-        mapped = _in_openstreetmap(town)
+        mapped = _in_openstreetmap(town, [s["wikidata"] for s in listed if s["wikidata"]])
     except OnlineError as e:
         failed.append(e)
     if len(failed) == 2:
@@ -107,15 +149,18 @@ def find(town: dict, lang: str) -> dict:
         sights = _put_together(town, lang, listed, mapped)
     except OnlineError as e:
         failed.append(e)
-        sights = listed + mapped
+        sights = [s for s in listed + mapped if s["listed"] or s["wikidata"]]
     for s in sights:
         s["id"] = s["wikidata"] or s["osm"] or _named(s["name"])
-        s.pop("listed", None)
+        s["category"] = _category(s)
+        del s["listed"]
     return {"sights": list({s["id"]: s for s in reversed(sights[:MOST])}.values())[::-1], "in_part": bool(failed)}
 
 
 def _sight(name: str, source: str, **more: object) -> dict:
-    empty = {"description": "", "address": "", "lat": None, "lon": None, "osm": "", "wikidata": "", "listed": False}
+    empty = {"description": "", "address": "", "lat": None, "lon": None, "osm": "", "wikidata": "", "listed": False,
+             "category": "", "hours": "", "price": "", "free": False, "website": "", "summary": "", "url": "",
+             "lang": "", "image": "", "photo": "", "top": False}  # fmt: skip
     return {"name": name, "source": source} | empty | more
 
 
@@ -130,6 +175,9 @@ def _in_wikivoyage(town: dict, lang: str) -> list[dict]:
         if not section:
             continue
         found, rest = listings(section[1], town["name"])
+        for s in found:
+            # What it says is the summary until Wikipedia has more, in the language it's in.
+            s |= {"summary": s["description"], "description": "", "lang": code}
         # Guides of big cities tell about their sights in a text, with links to Wikipedia.
         names = [n.strip().replace("_", " ") for n in _ARTICLE.findall(rest)]
         for item in wiki.items(code, names) if names else ():
@@ -170,7 +218,9 @@ def listings(text: str, town: str) -> tuple[list[dict], str]:
             _sight(
                 name, "Wikivoyage", listed=True, description=said, **at,
                 address=address if plain(town) in plain(address) else ", ".join(filter(None, (address, town))),
-                wikidata=item if re.fullmatch(r"Q\d+", item) else "",
+                wikidata=item if re.fullmatch(r"Q\d+", item) else "", website=_link(fields.get("url", "")),
+                hours=clean(fields.get("hours") or fields.get("horario") or ""),
+                price=clean(fields.get("price") or fields.get("precio") or ""),
             )
         )  # fmt: skip
     for name, said in _BOLD.findall(rest):
@@ -210,13 +260,19 @@ def clean(text: str) -> str:
     return " ".join(re.sub(r"'{2,}", "", text).replace("&nbsp;", " ").split())
 
 
-def _in_openstreetmap(town: dict) -> list[dict]:
-    """Those with something written about them, and the museums."""
-    near = f"(around:{AROUND_M},{town['lat']:.5f},{town['lon']:.5f})[name]"
-    query = (
-        f'[out:json][timeout:15];(nwr{near}[wikidata][tourism~"^({KINDS})$"];nwr{near}[tourism=museum];);'
-        "out center tags 200;"
-    )
+def _link(url: str) -> str:
+    """Anyone writes them there: only an address of the web is a link."""
+    return url if re.match(r"https?://[^\s\"<>]+$", url) else ""
+
+
+def _in_openstreetmap(town: dict, listed: list[str]) -> list[dict]:
+    """Those with something written about them, all its museums, and those of Wikidata's ids `listed` elsewhere."""
+    near = f"nwr(around:{AROUND_M},{town['lat']:.5f},{town['lon']:.5f})[name]"
+    wanted = [f'[wikidata][tourism~"^({KINDS})$"]', "[tourism=museum]", '[wikidata][leisure~"^(park|garden)$"]',
+              '[wikidata][natural~"^(peak|beach)$"]', '[wikidata][historic~"^(monument|castle|ruins)$"]']  # fmt: skip
+    if listed:
+        wanted.append(f'[wikidata~"^({"|".join(listed[:60])})$"]')
+    query = f"[out:json][timeout:15];({''.join(f'{near}{w};' for w in wanted)});out center tags 400;"
     try:
         found = read(OVERPASS, {"data": query}).json()["elements"]
     except (ValueError, KeyError) as e:
@@ -230,37 +286,88 @@ def _in_openstreetmap(town: dict) -> list[dict]:
             _sight(
                 tags["name"], "OpenStreetMap", address=", ".join(filter(None, (street, town["name"]))),
                 lat=at["lat"], lon=at["lon"], osm=f"{e['type'][0].upper()}{e['id']}",
-                wikidata=item if re.fullmatch(r"Q\d+", item) else "",
+                wikidata=item if re.fullmatch(r"Q\d+", item) else "", hours=tags.get("opening_hours", ""),
+                website=_link(tags.get("website") or tags.get("contact:website") or ""), price=tags.get("charge", ""),
+                free=tags.get("fee") == "no",
+                category=next((_TAGS[v] for k in ("tourism", "amenity", "leisure", "natural")
+                               if (v := tags.get(k)) in _TAGS), ""),
             )
         )  # fmt: skip
     return sights
 
 
 def _put_together(town: dict, lang: str, listed: list[dict], mapped: list[dict]) -> list[dict]:
-    """Each once, with where it is and what it is; Wikivoyage's listings first, then the ones in more Wikipedias."""
+    """Each once, with where it is and what it is, the best known first."""
     found: list[dict] = []
     for s in listed + mapped:
         same = next((f for f in found if _same(f, s)), None)
         if same is None:
             found.append(s)
             continue
-        for k in ("lat", "lon", "osm", "wikidata", "description"):
-            same[k] = same[k] if same[k] not in (None, "") else s[k]
+        for k in ("lat", "lon", "osm", "wikidata", "category", "hours", "price", "free", "website"):
+            same[k] = same[k] if same[k] not in (None, "", False) else s[k]
     items = wiki.entities([s["wikidata"] for s in found if s["wikidata"]], "sitelinks|descriptions")
-    lost = [s["wikidata"] for s in found if s["wikidata"] and s["lat"] is None]
-    where = wiki.entities(lost, "claims") if lost else {}
-    for s in found:
-        item = items.get(s["wikidata"], {})
-        s["description"] = s["description"] or wiki.description(item, lang)
-        if s["lat"] is None and (at := wiki.located(where.get(s["wikidata"], {}))):
-            s["lat"], s["lon"] = at
     # A place with a guide of its own that's only named in this one is a district or another town.
-    found = [s for s in found if s["listed"] or s["osm"] or not _guided(items.get(s["wikidata"], {}))]
+    found = [s for s in found if s["listed"] or s["category"] or not _guided(items.get(s["wikidata"], {}))]
     centre = (town["lat"], town["lon"])
+    fame = {id(s): _fame(items.get(s["wikidata"], {})) + LISTED * s["listed"] for s in found}
+    # Some more than are shown: those too far, or that nobody says anything about, are still to be left out.
+    found = sorted(found, key=lambda s: -fame[id(s)])[: MOST + 15]
+    claims = wiki.entities([s["wikidata"] for s in found if s["wikidata"]], "claims")
+    for s in found:
+        at = wiki.located(claims.get(s["wikidata"], {}))
+        if s["wikidata"] and s["source"] == "OpenStreetMap" and not (at and places.km(at, centre) <= FAR_KM):
+            # In OpenStreetMap a mausoleum may say it's who's in it, and a garden its plant: that isn't about the place.
+            s["wikidata"], fame[id(s)] = "", 0
+    found.sort(key=lambda s: -fame[id(s)])
+    _tell(found, items, claims, lang)
     found = [s for s in found if s["lat"] is None or places.km((s["lat"], s["lon"]), centre) <= FAR_KM]
-    return sorted(
-        found, key=lambda s: (not s["listed"], -len(items.get(s["wikidata"], {}).get("sitelinks") or ()))
-    )  # fmt: skip
+    found = [s for s in found if s["listed"] or s["summary"] or s["image"] or s["hours"] or s["website"]]
+    for s in found[:TOP]:
+        s["top"] = fame[id(s)] >= TOP_FAME and bool(s["summary"])
+    return found
+
+
+def _fame(item: dict) -> int:
+    return sum(site.endswith("wiki") and site != "commonswiki" for site in item.get("sitelinks") or ())
+
+
+def _tell(found: list[dict], items: dict[str, dict], claims: dict[str, dict], lang: str) -> None:
+    """What Wikipedia says of each and its picture, in the other language only when nothing's said in this one; and from
+    Wikidata where it is, its few words and its picture, when there's none better."""
+    for code in (lang, wiki.OTHER[lang]):
+        title = {id(s): wiki.title(items.get(s["wikidata"], {}), f"{code}wiki") for s in found}
+        lacking = [s for s in found if title[id(s)] and not (s["url"] and s["image"])]
+        intros = wiki.intros(code, [title[id(s)] for s in lacking]) if lacking else {}
+        for s in lacking:
+            told = intros.get(title[id(s)], {})
+            if told.get("summary") and not s["url"] and (code == lang or s["lang"] != lang or not s["summary"]):
+                s |= {k: told[k] for k in ("summary", "url", "lang")}
+            if told.get("image") and not s["image"]:
+                s |= {k: told[k] for k in ("image", "photo")}
+    for s in found:
+        s["description"] = wiki.description(items.get(s["wikidata"], {}), lang)
+        item = claims.get(s["wikidata"], {})
+        if s["lat"] is None and (at := wiki.located(item)):
+            s["lat"], s["lon"] = at
+        if not s["image"]:
+            s |= wiki.picture(item)
+
+
+def _category(sight: dict) -> str:
+    """By OpenStreetMap's tags, else by its name, by Wikidata's few words or by what its article starts saying it is."""
+    named = _says(sight["name"])
+    # Some churches are there as museums, and squares as parks.
+    if sight["category"] and named not in ("church", "square"):
+        return sight["category"]
+    is_a = _IS_A.search(sight["summary"][:250])
+    return named or _says(sight["description"]) or _says(is_a[1] if is_a else "") or "other"
+
+
+def _says(text: str) -> str:
+    """The category of the first of its words that has one: the "Palacio de Cerro Castillo" is a palace, not a hill."""
+    found = [(m.start(), c) for c, words in CATEGORIES if (m := re.search(rf"\b(?:{words})", plain(text)))]
+    return min(found, default=(0, ""))[1]
 
 
 def _guided(item: dict) -> bool:
@@ -270,8 +377,14 @@ def _guided(item: dict) -> bool:
 def _same(a: dict, b: dict) -> bool:
     if a["wikidata"] and b["wikidata"]:
         return a["wikidata"] == b["wikidata"]
-    if _named(a["name"]) != _named(b["name"]):
-        return False
+    names = [_named(s["name"]).split() for s in (a, b)]
+    if names[0] != names[1]:
+        # "Museo Palacio Vergara" is the "Museo de Bellas Artes Palacio Vergara" at its door.
+        few, many = sorted((set(n) for n in names), key=len)
+        return (
+            len(few) > 1 and few < many and None not in (a["lat"], b["lat"])
+            and places.km((a["lat"], a["lon"]), (b["lat"], b["lon"])) < SAME_KM
+        )  # fmt: skip
     return a["lat"] is None or b["lat"] is None or places.km((a["lat"], a["lon"]), (b["lat"], b["lon"])) < SAME_KM
 
 
