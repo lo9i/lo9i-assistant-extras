@@ -45,7 +45,7 @@ from typing import Annotated, Any
 from urllib.parse import quote, urlencode, urlsplit
 
 from fastapi import Depends, FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
@@ -130,6 +130,17 @@ Text = Annotated[str, Form()]
 
 def _words(request: Request) -> Words:
     return Words(request.query_params.get("lang") or request.cookies.get(LANG_COOKIE) or "")
+
+
+def ask_context_text(project: dict) -> str:
+    """The project picked, for the assistant: enough to know which it is; its tools have the rest. Never its
+    environment, whose variables may be secret, nor its remote, which may carry a login."""
+    lines = [f"The project picked on the Projects page: {project['name']}.", f"Folder: {project['path']}."]
+    if project["github_repo"]:
+        lines.append(f"GitHub repository: {project['github_repo']}.")
+    if project["jira_project"]:
+        lines.append(f"Jira project: {project['jira_project']}.")
+    return "\n".join(lines)
 
 
 def _render(request: Request, template: str, **ctx: Any) -> HTMLResponse:
@@ -375,6 +386,11 @@ def _routes(app: FastAPI) -> None:
         project = _row(store.get(conn, name))
         response = _render(request, "_project_detail.html", project=project, projects=True)
         return _remember(request, response, project["name"])
+
+    @app.get("/ask-context", response_class=PlainTextResponse)
+    def ask_context(conn: Conn, p: str) -> str:
+        """Sent with a question from lo9i's Ask card (ask.js, lo9i's docs/ask-card.md)."""
+        return ask_context_text(store.get(conn, p))
 
     @app.get("/new", response_class=HTMLResponse)
     def new(request: Request) -> HTMLResponse:

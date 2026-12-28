@@ -62,6 +62,26 @@ def test_the_table_shows_each_project_with_its_git_state(client, db, repo, tmp_p
     assert 'ondblclick="openProject(this)"' in rows[0] and 'onclick="pick(this)"' in rows[0]
 
 
+def test_the_ask_card_knows_the_picked_project(client, repo):
+    empty = client.get("/").text
+    assert 'src="/_lo9i/ask-card.js"' in empty and "static/ask.js?v=" in empty and "data-project=" not in empty
+    links = {"github_repo": "me/app", "jira_project": "DA", "environment": "TOKEN=hush"}
+    client.post("/new", data={"name": "My App", "path": str(repo), **links})
+    client.post("/new", data={"name": "Plain", "path": str(repo), "remote": "https://me:hush@example.com/x.git"})
+    for place, params in (("/", {"p": "My App"}), ("/project", {"name": "My App"}), ("/details", {"p": "My App"})):
+        assert 'id="detail" data-project="My App"' in client.get(place, params=params).text
+    context = client.get("/ask-context", params={"p": "My App"}).text
+    assert context.splitlines() == [
+        "The project picked on the Projects page: My App.",
+        f"Folder: {repo}.",
+        "GitHub repository: me/app.",
+        "Jira project: DA.",
+    ]
+    plain = client.get("/ask-context", params={"p": "Plain"}).text
+    assert "GitHub" not in plain and "Jira" not in plain and "hush" not in plain
+    assert client.get("/ask-context", params={"p": "nope"}).status_code == 404
+
+
 def test_adding_checks_the_form_and_refreshes_the_page(client, db, repo, tmp_path):
     choose = client.get("/new").text
     assert 'onclick="pickRepo(this)"' in choose and 'hx-get="new/create"' in choose

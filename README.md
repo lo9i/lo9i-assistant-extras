@@ -290,7 +290,8 @@ it writes is in lo9i's `docs/plugin-checks.md`. claude-code, telegram and contac
 
 A plugin's page can offer lo9i's Ask card, whose questions go to the assistant in that page's own conversation with a
 short text of what the page shows: include `/_lo9i/ask-card.js` and call `lo9i.offerAsk({ about, getContext })`, as in
-lo9i's `docs/ask-card.md`. lo9i draws it, a tab at the page's edge, the same on every page. trips, hosts and wifi-radar do.
+lo9i's `docs/ask-card.md`. lo9i draws it, a tab at the page's edge, the same on every page. trips, hosts,
+wifi-radar and projects do.
 
 Its cards can be moved and resized as lo9i's Home's, with the layout kept in lo9i: include `/_lo9i/cards.js` and call
 `lo9i.cards({ grid, key })`, as in lo9i's `docs/page-cards.md`. trips, expenses and wifi-radar do.
