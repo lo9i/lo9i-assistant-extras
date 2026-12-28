@@ -17,13 +17,14 @@
       <div class="stack">
         {% include "_timeline.html" %}
         {% include "_spots.html" %}
-        {% include "_packing.html" %}
       </div>
       <div class="stack">
         {% include "_bookings.html" %}
         {% include "_budget.html" %}
-        {% include "_travelers.html" %}
       </div>
+      {# Side by side under both columns, a half each. #}
+      {% include "_packing.html" %}
+      {% include "_travelers.html" %}
     </div>
   </div>
   {% else %}
