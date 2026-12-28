@@ -822,10 +822,12 @@ def _more_routes(app: FastAPI) -> None:
                 trip, data = _pdf(conn, id, t)
                 mail.send(trip, data, to, note, t)
             except (ValidationError, OnlineError) as e:
+                unsure = isinstance(e, mail.UnsureError)
                 error = e if isinstance(e, ValidationError) else TripsError(t("share_not_sent", why=str(e)))
                 people = [{"name": a, "address": a, "picked": True} for a in picked]
-                return sharing(request, conn, id, {"typed": typed, "note": note, "people": people}, error)
-            return _saved(request, conn, id, "share_sent", to=", ".join(to))
+                v = {"typed": typed, "note": note, "people": people, "unsure": unsure}
+                return sharing(request, conn, id, v, TripsError(t("share_unsure")) if unsure else error)
+        return _panel(request, "_share_sent.html", {}, to=to)
 
     @app.get("/trips/{id}/share/file")
     def shared_file(request: Request, id: str) -> Response:

@@ -9,8 +9,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from . import service
-from .online import call
+from .online import OnlineError, call
 from .service import ValidationError
 from .words import Words
 
@@ -20,6 +22,10 @@ FOUND = 6
 _ADDRESS = re.compile(r"[^\s@,;:<>()\"\\]+@[^\s@,;:<>()\"\\]+\.[^\s@,;:<>()\"\\]+")
 
 Call = Callable[[str, str, dict[str, Any]], dict[str, Any]]
+
+
+class UnsureError(OnlineError):
+    """Nobody said how it went in time: it may have been sent."""
 
 
 def find(names: list[str], calling: Call | None = None) -> list[dict]:
@@ -53,7 +59,7 @@ def addresses(picked: list[str], typed: str) -> list[str]:
 
 
 def send(trip: dict, pdf: bytes, to: list[str], note: str, t: Words, calling: Call | None = None) -> None:
-    """Raises OnlineError when it wasn't sent."""
+    """Raises OnlineError when it wasn't sent, and UnsureError when it may have been."""
     about = f"{trip['name']} ({days})" if (days := t.days(trip["start_date"], trip["end_date"])) else trip["name"]
     body = "\n\n".join(p for p in (note.strip(), t("mail_body", trip=about)) if p)
     folder = Path(tempfile.mkdtemp(prefix="sending-", dir=Path(os.environ["TRIPS_DB"]).parent))
@@ -62,6 +68,11 @@ def send(trip: dict, pdf: bytes, to: list[str], note: str, t: Words, calling: Ca
         file.write_bytes(pdf)
         email = {"to": to, "subject": " ".join(about.split())[:200], "body": body, "attachments": [str(file)]}
         (calling or call)("lo9i", "send_email", email)
+    except OnlineError as e:
+        # lo9i got it and took too long to answer (504), or this end stopped waiting (online.call keeps why behind it).
+        if e.status == 504 or isinstance(e.__context__, httpx.ReadTimeout):
+            raise UnsureError(str(e), e.status) from e
+        raise
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 

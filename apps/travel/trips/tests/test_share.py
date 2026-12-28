@@ -1,13 +1,13 @@
 import io
-import json
 from pathlib import Path
 
+import httpx
 import pytest
-from helpers import FLIGHT, HOTEL
 from PIL import Image
 from starlette.testclient import TestClient
 
-from trips import mail, pdf, service, share
+from helpers import FLIGHT, HOTEL
+from trips import mail, online, pdf, service, share
 from trips.online import OnlineError
 from trips.web.app import create_app, shared_page
 
@@ -144,8 +144,8 @@ def test_the_pdf_is_sent_to_those_picked_and_typed(conn, chile, tiles, lo9i, pat
     [email] = lo9i["sent"]
     assert email["to"] == ["ana@example.com", "Juan@example.com"] and email["attachments"] == [("chile.pdf", b"%PDF")]
     assert email["subject"] == "Chile (6 – 10 ene 2027)" and email["body"].startswith("¡Miren!\n\nTe comparto")
-    told = json.loads(r.headers["HX-Trigger"])["trips:told"]
-    assert told == "El PDF se envió a ana@example.com, Juan@example.com."
+    # It says so in the popup, which stays until it's closed.
+    assert "El PDF se envió a ana@example.com, Juan@example.com." in r.text and 'class="share-sent"' in r.text
     # In the plugin's data folder while it's sent, and gone after.
     assert email["path"].is_relative_to(path.parent) and not email["path"].parent.exists()
 
@@ -166,3 +166,27 @@ def test_what_wasnt_sent_is_said_and_the_form_stays(conn, chile, tiles, lo9i):
         "No email account is set up." in failed and "hi there" in failed and 'value="ana@example.com" checked' in failed
     )
     assert not lo9i["sent"]
+
+
+def test_a_send_nobody_answered_in_time_isnt_said_to_have_failed(conn, chile, tiles, monkeypatch):
+    for name, value in (("LO9I_URL", "http://lo9i"), ("LO9I_PLUGIN", "trips"), ("LO9I_PLUGIN_TOKEN", "x")):
+        monkeypatch.setenv(name, value)
+    fails = {
+        httpx.ReadTimeout("slow"): "may have been sent",
+        httpx.ConnectError("off"): "It wasn&#39;t sent.",
+        httpx.Response(504, json={"detail": "took too long"}): "may have been sent",
+        httpx.Response(
+            200, json={"is_error": True, "text": "Sending failed: no"}
+        ): "It wasn&#39;t sent. Sending failed",
+    }
+    for answer, said in fails.items():
+
+        def post(*_, answer=answer, **__):
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        monkeypatch.setattr(online.httpx, "post", post)
+        page = TestClient(create_app()).post("/trips/chile/share/send", data={"to": ["ana@example.com"]}).text
+        assert said in page and 'value="ana@example.com" checked' in page
+        assert ('class="error"' in page) == ("wasn" in said)

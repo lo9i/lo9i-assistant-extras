@@ -1,0 +1,7 @@
+{% import "_macros.html" as m %}
+{# The trip's PDF was sent (mail.py): to whom. #}
+<div id="form" class="share-sent">
+  <h2 id="dialog-title">{{ t('share_done') }}</h2>
+  <p class="line" role="status">{{ m.icon('check') }}<span data-told>{{ t('share_sent', to=to | join(', ')) }}</span></p>
+  <div class="buttons"><span class="spacer"></span><button type="button" class="primary small" onclick="closePanel()" autofocus>{{ t('close') }}</button></div>
+</div>

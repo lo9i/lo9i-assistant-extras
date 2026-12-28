@@ -306,6 +306,14 @@ main > .page-head { flex: none; width: 100%; }
 .person input { width: auto; min-height: 0; margin: 0; accent-color: var(--color-accent); }
 .share-link { display: grid; gap: 8px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--color-divider); }
 .share-link > * { margin: 0; }
+.share-state { display: flex; align-items: center; gap: 8px; margin: 0; }
+.share-state[hidden] { display: none; }
+.spinner { flex: none; width: 14px; height: 14px; border: 2px solid var(--color-border); border-top-color: var(--color-accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+.share-unsure { margin: 0; padding: 8px 12px; font-size: var(--font-size-xs); border: 1px solid var(--color-border); border-left: 3px solid var(--color-warn); border-radius: var(--radius-sm); }
+.share-sent .line { align-items: flex-start; }
+.share-sent .line .icon { flex: none; color: var(--color-success); }
+.share-sent .line span { overflow-wrap: anywhere; }
 .bar { display: block; height: 5px; border-radius: var(--radius-full); overflow: hidden; background: color-mix(in srgb, var(--color-text-primary) 10%, transparent); }
 .bar span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); }
 .bar.is-over span { background: var(--color-danger); }

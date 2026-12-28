@@ -3,19 +3,21 @@
 <div id="form">
   <h2 id="dialog-title">{{ t('share_title') }}</h2>
   <p class="text-meta">{{ t('share_what') }}</p>
-  <form class="fields" hx-post="{{ url }}/send" {{ m.redraws() }} hx-disabled-elt="find button[type=submit]">
+  {# static/share.js sends it and says how it goes. #}
+  <form class="fields" id="share-send" action="{{ url }}/send" method="post" data-pdf="{{ url }}/pdf" data-making="{{ t('share_making') }}" data-sending="{{ t('share_sending') }}" data-no-pdf="{{ t('share_no_pdf') }}" data-unsure="{{ t('share_unsure') }}" data-close="{{ t('close') }}">
     {# Enter in it looks someone up; it doesn't send. #}
     <label><span>{{ t('share_to') }}</span><input name="typed" value="{{ v.typed or '' }}" placeholder="{{ t('share_to_hint') }}" autocomplete="off" onkeydown="if (event.key === 'Enter') event.preventDefault()" hx-get="{{ url }}/people" hx-trigger="input changed delay:300ms" hx-target="#people" hx-select="#people" hx-swap="outerHTML" hx-include="closest form" hx-sync="this:replace"></label>
     {% if v.people %}{% with people = v.people %}{% include "_people.html" %}{% endwith %}
     {% else %}<div id="people" class="people" hx-get="{{ url }}/people" hx-trigger="load" hx-target="this" hx-select="#people" hx-swap="outerHTML"><p class="text-caption">{{ t('share_looking') }}</p></div>{% endif %}
     <label><span>{{ t('share_note') }}</span><textarea name="note" rows="2" maxlength="4000">
 {{ v.note or '' }}</textarea></label>
-    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    {% if error %}<p class="{{ 'share-unsure' if v.unsure else 'error' }}" role="alert" data-told>{{ error }}</p>{% endif %}
+    <p class="share-state text-meta" role="status" hidden><span class="spinner" aria-hidden="true"></span><span data-state></span></p>
     <div class="buttons">
       <a class="button" href="{{ url }}/pdf" target="_blank" rel="noopener">{{ t('share_preview') }}</a>
       <a class="button" href="{{ url }}/pdf?download=1" download>{{ t('share_download') }}</a>
       <span class="spacer"></span>
-      <button type="button" class="ghost small" onclick="closePanel()">{{ t('cancel') }}</button>
+      <button type="button" class="ghost small" data-cancel onclick="closePanel()">{{ t('cancel') }}</button>
       <button type="submit" class="primary small">{{ t('share_send') }}</button>
     </div>
   </form>
