@@ -59,6 +59,17 @@ TEXTS = {
         "left": "Left",
         "over": "Over budget",
         "remove_expense_ask": "Remove “{name}”?",
+        "total": "Total",
+        "no_cost": "no cost added",
+        "no_rate": "no exchange rate yet",
+        "booked_flight_one": "{n} flight",
+        "booked_flight_other": "{n} flights",
+        "booked_hotel_one": "{n} hotel",
+        "booked_hotel_other": "{n} hotels",
+        "booked_rental_one": "{n} rental",
+        "booked_rental_other": "{n} rentals",
+        "booked_other_one": "{n} other",
+        "booked_other_other": "{n} others",
         "nothing_spent": "Nothing spent yet.",
         "expenses": "Other expenses",
         "expenses_hint": "Bookings count as spent already.",
@@ -310,7 +321,6 @@ TEXTS = {
         "share_updated": "Always up to date",
         "flights": "Flights",
         "hotels": "Hotels",
-        "unconverted": "Without a rate yet: {amounts}",
         "rate_of": "1 {to} = {rate} {currency}, {day}",
         "summary_spent": "Spent",
         "summary_nights": "Nights",
@@ -405,6 +415,17 @@ TEXTS = {
         "left": "Queda",
         "over": "Excedido",
         "remove_expense_ask": "¿Quitar “{name}”?",
+        "total": "Total",
+        "no_cost": "sin costo cargado",
+        "no_rate": "todavía sin cotización",
+        "booked_flight_one": "{n} vuelo",
+        "booked_flight_other": "{n} vuelos",
+        "booked_hotel_one": "{n} hotel",
+        "booked_hotel_other": "{n} hoteles",
+        "booked_rental_one": "{n} alquiler",
+        "booked_rental_other": "{n} alquileres",
+        "booked_other_one": "{n} otra",
+        "booked_other_other": "{n} otras",
         "nothing_spent": "Todavía no se gastó nada.",
         "expenses": "Otros gastos",
         "expenses_hint": "Las reservas ya cuentan como gasto.",
@@ -656,7 +677,6 @@ TEXTS = {
         "share_updated": "Siempre al día",
         "flights": "Vuelos",
         "hotels": "Hoteles",
-        "unconverted": "Todavía sin cotización: {amounts}",
         "rate_of": "1 {to} = {rate} {currency}, {day}",
         "summary_spent": "Gastado",
         "summary_nights": "Noches",
@@ -758,6 +778,26 @@ class Words:
             return value or ""
         text = f"{value:.0f}" if value == int(value) else f"{value:.2f}"
         return text.replace(".", ",") if self.lang == "es" else text
+
+    @staticmethod
+    def counts_in(trip: dict, item: dict) -> str:
+        """The currency a cost or an expense counts in (service._money); "" while its rate isn't known."""
+        if item["converted"]:
+            return item["converted"]["currency"]
+        return "" if item["currency"] in trip["unconverted"] else item["currency"]
+
+    @staticmethod
+    def booking_name(booking: dict) -> str:
+        return " ".join(p for p in (booking["provider"], booking.get("flight_number")) if p)
+
+    def booked(self, trip: dict, currency: str) -> str:
+        """What the bookings' part of what was spent is: "Bookings (1 flight: JetSMART JA710; 1 hotel: Plaza)"."""
+        paid: dict[str, list[str]] = {}
+        for b in trip["bookings"]:
+            if b["cost"] is not None and self.counts_in(trip, b) == currency:
+                paid.setdefault(b["type"], []).append(self.booking_name(b))
+        kinds = [f"{self.count(f'booked_{kind}', len(names))}: {', '.join(names)}" for kind, names in paid.items()]
+        return f"{self('bookings')} ({'; '.join(kinds)})" if kinds else self("bookings")
 
     def in_calendar(self, there: dict[str, int]) -> str:
         """What a trip has in the calendar (calendar_sync.there): "2 flights, 0 hotels, 0 activities"."""

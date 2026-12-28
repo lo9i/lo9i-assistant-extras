@@ -66,7 +66,7 @@ def test_a_booking_counts_as_spent(client, conn, trip):
     r = client.post("/trips/madrid/bookings/new", data=FLIGHT)
     assert "ABC123" in r.text and "Check-in opens Thu 29 Apr 21:30" in r.text and "USD 1,200.50" in r.text
     over = client.post("/trips/madrid/budget", data={"budget_usd": "1000", "budget_ars": ""}).text
-    assert "<dt>Over budget</dt><dd>USD 200.50</dd>" in over
+    assert re.search(r'Over budget</span><span class="spacer"></span><span class="num">USD 200.50<', over)
     client.post("/trips/madrid/bookings/1", data=FLIGHT | {"cost": ""})
     assert service.get_part(conn, "bookings", 1)["cost"] is None
     assert "No bookings yet" in client.post("/trips/madrid/bookings/1/remove").text
@@ -317,29 +317,35 @@ def test_the_page_knows_when_something_it_shows_changed(client, conn, trip):
 
 
 def test_every_number_of_the_budget_says_what_it_is(client, conn, trip):
-    def card(lang: str) -> str:
+    def card(lang: str, id: str = "budget") -> str:
         page = client.get("/trips/madrid", headers={"X-Trips-Language": lang}).text
-        return re.sub(
-            r"\s+", " ", page[page.index('id="budget"') : page.index("</section>", page.index('id="budget"'))]
-        )
+        return re.sub(r"\s+", " ", page[page.index(f'id="{id}"') : page.index("</section>", page.index(f'id="{id}"'))])
 
     assert "No budget<" in card("en") and "Nothing spent yet." in card("en")
     client.post("/trips/madrid/bookings/new", data=FLIGHT)
     client.post("/trips/madrid/expenses/new", data={"description": "Taxi", "amount": "5", "currency": "USD"})
     without = card("es")
-    assert "Sin presupuesto<" in without and "<dt>Gastado</dt><dd>USD 1.205,50</dd>" in without
-    assert "over" not in without and 'class="bar' not in without
-    assert re.search(r"Reservas</span>.{0,60}USD 1\.200,50<.*Otros gastos</span>.{0,60}USD 5<", without)
-    # What each is made of; only an expense is changed or removed from here.
-    assert re.search(r"Iberia <span class=.faint.>sáb 1 may</span></span>.{0,60}USD 1\.200,50<", without)
+
+    def line(label: str, amount: str) -> str:
+        return f'<span class="name">{label}</span><span class="spacer"></span><span class="num">{amount}</span>'
+
+    # Each amount on the line that says what it is.
+    assert "Sin presupuesto<" in without and 'class="bar' not in without and "over" not in without
+    said = [line("Gastado", "USD 1.205,50"), line("Reservas (1 vuelo: Iberia)", "USD 1.200,50"),
+            line("Otros gastos", "USD 5"), "Taxi"]  # fmt: skip
+    assert [without.index(each) for each in said] == sorted(without.index(each) for each in said)
+    bookings = card("es", "bookings")
+    assert "sin costo cargado" not in bookings
+    assert "Total <strong>USD 1.200,50</strong>" in bookings and bookings.count("USD 1.200,50") == 2
+    client.post("/trips/madrid/bookings/new", data=FLIGHT | {"provider": "SKY", "cost": ""})
+    assert "sin costo cargado" in card("es", "bookings") and "SKY" not in card("es")
     assert "¿Quitar “Taxi”?" in without and 'hx-post="trips/madrid/expenses/1/remove"' in without
-    assert "bookings/1/remove" not in without
     service.add_trip(conn, name="Rome")
     service.update_trip(conn, "madrid", budget_usd=2000, budget_ars=1000)
     both = card("en")
     for label, amount in (("Budget", "USD 2,000"), ("Spent", "USD 1,205.50"), ("Left", "USD 794.50"),
                           ("Budget", "ARS 1,000"), ("Spent", "ARS 0"), ("Left", "ARS 1,000")):  # fmt: skip
-        assert f"<dt>{label}</dt><dd>{amount}</dd>" in both
+        assert line(label, amount) in both
     assert both.count('class="bar') == 2 and "No budget" not in both
     trips = client.get("/trips/madrid").text
     assert "<span>Spent USD 1,205.50</span>" in trips and ">Budget 2,000</span>" in trips

@@ -90,3 +90,6 @@
 
 {# What was spent of a budget, as a bar: red only when it's over. #}
 {% macro bar(b) %}{% if b.budget %}<div class="bar {{ 'is-over' if b.left < 0 }}"><span style="width: {{ [100 * b.spent / b.budget, 100] | min | round(1) }}%"></span></div>{% endif %}{% endmacro %}
+
+{# What the bookings add up to, in each currency they count in. #}
+{% macro total(t, trip) %}{% for currency, b in trip.budget.items() if b.of_it.bookings %}{{ t.money(b.of_it.bookings, currency) }}{{ ' + ' if not loop.last }}{% endfor %}{% endmacro %}

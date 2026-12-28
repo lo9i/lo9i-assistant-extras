@@ -1,13 +1,14 @@
 {% set url = 'trips/' ~ trip.id ~ '/bookings/' %}
 {% macro code(b) %}{% if b.confirmation_code %}<button class="code mono" type="button" onclick="copyCode(this)" data-code="{{ b.confirmation_code }}" title="{{ t('copy') }}" aria-label="{{ t('copy') }}: {{ b.confirmation_code }}">{{ b.confirmation_code }}{{ m.icon('copy') }}</button>{% endif %}{% endmacro %}
 <section class="card part-card" id="bookings">
-  <header><h2 class="text-heading">{{ t('bookings') }}</h2>{{ m.add(url ~ 'new', t('add')) }}</header>
+  <header><h2 class="text-heading">{{ t('bookings') }}</h2>{% set total = m.total(t, trip) %}{% if total %}<span class="text-meta num">{{ t('total') }} <strong>{{ total }}</strong></span>{% endif %}{{ m.add(url ~ 'new', t('add')) }}</header>
   {% for b in trip.bookings %}
   <article class="booking" data-key="bookings/{{ b.id }}">
     <div class="line">
       <span class="dot kind-{{ b.type }}">{{ m.icon(b.type) }}</span>
       <strong>{{ b.provider }}{% if b.flight_number %} <span class="muted">{{ b.flight_number }}</span>{% endif %}</strong>
       <span class="spacer"></span>
+      {% if b.cost is not none %}<span class="text-meta">{{ m.money(t, b.cost, b) }}</span>{% else %}<span class="text-caption">{{ t('no_cost') }}</span>{% endif %}
       {{ code(b) }}
       {{ m.locate(t, 'bookings/' ~ b.id, b.provider) }}
       {{ m.edit(t, url ~ b.id, b.provider) }}
@@ -44,7 +45,7 @@
     {% if b.start_date or b.end_date %}<p class="text-meta">{{ t.when(b) }}{% if b.type == 'hotel' and t.nights(b) %} · {{ t.count('nights', t.nights(b)) }}{% endif %}</p>{% endif %}
     {% if b.address %}<p class="text-meta">{{ b.address }}</p>{% endif %}
     {% endif %}
-    {% if b.cost is not none or b.notes %}<p class="line text-caption"><span class="note">{{ b.notes }}</span><span class="spacer"></span>{% if b.cost is not none %}{{ m.money(t, b.cost, b) }}{% endif %}</p>{% endif %}
+    {% if b.notes %}<p class="text-caption note">{{ b.notes }}</p>{% endif %}
   </article>
   {% else %}<p class="text-caption">{{ t('no_bookings') }}</p>{% endfor %}
   {% if watching %}<p class="text-caption {{ 'warn' if watching in ('bad_key', 'used_up') }}">{{ t('watch_' ~ watching, example='IB6844') }}</p>{% endif %}

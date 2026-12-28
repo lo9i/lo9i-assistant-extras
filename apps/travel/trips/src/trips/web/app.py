@@ -261,22 +261,6 @@ def _map(t: Words, trip: dict, found: dict) -> dict:
     return found | {kind: [told(i) for i in found[kind]] for kind in ("points", "routes")}
 
 
-def _spent(trip: dict) -> dict[str, dict[str, list[dict]]]:
-    """What the trip's money went on, by the currency it counts in ("" for what has no rate yet), the bookings and the
-    other expenses apart, as service._money adds them up."""
-    out: dict[str, dict[str, list[dict]]] = {}
-    items = [("bookings", b | {"amount": b["cost"], "date": b["start_date"],
-                               "name": " ".join(p for p in (b["provider"], b.get("flight_number")) if p)})
-             for b in trip["bookings"] if b["cost"] is not None]  # fmt: skip
-    items += [("expenses", x | {"name": x["description"]}) for x in trip["expenses"]]
-    for part, item in items:
-        into = item["converted"]["currency"] if item["converted"] else item["currency"]
-        if into in trip["unconverted"] and not item["converted"]:
-            into = ""
-        out.setdefault(into, {"bookings": [], "expenses": []})[part].append(item)
-    return out
-
-
 def _watching(conn: sqlite3.Connection, trip: dict) -> str | None:
     """Why the trip's flights to come aren't watched (status.py): `number` when all it takes is theirs."""
     coming = [b for b in trip["bookings"] if b["type"] == "flight" and b["checkin"]["state"] != "departed"]
@@ -330,7 +314,6 @@ def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HT
             "watching": _watching(conn, trip),
             "planned": {(i["title"], i["place"]): i["date"] for i in trip["itinerary"]},
             "shared": bool(trip["share_link"]),
-            "spent": _spent(trip),
             "templates": packing.templates(conn),
         }
     return templates.TemplateResponse(request, "trips.html", ctx)
