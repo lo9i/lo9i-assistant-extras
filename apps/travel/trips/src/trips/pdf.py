@@ -47,8 +47,9 @@ log = logging.getLogger(__name__)
 
 FONTS = Path(__file__).parent / "fonts"
 REGULAR, SEMI, BOLD = "Inter-Regular", "Inter-SemiBold", "Inter-Bold"
-for _name in (REGULAR, SEMI, BOLD):
-    pdfmetrics.registerFont(TTFont(_name, FONTS / f"{_name}.ttf"))
+# The three in one file: lo9i takes plugins of 100 files at most.
+for _n, _name in enumerate((REGULAR, SEMI, BOLD)):
+    pdfmetrics.registerFont(TTFont(_name, FONTS / "Inter.ttc", subfontIndex=_n))
 _HAS = pdfmetrics.getFont(REGULAR).face.charToGlyph
 
 PAGE_W, PAGE_H = A4
