@@ -73,7 +73,8 @@ newer version later.
   [currency-api](https://github.com/fawazahmed0/exchange-api)'s and the entry hints the
   [Passport Index dataset](https://github.com/ilyankou/passport-index-dataset)'s. The map is
   [Leaflet](https://leafletjs.com) (BSD-2-Clause, included) over OpenStreetMap's tiles; the destinations and addresses
-  on it are looked up once in OpenStreetMap's Nominatim and kept. It shares nothing with expenses. Needs lo9i with the
+  on it are looked up once in OpenStreetMap's Nominatim and kept, and the places suggested as you type one to save are
+  [Photon](https://photon.komoot.io)'s, from OpenStreetMap too. It shares nothing with expenses. Needs lo9i with the
   `apps/travel` category.
 - **telegram** (`communications/chat/telegram`): chat with the assistant on Telegram, with voice
   notes, photos and documents. It asks for a bot token from [@BotFather](https://t.me/BotFather); pair

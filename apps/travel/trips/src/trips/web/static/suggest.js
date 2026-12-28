@@ -1,0 +1,103 @@
+// Places suggested under a saved place's name while it's typed (_spots_form.html, suggestions.py). The one picked, with the
+// mouse or the arrows and Enter, fills in the name, the address and the exact place, until the address is changed by hand.
+(() => {
+  const SHORTEST = 3;
+  const input = () => document.querySelector("#panel [data-suggest]");
+  const list = () => document.getElementById("suggested");
+  let found = [];
+  let at = -1;
+  let timer;
+  let asking;
+
+  function close() {
+    clearTimeout(timer);
+    asking?.abort();
+    found = [];
+    at = -1;
+    if (!list()) return;
+    list().hidden = true;
+    list().replaceChildren();
+    input().setAttribute("aria-expanded", "false");
+    input().removeAttribute("aria-activedescendant");
+  }
+
+  function choose(n) {
+    at = n;
+    [...list().children].forEach((row, i) => {
+      row.setAttribute("aria-selected", i === at);
+      if (i === at) row.scrollIntoView({ block: "nearest" });
+    });
+    if (at < 0) input().removeAttribute("aria-activedescendant");
+    else input().setAttribute("aria-activedescendant", `suggested-${at}`);
+  }
+
+  function show(places) {
+    found = places;
+    list().replaceChildren(
+      ...places.map(({ name, address }, i) => {
+        const row = Object.assign(document.createElement("li"), { id: `suggested-${i}` });
+        row.setAttribute("role", "option");
+        row.append(Object.assign(document.createElement("strong"), { textContent: name }));
+        row.append(Object.assign(document.createElement("span"), { className: "text-caption", textContent: address }));
+        row.onmousemove = () => at !== i && choose(i);
+        // Before the field loses the focus, which closes the list.
+        row.onmousedown = (e) => {
+          e.preventDefault();
+          pick(places[i]);
+        };
+        return row;
+      }),
+    );
+    list().hidden = !places.length;
+    input().setAttribute("aria-expanded", String(!!places.length));
+    choose(-1);
+  }
+
+  function pick(place) {
+    const { form } = input();
+    for (const field of ["name", "address", "lat", "lon"]) form.elements[field].value = place[field];
+    form.querySelector("button[type=submit]").disabled = false;
+    close();
+  }
+
+  async function look(field) {
+    asking = new AbortController();
+    const { signal } = asking;
+    try {
+      const url = `${field.dataset.suggest}?q=${encodeURIComponent(field.value.trim())}`;
+      const answer = await fetch(url, { signal });
+      const places = answer.ok ? await answer.json() : [];
+      if (!signal.aborted && field.isConnected && document.activeElement === field) show(places);
+    } catch {
+      // Typed on, or offline: the place can still be written by hand.
+    }
+  }
+
+  document.body.addEventListener("input", (e) => {
+    const { form, name } = e.target;
+    if (!form || !input() || form !== input().form) return;
+    // The exact place is the address's; without one, the name's.
+    if (name === "address" || (name === "name" && !form.elements.address.value.trim())) {
+      form.elements.lat.value = form.elements.lon.value = "";
+    }
+    if (e.target !== input()) return;
+    close();
+    if (e.target.value.trim().length >= SHORTEST) timer = setTimeout(look, 300, e.target);
+  });
+  document.body.addEventListener("focusout", (e) => e.target === input() && close());
+  // Before the popup hears Escape, and the form Enter.
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.target !== input() || !found.length || e.isComposing) return;
+      if (e.key === "ArrowDown") choose((at + 1) % found.length);
+      else if (e.key === "ArrowUp") choose((at <= 0 ? found.length : at) - 1);
+      else if (e.key === "Enter" && at >= 0) pick(found[at]);
+      else if (e.key === "Escape") close();
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
+})();

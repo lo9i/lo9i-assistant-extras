@@ -51,8 +51,10 @@
     return box;
   }
 
-  // The whole trip, or only what's at the destination: all but the flights.
-  let view = "all";
+  // The whole trip, or only what's at the destination: all but the flights. Until one is picked, the destination when it
+  // has places, which from as far as the flights are one dot.
+  const NAMED = ["airport", "spot", "place"];
+  let asked = null;
   // What's on the map by its key (places.py's trip_map): `show` goes there and says what it is, `light` marks it.
   const on = new Map();
   function look(data) {
@@ -60,6 +62,7 @@
     const there = data.points.filter((p) => p.kind !== "airport");
     const tabs = document.getElementById("map-view");
     tabs.hidden = !(there.length && data.routes.length);
+    const view = asked ?? (there.some((p) => NAMED.includes(p.kind)) ? "there" : "all");
     for (const tab of tabs.children) tab.classList.toggle("active", tab.dataset.view === view);
     if (view === "all" || tabs.hidden) data.bounds.forEach((point) => bounds.extend(point));
     else there.forEach((p) => bounds.extend([p.lat, p.lon]));
@@ -107,24 +110,29 @@
     placeNames(data.paths);
   }
 
-  // A dot, its middle at the exact place; an airport's has its code beside it (placeNames).
+  // A dot, its middle at the exact place; an airport's has its code beside it, a saved or planned place its name
+  // (placeNames).
   function drawPoint(layer, point, at) {
     const airport = point.kind === "airport";
+    const named = NAMED.includes(point.kind);
     const name = Object.assign(document.createElement("span"), { className: "name", textContent: point.title });
-    const icon = L.divIcon({ className: `pin kind-${point.kind}`, iconSize: null, html: airport ? name : "" });
+    const icon = L.divIcon({ className: `pin kind-${point.kind}`, iconSize: null, html: named ? name : "" });
     const pin = L.marker(at, { icon, alt: point.title, zIndexOffset: airport ? 500 : 0 }).addTo(layer);
     pin.bindTooltip(label(point)).bindPopup(() => card(point), POPUP);
     const close = airport || point.kind === "destination" ? 11 : 15;
-    add(point.key, pin, pin, () => {
+    const show = () => {
       map.setView(at, Math.max(map.getZoom(), close), { animate: false });
       pin.openPopup();
-    });
+    };
+    add(point.key, pin, pin, show);
+    // A saved place put on a day: its own row shows the day's.
+    if (point.also) on.set(point.also, on.get(point.key));
     dots.push({ at, size: pin.getElement().offsetWidth });
-    if (airport) names.push({ at, el: name });
+    if (named) names.push({ at, el: name, always: airport });
   }
 
-  // Each airport's code goes against its dot, on the side where it covers the least: another code, a dot, then a route.
-  // Again at every zoom, since what's near changes.
+  // Each name goes against its dot, on the side where it covers the least: another name, a dot, then a route. An airport's
+  // is always there; a place's isn't where it'd cover another. Again at every zoom, since what's near changes.
   let names = [];
   let dots = [];
   function placeNames(paths) {
@@ -143,7 +151,7 @@
         for (let d = 8; d < 64; d += 4) lines.push({ x: a.x + ((b.x - a.x) * d) / long, y: a.y + ((b.y - a.y) * d) / long });
       }
     }
-    for (const { at, el } of names) {
+    for (const { at, el, always } of [...names].sort((a, b) => b.always - a.always)) {
       const [p, w, h] = [spot(at), el.offsetWidth, el.offsetHeight];
       const sides = [
         [GAP, -h / 2], [-GAP - w, -h / 2], [-w / 2, GAP], [-w / 2, -GAP - h],
@@ -156,8 +164,10 @@
         const over = taken.filter((o) => box.x < o.x + o.w + 2 && o.x < box.x + w + 2 && box.y < o.y + o.h + 2 && o.y < box.y + h + 2);
         const out = box.x < 0 || box.y < 0 || box.x + w > size.x || box.y + h > size.y;
         const cost = over.length * 1000 + around.filter(covers).length * 200 + out * 100 + lines.filter(covers).length;
-        if (!best || cost < best.cost) best = { cost, box, dx, dy };
+        if (!best || cost < best.cost) best = { cost, box, dx, dy, over: over.length > 0 };
       }
+      el.style.visibility = best.over && !always ? "hidden" : "";
+      if (best.over && !always) continue;
       taken.push(best.box);
       el.style.transform = `translate(${best.dx}px, ${best.dy}px)`;
     }
@@ -232,9 +242,9 @@
     map.on("click popupopen", () => map.scrollWheelZoom.enable());
     box.onmouseleave = () => map.scrollWheelZoom.disable();
     const layer = L.layerGroup().addTo(map);
-    view = "all";
+    asked = null;
     document.getElementById("map-view").onclick = (e) => {
-      view = e.target.dataset.view ?? view;
+      asked = e.target.dataset.view ?? asked;
       look(data);
     };
     document.getElementById("map-size").onclick = (e) => {

@@ -202,6 +202,11 @@ MIGRATIONS = (
     """
     ALTER TABLE events ADD COLUMN calendar TEXT NOT NULL DEFAULT '';
     """,
+    # 6: exactly where a saved place is, when it was picked from those suggested (suggestions.py).
+    """
+    ALTER TABLE spots ADD COLUMN lat REAL;
+    ALTER TABLE spots ADD COLUMN lon REAL;
+    """,
 )
 _ROUTE = re.compile(r"\b([A-Z]{3})\s*(?:→|->|–|-|>)\s*([A-Z]{3})\b")
 

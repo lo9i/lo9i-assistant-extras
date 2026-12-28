@@ -176,6 +176,24 @@ def test_a_saved_place_is_a_pin_until_its_put_on_a_day(conn, chile):
     item = service.plan_spot(conn, spot["id"], "2027-01-07")
     assert (item["title"], item["place"], item["notes"]) == ("Bar", "Alameda 1", "Pisco")
     assert f"spots/{spot['id']}" not in pins() and f"itinerary/{item['id']}" in pins()
+    # One pin for both, which either row shows.
+    points = places.trip_map(conn, service.get_trip(conn, chile))["points"]
+    assert [p["also"] for p in points if "also" in p] == [f"spots/{spot['id']}"]
+
+
+def test_a_place_picked_is_exactly_there_without_asking(conn, chile):
+    exact = {"lat": -33.4085, "lon": 0}
+    spot = service.add_part(conn, "spots", chile, name="Las Condes", kind="sight", address="Santiago", **exact)
+
+    def point(key):
+        found = places.trip_map(conn, service.get_trip(conn, chile))
+        assert not found["pending"]
+        return next({k: p[k] for k in exact} for p in found["points"] if p["key"] == key)
+
+    assert point(f"spots/{spot['id']}") == exact
+    assert point(f"itinerary/{service.plan_spot(conn, spot['id'], '2027-01-07')['id']}") == exact
+    with pytest.raises(service.ValidationError):
+        service.update_part(conn, "spots", spot["id"], lat="91")
 
 
 def test_a_trip_thats_over_says_what_it_was(conn, chile):

@@ -50,6 +50,7 @@ from .. import (
     service,
     share,
     status,
+    suggestions,
     todos,
     view,
 )
@@ -154,7 +155,7 @@ PART_FIELDS = {
     ),
     "itinerary": ("title", "date", "time", "place", "notes"),
     "expenses": ("description", "date", "amount", "currency"),
-    "spots": ("name", "kind", "address", "notes"),
+    "spots": ("name", "kind", "address", "lat", "lon", "notes"),
 }  # fmt: skip
 
 
@@ -597,6 +598,16 @@ def _more_routes(app: FastAPI) -> None:
             packing.remove(conn, number, trip_id=id)
             return _page(request, conn, id)
 
+    @app.get("/trips/{id}/suggest")
+    def suggested(id: str, q: str = "") -> JSONResponse:
+        """The places a name being typed may be (suggest.js); none when they can't be asked for."""
+        with _db() as conn:
+            trip = service.get_trip(conn, id)
+            try:
+                return JSONResponse(suggestions.near(conn, trip, q))
+            except OnlineError as e:
+                return JSONResponse({"error": str(e)}, status_code=502)
+
     @app.post("/trips/{id}/spots/{number}/day", response_class=HTMLResponse)
     async def plan(request: Request, id: str, number: int) -> HTMLResponse:
         form = await _form(request, ("day",))
@@ -755,7 +766,7 @@ def shared_page(trip: dict, lang: str) -> str:
 
 def _at(id: str, part: str, number: int | None = None) -> dict[str, Any]:
     """Where a part's form goes, and its id when it's there already."""
-    return {"url": f"trips/{id}/{part}/{number or 'new'}", "number": number}
+    return {"url": f"trips/{id}/{part}/{number or 'new'}", "number": number, "trip_id": id}
 
 
 async def _airline_too(request: Request, conn: sqlite3.Connection, part: str, id: int) -> None:

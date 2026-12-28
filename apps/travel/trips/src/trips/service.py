@@ -255,7 +255,22 @@ def _clean_spot(row: dict) -> dict:
         "kind": _choice(row.get("kind") or "other", SPOT_KINDS, "kind"),
         "address": _text(row.get("address")),
         "notes": _text(row.get("notes")),
+        **_exactly(row),
     }
+
+
+def _exactly(row: dict) -> dict:
+    """Its `lat` and `lon`, both or none."""
+    lat, lon = row.get("lat"), row.get("lon")
+    if lat in (None, "") or lon in (None, ""):
+        return {"lat": None, "lon": None}
+    try:
+        lat, lon = float(lat), float(lon)
+    except ValueError:
+        raise ValidationError(f"not a place on the map: {lat}, {lon}") from None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise ValidationError(f"not a place on the map: {lat}, {lon}")
+    return {"lat": lat, "lon": lon}
 
 
 # What belongs to a trip, by its table: how its fields are checked, the order it's listed in and its name in errors.

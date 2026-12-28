@@ -349,9 +349,10 @@ main > .page-head { flex: none; width: 100%; }
 .pin { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid var(--color-bg-page); background: var(--kind, var(--color-accent)); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
 .pin.kind-destination { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
 .pin.kind-airport { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-width: 1.5px; }
-/* Its code, beside its dot: map.js moves it from the dot's middle. */
+/* Its code or its place's name, beside its dot: map.js moves it from the dot's middle. */
 .pin .name { position: absolute; left: 50%; top: 50%; padding: 0 5px; border-radius: 5px; background: var(--kind); box-shadow: 0 0 0 1px var(--color-bg-page); font-size: 10px; font-weight: 700; line-height: 15px; white-space: nowrap; color: #04202e; }
 :root[data-theme="light"] .pin .name { color: #ffffff; }
+.pin.kind-spot .name, .pin.kind-place .name { max-width: 170px; overflow: hidden; text-overflow: ellipsis; background: var(--color-bg-page); box-shadow: 0 0 0 1px var(--kind); font-weight: 600; color: var(--color-text-primary); }
 .kind-flight, .kind-airport { --kind: var(--upcoming); }
 .kind-destination { --kind: var(--color-accent); }
 .kind-hotel { --kind: var(--kind-hotel); }
@@ -475,6 +476,13 @@ dialog.modal::backdrop { background: color-mix(in srgb, #000 45%, transparent); 
 #form > * + * { margin-top: 12px; }
 form.fields { display: flex; flex-direction: column; gap: 14px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+/* The places a name may be, over the fields under it, as lo9i's menus (its .surface--popover). */
+#form .form-grid { position: relative; }
+.suggested { position: absolute; z-index: 2; top: 62px; left: 0; right: 0; max-height: 190px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: var(--color-bg-page); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+.suggested li { display: flex; flex-direction: column; padding: 4px 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--font-size-sm); line-height: 1.3; }
+.suggested li > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggested strong { font-weight: 500; }
+.suggested [aria-selected="true"] { background: color-mix(in srgb, var(--color-text-primary) 8%, transparent); }
 .form-grid .wide { grid-column: 1 / -1; }
 .form-grid label { gap: 4px; }
 .form-grid label > span { color: var(--color-text-primary); }

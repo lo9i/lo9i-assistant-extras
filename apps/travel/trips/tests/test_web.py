@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from helpers import CALENDARS
 
-from trips import calendar_sync, db, packing, places, service, view
+from trips import calendar_sync, db, packing, places, service, suggestions, view
 from trips.online import OnlineError
 from trips.service import ValidationError
 from trips.web.app import create_app, parse_amount
@@ -349,3 +349,22 @@ def test_every_number_of_the_budget_says_what_it_is(client, conn, trip):
     assert both.count('class="bar') == 2 and "No budget" not in both
     trips = client.get("/trips/madrid").text
     assert "<span>Spent USD 1,205.50</span>" in trips and ">Budget 2,000</span>" in trips
+
+
+def test_a_place_suggested_is_saved_exactly_where_it_is(client, conn, trip, monkeypatch):
+    found = [{"name": "Prado", "address": "Madrid", "lat": 40.41, "lon": -3.69}]
+    monkeypatch.setattr(suggestions, "near", lambda conn, trip, text: found if text == "prad" else [])
+    assert client.get("/trips/madrid/suggest?q=prad").json() == found
+    assert client.get("/trips/nope/suggest?q=prad").status_code == 404
+    assert 'data-suggest="trips/madrid/suggest"' in client.get("/trips/madrid/spots/new").text
+    page = client.post("/trips/madrid/spots/new", data=found[0] | {"kind": "sight"}).text
+    points = json.loads(re.search(r'id="map-data">(.*?)</script>', page, re.S)[1])["points"]
+    assert [(p["key"], p["title"], p["lat"], p["lon"]) for p in points] == [("spots/1", "Prado", 40.41, -3.69)]
+    # Its address changed by hand, which empties them (suggest.js), it's looked up again.
+    client.post("/trips/madrid/spots/1", data={"name": "Prado", "kind": "sight", "address": "X", "lat": "", "lon": ""})
+    assert service.get_part(conn, "spots", 1)["lat"] is None
+
+
+def test_suggestions_that_cant_be_read_are_an_error(client, trip, monkeypatch):
+    monkeypatch.setattr(suggestions, "near", lambda *_: (_ for _ in ()).throw(OnlineError("offline")))
+    assert client.get("/trips/madrid/suggest?q=prad").status_code == 502

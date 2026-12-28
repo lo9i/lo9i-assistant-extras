@@ -111,20 +111,27 @@ def locate(conn: sqlite3.Connection, text: str, search: Search = ask) -> Point |
 def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: int = 0) -> dict:
     """What the map shows: `points` (key, kind, title, detail, lat, lon), `routes` between airports, the names of the
     `destinations`, the places not found (`missing`), and `pending` when some weren't looked up yet. It looks up to
-    `most` new ones; with 0, none. A `key` is what it's of: bookings/3, itinerary/5, destination/Madrid, airport/MAD."""
+    `most` new ones; with 0, none. A `key` is what it's of: bookings/3, itinerary/5, destination/Madrid, airport/MAD. A
+    saved place put on a day is that day's point, with its own key in `also`."""
     finder = _Finder(conn, search, most)
     points, missing, routes, used = [], [], [], {}
     names = _destinations(finder, trip["destination"])
     cities: list[Point] = []
 
-    def add(key: str, kind: str, title: str, detail: str, texts: list[str]) -> None:
-        """At the first of the texts that's found (near a destination, but for the destinations themselves)."""
+    def add(
+        key: str, kind: str, title: str, detail: str, texts: list[str], exact: Point | None = None, also: str = ""
+    ) -> None:
+        """Where it's `exact`, else at the first of the texts that's found (near a destination, but for the destinations
+        themselves)."""
+        of = {"key": key, "kind": kind, "title": title, "detail": detail} | ({"also": also} if also else {})
+        if exact:
+            points.append(of | {"lat": exact[0], "lon": exact[1]})
+            return
         try:
             for text in dict.fromkeys(texts):
                 point = finder.find(text, destination=kind == "destination")
                 if point and (kind == "destination" or not cities or min(km(point, c) for c in cities) <= NEAR_KM):
-                    at = {"lat": point[0], "lon": point[1]}
-                    points.append({"key": key, "kind": kind, "title": title, "detail": detail} | at)
+                    points.append(of | {"lat": point[0], "lon": point[1]})
                     return
             missing.append(title)
         except _Waiting:
@@ -149,21 +156,28 @@ def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: i
                 b["address"],
                 texts + [f"{b['provider']}, {n}" for n in names],
             )
+    saved = {(s["name"], s["address"] or s["name"]): s for s in trip["spots"]}
+    planned = set()
     for i in trip["itinerary"]:
         if i["place"]:
+            spot = saved.get((i["title"], i["place"]))
+            first = spot is not None and spot["id"] not in planned
+            planned |= {spot["id"]} if spot else set()
             add(
                 f"itinerary/{i['id']}",
                 "place",
                 i["title"],
                 i["place"],
                 [f"{i['place']}, {n}" for n in names] + [i["place"]],
+                _exact(spot) if spot else None,
+                f"spots/{spot['id']}" if spot and first else "",
             )
     # Saved places, but those already on a day.
-    planned = {(i["title"], i["place"]) for i in trip["itinerary"]}
     for s in trip["spots"]:
-        if (s["name"], s["address"] or s["name"]) not in planned:
+        if s["id"] not in planned:
             texts = [s["address"]] if s["address"] else []
-            add(f"spots/{s['id']}", "spot", s["name"], s["address"], texts + [f"{s['name']}, {n}" for n in names])
+            texts += [f"{s['name']}, {n}" for n in names]
+            add(f"spots/{s['id']}", "spot", s["name"], s["address"], texts, _exact(s))
     points += [
         {"key": f"airport/{k}", "kind": "airport", "title": k, "detail": a["name"], "lat": a["lat"], "lon": a["lon"]}
         for k, a in used.items()
@@ -184,6 +198,10 @@ def _destinations(finder: _Finder, text: str) -> list[str]:
             one = True
         names += [name] if one else parts
     return names
+
+
+def _exact(spot: dict) -> Point | None:
+    return None if spot["lat"] is None else (spot["lat"], spot["lon"])
 
 
 def _at(airport: dict) -> dict:
