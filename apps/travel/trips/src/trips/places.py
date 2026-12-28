@@ -24,6 +24,8 @@ MOST = 6
 ASK_AGAIN = timedelta(days=30)
 # A place found by its name alone counts only this near the destination: the name may be anywhere's.
 NEAR_KM = 400
+# What's still a visit in a town, from its centre.
+TOWN_KM = 30
 # What a destination can be: not a street or a shop called like it.
 _DESTINATIONS = {"boundary", "place", "natural"}
 # Between destinations; a comma only when the whole isn't one place ("Bariloche, Argentina" is).
@@ -199,6 +201,9 @@ def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: i
     for i in trip["itinerary"]:
         if i["place"]:
             spot = saved.get((i["title"], i["place"]))
+            if spot and spot["kind"] == "tour" and not spot["address"] and spot["lat"] is None:
+                planned.add(spot["id"])
+                continue
             first = spot is not None and spot["id"] not in planned
             planned |= {spot["id"]} if spot else set()
             # One that says its city or country is that one's, before one by its name in the destination.
@@ -216,7 +221,11 @@ def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: i
     for s in trip["spots"]:
         if s["id"] not in planned:
             texts = [s["address"]] if s["address"] else []
-            texts += [f"{s['name']}, {n}" for n in names]
+            if s["kind"] != "tour":
+                texts += [f"{s['name']}, {n}" for n in names]
+            elif not texts and s["lat"] is None:
+                # A tour that doesn't say where it starts: its name isn't a place to look for.
+                continue
             add(f"spots/{s['id']}", "spot", s["name"], s["address"], texts, s)
     points += [
         {

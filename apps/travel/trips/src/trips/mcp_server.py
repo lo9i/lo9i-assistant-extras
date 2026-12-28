@@ -66,7 +66,7 @@ class Fare(BaseModel):
     includes: list[BagKind]
 
 
-SpotKind = Literal["food", "sight", "shop", "other"]
+SpotKind = Literal["food", "sight", "tour", "shop", "other"]
 Day = Annotated[str | None, Field(description="YYYY-MM-DD")]
 Time = Annotated[str | None, Field(description="HH:MM, 24-hour, local to the place")]
 
@@ -533,7 +533,8 @@ def save_place(
     address: Annotated[str, Field(description="With its city, for the map")] = "",
     notes: str = "",
 ) -> dict:
-    """Save a restaurant or sight they may go to: a pin on the trip's map, without a day yet."""
+    """Save a restaurant, sight or tour they may go to: a pin on the trip's map, without a day yet. A tour's address is
+    where it starts."""
     with _db() as conn:
         return service.add_part(conn, "spots", trip_id, name=name, kind=kind, address=address, notes=notes)
 

@@ -22,7 +22,7 @@ STATUSES = ("idea", "planned", "booked", "done")
 BOOKING_TYPES = ("flight", "hotel", "rental", "other")
 # A budget's; what's spent can be in any of rates.CURRENCIES.
 BUDGETS = ("ARS", "USD")
-SPOT_KINDS = ("food", "sight", "shop", "other")
+SPOT_KINDS = ("food", "sight", "tour", "shop", "other")
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 # Many countries want a passport that lasts this long after the trip.
 DOCUMENT_MARGIN = timedelta(days=183)

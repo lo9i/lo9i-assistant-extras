@@ -77,7 +77,8 @@ newer version later.
   [Photon](https://photon.komoot.io)'s, from OpenStreetMap too. Each place says what it is, with a summary from
   Wikipedia or Wikivoyage and its hours and website from OpenStreetMap, and each town of the trip has a guide of what to
   visit there, from Wikivoyage and OpenStreetMap (through the Overpass API), with photos and summaries from Wikipedia and
-  Wikimedia Commons, saved with a click. It shares nothing with expenses. Needs lo9i with the
+  Wikimedia Commons, saved with a click; its tours are those Wikivoyage lists and, in Santiago and Valparaíso, the free
+  walking tours on [Tours4Tips](https://tours4tips.com)' own pages. It shares nothing with expenses. Needs lo9i with the
   `apps/travel` category.
 - **telegram** (`communications/chat/telegram`): chat with the assistant on Telegram, with voice
   notes, photos and documents. It asks for a bot token from [@BotFather](https://t.me/BotFather); pair

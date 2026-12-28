@@ -654,8 +654,8 @@ def _more_routes(app: FastAPI) -> None:
                     error = TripsError(t("sights_unread"))
             found = sights.of(conn, trip, where, t.lang, points)
         there = [s["category"] for s in found or ()]
-        # Those with more to see first.
-        categories = sorted(dict.fromkeys(there), key=lambda c: (c == "other", -there.count(c)))
+        # The tours, then those with more to see first.
+        categories = sorted(dict.fromkeys(there), key=lambda c: (c != "tour", c == "other", -there.count(c)))
         ctx = {"trip_id": id, "town": where, "sights": found, "categories": categories, "read": read}
         return _panel(request, "_sights.html", {}, error, **ctx)
 

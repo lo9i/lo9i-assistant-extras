@@ -1,16 +1,17 @@
 """What to visit in a town of the trip, as a guide: what Wikivoyage lists or names under "See", and the attractions and
 museums OpenStreetMap has near it, the best known first. Each with what Wikipedia says of it in the page's language and
 its picture, its category, and its hours, price and website when they're known. Read before it's opened (view.py's
-prepare), and kept."""
+prepare), and kept. Its tours (tours.py) come after them."""
 
 import re
 import sqlite3
 import threading
 from datetime import timedelta
 
-from . import places, service, wiki
+from . import places, service, tours, wiki
 from .airports import plain
 from .online import OnlineError, known, read, refresh
+from .wikitext import link, listings, named, sight
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 LASTS = timedelta(days=30)
@@ -18,7 +19,7 @@ LASTS = timedelta(days=30)
 LASTS_IN_PART = timedelta(hours=1)
 AROUND_M = 6000
 # Wikivoyage lists what's out of town too, and names in passing what's far away.
-FAR_KM = 30
+FAR_KM = places.TOWN_KM
 SAME_KM = 0.15
 MOST = 30
 # How many are not to be missed, at most, and in how many Wikipedias (_fame) one is to be so.
@@ -31,8 +32,6 @@ KINDS = "attraction|museum|viewpoint|gallery|zoo|aquarium|theme_park"
 _SEE = re.compile(
     r"^==\s*(?:See|Ver|Qué ver)(?:\s+(?:and|y)\s+[^=]+)?\s*==[ \t]*$(.*?)(?=^==[^=]|\Z)", re.M | re.S | re.I
 )
-_LISTING = re.compile(r"\{\{\s*(?:see|do|ver|hacer|listing|listado)\s*\|", re.I)
-_BOLD = re.compile(r"^\*+\s*'''(.+?)'''\s*[-–—:,.]*\s*(.*)$", re.M)
 _ARTICLE = re.compile(r"\[\[:?w:(?:(?:es|en):)?([^|\]#]+)[^\]]*\]\]")
 
 # What a name or a description says it is.
@@ -62,8 +61,8 @@ _reading = threading.Lock()
 def of(conn: sqlite3.Connection, trip: dict, town: dict, lang: str, points: list[dict] = ()) -> list[dict] | None:
     """What's kept for a town, each with whether it's `saved` in the trip and how far it is (`km`) from the hotel there,
     by the map's `points`, or without one from the centre (`from_hotel`); None when it wasn't read yet."""
-    found = known(conn, _key(town, lang))
-    if found is None:
+    found, guided = known(conn, _key(town, lang)), tours.of(conn, town, lang)
+    if found is None or guided is None:
         return None
     centre = (town["lat"], town["lon"])
     hotels = [(p["lat"], p["lon"]) for p in points if p["kind"] == "hotel"]
@@ -74,12 +73,13 @@ def of(conn: sqlite3.Connection, trip: dict, town: dict, lang: str, points: list
             "km": None if s["lat"] is None else places.km((s["lat"], s["lon"]), hotel or centre),
             "from_hotel": hotel is not None,
         }
-        for s in found["sights"]
+        for s in found["sights"] + guided
     ]  # fmt: skip
 
 
 def update(conn: sqlite3.Connection, town: dict, lang: str, again: bool = True) -> None:
-    """Raises OnlineError when neither could be read. `again`: though it just failed, for who's waiting for it."""
+    """Raises OnlineError when neither source of sights could be read. `again`: though it just failed, for who's
+    waiting for it."""
     key = _key(town, lang)
     with _reading:
         before = known(conn, key)
@@ -87,20 +87,31 @@ def update(conn: sqlite3.Connection, town: dict, lang: str, again: bool = True) 
         if again:
             with conn:
                 conn.execute("DELETE FROM kept WHERE key = ?", (f"tried:{key}",))
+        tours.update(conn, town, lang)
         refresh(conn, key, lasts, lambda: find(town, lang))
 
 
 def save(conn: sqlite3.Connection, trip: dict, town: dict, id: str, lang: str) -> None:
     """One of them as a saved place, where it is."""
-    sight = next((s for s in of(conn, trip, town, lang) or () if s["id"] == id), None)
-    if sight is None:
+    chosen = next((s for s in of(conn, trip, town, lang) or () if s["id"] == id), None)
+    if chosen is None:
         raise service.NotFound(f"no {id!r} to visit in {town['name']}")
-    if sight["saved"]:
+    if chosen["saved"]:
         return
-    at = (sight["lat"], sight["lon"]) if sight["lat"] is not None else _locate(conn, sight, town)
+    if chosen["lat"] is not None:
+        at = (chosen["lat"], chosen["lon"])
+    elif chosen["category"] == "tour" and not chosen["address"]:
+        # Nobody says where it starts.
+        at = None
+    else:
+        at = _locate(conn, chosen, town)
     lat, lon = at or (None, None)
-    fields = {k: sight[k] for k in ("name", "address", "osm", "wikidata")}
-    service.add_part(conn, "spots", trip["id"], kind="sight", notes="", lat=lat, lon=lon, **fields)
+    fields = {k: chosen[k] for k in ("name", "address", "osm", "wikidata")}
+    if chosen["category"] == "tour":
+        fields |= {"kind": "tour", "notes": tours.notes(chosen)}
+    else:
+        fields |= {"kind": "sight", "notes": ""}
+    service.add_part(conn, "spots", trip["id"], lat=lat, lon=lon, **fields)
 
 
 def _key(town: dict, lang: str) -> str:
@@ -111,14 +122,18 @@ def _saved(trip: dict, sight: dict) -> bool:
     return any(
         (sight["wikidata"] and s["wikidata"] == sight["wikidata"])
         or (sight["osm"] and s["osm"] == sight["osm"])
-        or _named(s["name"]) == _named(sight["name"])
+        or named(s["name"]) == named(sight["name"])
         for s in trip["spots"]
     )
 
 
 def _locate(conn: sqlite3.Connection, sight: dict, town: dict) -> places.Point | None:
     """Of one Wikivoyage lists without saying where."""
-    for text in dict.fromkeys((f"{sight['name']}, {town['name']}", sight["address"])):
+    # A tour's name isn't a place: where it starts is.
+    texts = (
+        [sight["address"]] if sight["category"] == "tour" else [f"{sight['name']}, {town['name']}", sight["address"]]
+    )
+    for text in dict.fromkeys(texts):
         try:
             at = places.locate(conn, text)
         except OnlineError:
@@ -151,17 +166,10 @@ def find(town: dict, lang: str) -> dict:
         failed.append(e)
         sights = [s for s in listed + mapped if s["listed"] or s["wikidata"]]
     for s in sights:
-        s["id"] = s["wikidata"] or s["osm"] or _named(s["name"])
+        s["id"] = s["wikidata"] or s["osm"] or named(s["name"])
         s["category"] = _category(s)
-        del s["listed"]
+        del s["listed"], s["bold"]
     return {"sights": list({s["id"]: s for s in reversed(sights[:MOST])}.values())[::-1], "in_part": bool(failed)}
-
-
-def _sight(name: str, source: str, **more: object) -> dict:
-    empty = {"description": "", "address": "", "lat": None, "lon": None, "osm": "", "wikidata": "", "listed": False,
-             "category": "", "hours": "", "price": "", "free": False, "website": "", "summary": "", "url": "",
-             "lang": "", "image": "", "photo": "", "top": False}  # fmt: skip
-    return {"name": name, "source": source} | empty | more
 
 
 def _in_wikivoyage(town: dict, lang: str) -> list[dict]:
@@ -185,84 +193,10 @@ def _in_wikivoyage(town: dict, lang: str) -> list[dict]:
                 # Without what tells it from others by the same name: "Museo Fonck (Chile)".
                 name = re.sub(r"\s*\([^)]*\)$", "", item["title"])
                 where = {k: item[k] for k in ("wikidata", "lat", "lon")}
-                found.append(_sight(name, "Wikivoyage", address=town["name"], **where))
+                found.append(sight(name, "Wikivoyage", address=town["name"], **where))
         if found:
             return found
     return []
-
-
-def listings(text: str, town: str) -> tuple[list[dict], str]:
-    """What a "See" section lists: its listings, and the points that start with a name in bold; and the text without the
-    listings."""
-    found = []
-    rest = text
-    for start in _LISTING.finditer(text):
-        whole = _template(text, start.start())
-        rest = rest.replace(whole, "")
-        fields = {}
-        for part in _split(whole[2:-2])[1:]:
-            key, _, value = part.partition("=")
-            fields[key.strip().lower()] = value.strip()
-        name = clean(fields.get("name") or fields.get("nombre") or "")
-        if not name:
-            continue
-        lat, lon = fields.get("lat", ""), fields.get("long", "") or fields.get("lon", "")
-        try:
-            at = {"lat": float(lat), "lon": float(lon)}
-        except ValueError:
-            at = {}
-        address = clean(fields.get("address") or fields.get("dirección") or fields.get("direccion") or "")
-        item = fields.get("wikidata", "")
-        said = clean(fields.get("content") or fields.get("descripción") or fields.get("descripcion") or "")
-        found.append(
-            _sight(
-                name, "Wikivoyage", listed=True, description=said, **at,
-                address=address if plain(town) in plain(address) else ", ".join(filter(None, (address, town))),
-                wikidata=item if re.fullmatch(r"Q\d+", item) else "", website=_link(fields.get("url", "")),
-                hours=clean(fields.get("hours") or fields.get("horario") or ""),
-                price=clean(fields.get("price") or fields.get("precio") or ""),
-            )
-        )  # fmt: skip
-    for name, said in _BOLD.findall(rest):
-        found.append(_sight(clean(name), "Wikivoyage", listed=True, description=clean(said), address=town))
-    return found, rest
-
-
-def _template(text: str, start: int) -> str:
-    """The whole of the one that starts there, with those inside it."""
-    depth = 0
-    for mark in re.finditer(r"\{\{|\}\}", text[start:]):
-        depth += 1 if mark[0] == "{{" else -1
-        if depth == 0:
-            return text[start : start + mark.end()]
-    return text[start:] + "}}"
-
-
-def _split(text: str) -> list[str]:
-    """A template's parts, by the bars that aren't in a link or another template."""
-    parts, depth, last = [], 0, 0
-    for mark in re.finditer(r"\[\[|\]\]|\{\{|\}\}|\|", text):
-        if mark[0] == "|" and depth == 0:
-            parts.append(text[last : mark.start()])
-            last = mark.end()
-        elif mark[0] != "|":
-            depth += 1 if mark[0] in ("[[", "{{") else -1
-    return [*parts, text[last:]]
-
-
-def clean(text: str) -> str:
-    """Wikitext as plain text."""
-    text = re.sub(r"<!--.*?-->|<ref[^>]*/>|<ref.*?</ref>|<[^>]+>", "", text, flags=re.S)
-    while (less := re.sub(r"\{\{[^{}]*\}\}", "", text)) != text:
-        text = less
-    text = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", text)
-    text = re.sub(r"\[https?://\S+\s*([^\]]*)\]", r"\1", text)
-    return " ".join(re.sub(r"'{2,}", "", text).replace("&nbsp;", " ").split())
-
-
-def _link(url: str) -> str:
-    """Anyone writes them there: only an address of the web is a link."""
-    return url if re.match(r"https?://[^\s\"<>]+$", url) else ""
 
 
 def _in_openstreetmap(town: dict, listed: list[str]) -> list[dict]:
@@ -283,11 +217,11 @@ def _in_openstreetmap(town: dict, listed: list[str]) -> list[dict]:
         street = " ".join(filter(None, (tags.get("addr:street"), tags.get("addr:housenumber"))))
         item = tags.get("wikidata", "")
         sights.append(
-            _sight(
+            sight(
                 tags["name"], "OpenStreetMap", address=", ".join(filter(None, (street, town["name"]))),
                 lat=at["lat"], lon=at["lon"], osm=f"{e['type'][0].upper()}{e['id']}",
                 wikidata=item if re.fullmatch(r"Q\d+", item) else "", hours=tags.get("opening_hours", ""),
-                website=_link(tags.get("website") or tags.get("contact:website") or ""), price=tags.get("charge", ""),
+                website=link(tags.get("website") or tags.get("contact:website") or ""), price=tags.get("charge", ""),
                 free=tags.get("fee") == "no",
                 category=next((_TAGS[v] for k in ("tourism", "amenity", "leisure", "natural")
                                if (v := tags.get(k)) in _TAGS), ""),
@@ -377,7 +311,7 @@ def _guided(item: dict) -> bool:
 def _same(a: dict, b: dict) -> bool:
     if a["wikidata"] and b["wikidata"]:
         return a["wikidata"] == b["wikidata"]
-    names = [_named(s["name"]).split() for s in (a, b)]
+    names = [named(s["name"]).split() for s in (a, b)]
     if names[0] != names[1]:
         # "Museo Palacio Vergara" is the "Museo de Bellas Artes Palacio Vergara" at its door.
         few, many = sorted((set(n) for n in names), key=len)
@@ -386,7 +320,3 @@ def _same(a: dict, b: dict) -> bool:
             and places.km((a["lat"], a["lon"]), (b["lat"], b["lon"])) < SAME_KM
         )  # fmt: skip
     return a["lat"] is None or b["lat"] is None or places.km((a["lat"], a["lon"]), (b["lat"], b["lon"])) < SAME_KM
-
-
-def _named(name: str) -> str:
-    return re.sub(r"^(?:the|el|la|los|las)\s+", "", " ".join(re.findall(r"\w+", plain(name))))

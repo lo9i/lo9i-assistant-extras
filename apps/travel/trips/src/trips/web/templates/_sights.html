@@ -16,27 +16,36 @@
     {% if categories | length > 1 %}{% for c in categories %}<button type="button" class="small" data-show="{{ c }}" aria-pressed="false">{{ t('cat_' ~ c) }} <span class="faint">{{ sights | selectattr('category', 'equalto', c) | list | length }}</span></button>{% endfor %}{% endif %}
   </div>
   <ul class="sights">
-    {% for s in sights %}{% set said = s.summary or s.description %}
+    {% for s in sights %}{% set tour = s.category == 'tour' %}{% set said = s.summary or s.description %}
     <li class="sight" data-category="{{ s.category }}" {{ 'data-top' if s.top }}>
-      <div class="photo">{{ m.icon('spot_sight') }}{% if s.image %}<img src="{{ s.image }}" alt="" loading="lazy" decoding="async" onerror="this.remove()">{% endif %}</div>
+      <div class="photo">{{ m.icon('spot_tour' if tour else 'spot_sight') }}{% if s.image %}<img src="{{ s.image }}" alt="" loading="lazy" decoding="async" onerror="this.remove()">{% endif %}</div>
       <div class="what">
         <button type="button" class="open" aria-expanded="false"><strong>{{ s.name }}</strong></button>
-        <span class="facts"><span class="pill">{{ t('cat_' ~ s.category) }}</span>{% if s.top %}<span class="pill top">{{ t('sights_must') }}</span>{% endif %}{% if s.km is not none %}<span class="text-caption num">{{ t('sights_from_hotel' if s.from_hotel else 'sights_from_centre', far=t.distance(s.km)) }}</span>{% endif %}</span>
+        <span class="facts"><span class="pill">{{ t(('day_trip' if s.day_trip else 'tour') if tour else 'cat_' ~ s.category) }}</span>{% if tour and s.tips %}<span class="pill">{{ t('tours_tips') }}</span>{% endif %}{% if s.top %}<span class="pill top">{{ t('sights_must') }}</span>{% endif %}{% if s.km is not none %}<span class="text-caption num">{{ t('sights_from_hotel' if s.from_hotel else 'sights_from_centre', far=t.distance(s.km)) }}</span>{% endif %}</span>
         {% if said %}<p class="said" {% if s.summary and s.lang and s.lang != t.lang %}lang="{{ s.lang }}"{% endif %}>{{ said }}</p>{% endif %}
         {% set price = s.price or (t('sights_free') if s.free) %}
-        {% if s.hours or price %}<p class="text-caption when">{{ [t.hours(s.hours), price] | select | join(' · ') }}</p>{% endif %}
+        {% set lasts = ('≈ ' if s.around else '') ~ t.duration(s.minutes).replace(' 00 min', '') if tour and s.minutes %}
+        {% if s.hours or price %}<p class="text-caption when">{{ [lasts, t.hours(s.hours), price] | select | join(' · ') }}</p>{% endif %}
+        {% if tour %}
+        {% if s.meeting %}<p class="text-caption when">{{ t('tours_meeting') }}: {{ s.meeting }}</p>{% elif s.address %}<p class="text-caption when">{{ s.address }}</p>{% endif %}
+        <p class="links text-caption">
+          {% if s.website %}<a href="{{ s.website }}" target="_blank" rel="noopener noreferrer">{{ t('tours_book') }}</a>{% endif %}
+          {% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.source }}</a>{% else %}<span class="faint">{{ s.source }}</span>{% endif %}
+        </p>
+        {% else %}
         <p class="more text-caption">
           {% if s.address %}<span>{{ s.address }}</span>{% endif %}
           {% if s.website %}<a href="{{ s.website }}" target="_blank" rel="noopener noreferrer">{{ t('about_website') }}</a>{% endif %}
           {% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">Wikipedia</a>{% endif %}
           {% if s.photo %}<a href="{{ s.photo }}" target="_blank" rel="noopener noreferrer">{{ t('sights_photo') }}</a>{% endif %}
         </p>
+        {% endif %}
       </div>
       <button type="button" class="icon-button add" hx-post="{{ url }}&sight={{ s.id | urlencode }}" {{ m.redraws() }} hx-disabled-elt="this" hx-on::after-request="if (event.detail.successful) sightAdded(this)" title="{{ t('sights_added') if s.saved else t('sights_add') }}" aria-label="{{ t('sights_added') if s.saved else t('sights_add') }}: {{ s.name }}" data-done="{{ t('sights_added') }}: {{ s.name }}" {{ 'disabled' if s.saved }}>{{ m.icon('add') }}{{ m.icon('check') }}</button>
     </li>
     {% endfor %}
   </ul>
-  <p class="text-caption">{{ t('about_from', source='Wikipedia, Wikivoyage (CC BY-SA), Wikimedia Commons, Wikidata, OpenStreetMap') }}</p>
+  <p class="text-caption">{{ t('about_from', source='Wikipedia, Wikivoyage (CC BY-SA), Wikimedia Commons, Wikidata, OpenStreetMap' ~ (', Tours4Tips' if sights | selectattr('source', 'equalto', 'Tours4Tips') | list else '')) }}</p>
   {% elif error %}<p class="error">{{ error }}</p>
   {% elif sights is not none %}<p class="text-caption">{{ t('sights_none') }}</p>
   {% else %}<p class="text-caption" hx-get="{{ url }}&read=true" hx-trigger="load" hx-target="#panel" hx-swap="innerHTML">{{ t('sights_reading') }}</p>{% endif %}
