@@ -600,12 +600,13 @@
     });
   }
 
-  // Charts follow the page's width.
+  // Charts follow their cards' width, which the user sets.
   let resizing;
-  new ResizeObserver(() => {
+  const charts = new ResizeObserver(() => {
     clearTimeout(resizing);
     resizing = setTimeout(() => state && !state.error && !$("content").hidden && (renderSignal(), renderChannels("channels-24", "2.4GHz"), renderChannels("channels-5", "5GHz")), 100);
-  }).observe(document.body);
+  });
+  for (const id of ["signal-chart", "channels-24"]) charts.observe($(id));
 
   // What the page shows, for the Ask card (ask.js), in a few lines of English for the assistant.
   function describeNetworks() {

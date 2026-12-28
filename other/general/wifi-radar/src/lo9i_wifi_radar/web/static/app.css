@@ -97,13 +97,13 @@ button, input { font: inherit; color: inherit; margin: 0; }
   -webkit-backdrop-filter: blur(20px) saturate(160%) brightness(1.05);
 }
 
-/* The list on the left, the charts on the right; stacked on narrow screens. */
-.layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.charts, .column { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-@media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+/* The cards, in as many columns as fit: lo9i's cards.js places them, as wide as the user makes them. Each is a container,
+   so what it shows follows its own width. */
+.layout { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; align-items: start; }
 
-.card { position: relative; padding: 16px 0; min-width: 0; }
-.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 16px 8px; }
+.card { position: relative; padding: 16px 0; min-width: 0; container-type: inline-size; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 0 16px 8px; }
+.card-head > .lo9i-card-tools { margin-left: auto; }
 .card-title { font-size: var(--font-size-sm); font-weight: 600; }
 .band-label { padding: 8px 16px 0; }
 
@@ -201,7 +201,13 @@ button, input { font: inherit; color: inherit; margin: 0; }
 
 @media (max-width: 680px) {
   .topbar h1 { font-size: var(--font-size-lg); }
+}
+@container (max-width: 560px) {
   .net { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  /* The network it's on has two marks: they go under its name. */
+  .net.current .net-name { flex-wrap: wrap; gap: 2px 8px; }
+  .net.current .ssid { flex-basis: 100%; }
+  .net.current .net-meta { display: none; }
   .net-rssi { display: none; }
 }
 
@@ -245,7 +251,6 @@ body.scanning .list-card::before {
 }
 
 /* The stability test: compact until it runs (stability.js). */
-.stability .card-head { align-items: center; }
 .stability-controls { display: flex; align-items: center; gap: 8px; }
 .stability-hint { padding: 0 16px 8px; }
 .segmented { display: flex; padding: 2px; gap: 2px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
@@ -274,7 +279,6 @@ body.scanning .list-card::before {
 
 /* The devices on the network (devices.js): one line each, the router and this Mac first. */
 .devices-card { position: relative; }
-.devices-card .card-head { align-items: center; }
 .devices-title { display: flex; align-items: baseline; gap: 10px; }
 .devices li { border-top: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent); }
 .device { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem minmax(0, 9rem) 8.5rem; align-items: center; gap: 12px; padding: 6px 16px; min-height: 40px; }
@@ -295,7 +299,7 @@ body.scanning .list-card::before {
   background-size: 35% 100%; animation: sweep 1.6s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) { .devices-card.loading::before { animation: none; background-size: 100% 100%; opacity: 0.5; } }
-@media (max-width: 680px) {
+@container (max-width: 560px) {
   .device { grid-template-columns: minmax(0, 1fr) auto; }
   .device-vendor, .device-mac { display: none; }
 }

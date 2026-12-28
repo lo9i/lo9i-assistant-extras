@@ -4,15 +4,15 @@
   {# Re-rendered after an add, which closes it. #}
   <dialog id="add-asset-dialog" class="card popup" onclick="if (event.target === this) this.close()">{% include "_add_asset.html" %}</dialog>
 
-  {# A card per asset with its obligations, packed into columns with no gaps (app.css's .asset-cards). #}
-  <div class="asset-cards">
+  {# A card per asset with its obligations, which the user moves and resizes (cards.js). #}
+  <div class="cards asset-cards" id="asset-cards" data-layout="assets">
   {% for g in groups %}
-  <article class="card group">
+  <article class="card group" data-card="{{ g.key[:64] }}">
     {% if g.asset %}
     {% set a = g.asset %}
-    <div class="group-head" id="asset-{{ a.id }}">
+    <header class="group-head" id="asset-{{ a.id }}">
       <div class="main">
-        <div class="title">{{ a.name }} <span class="tag">{{ a.kind }}</span></div>
+        <div class="title"><h2>{{ a.name }}</h2> <span class="tag">{{ a.kind }}</span></div>
         {% for k, v in a.metadata.items() %}<div class="muted small">{{ k }}: {{ v }}</div>{% endfor %}
         {% if a.notes %}<div class="muted small">{{ a.notes }}</div>{% endif %}
       </div>
@@ -20,9 +20,9 @@
         <button class="icon-btn" title="Edit" aria-label="Edit {{ a.name }}" hx-get="assets/{{ a.id }}/edit" hx-target="#asset-{{ a.id }}" hx-swap="outerHTML"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
         <button class="icon-btn danger" title="Delete" aria-label="Delete {{ a.name }}" hx-post="assets/{{ a.id }}/delete" hx-target="#assets" hx-swap="outerHTML" hx-confirm="Delete {{ a.name }} and its obligations?"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button>
       </div>
-    </div>
+    </header>
     {% else %}
-    <div class="group-head"><div class="title">No asset <span class="muted small">taxes and other standalone obligations</span></div></div>
+    <header class="group-head"><div class="main"><div class="title"><h2>No asset</h2> <span class="muted small">taxes and other standalone obligations</span></div></div></header>
     {% endif %}
 
     <div class="list">

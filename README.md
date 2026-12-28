@@ -37,7 +37,7 @@ newer version later.
 
 - **expenses** (`apps/finance/expenses`): assets, recurring obligations and bills, in one currency
   you choose. Its tools, an **Expenses** page in the web app whose sidebar item counts the bills due today
-  and unpaid, and a skill that tells the assistant how to use them.
+  and unpaid, with cards you move and resize as Home's, and a skill that tells the assistant how to use them.
 - **billing** (`apps/finance/billing`): Argentine electronic invoices authorized by ARCA (ex AFIP): Factura A
   for services, 21% IVA, in pesos, with its CAE and a PDF in ARCA's layout with the RG 4291 QR. Customers have a
   monthly net amount that can change from a given month; each month is billed in two halves (1st to 15th, 16th to
@@ -246,7 +246,7 @@ newer version later.
   of the IEEE registry (from netaddr, BSD), never online. The devices seen on each network (known by its router) are
   kept in the plugin's data folder: the page shows them at once and refreshes them in the background, and devices
   that stop answering show as offline with when they were last seen, for 7 days. Mac only, while lo9i runs in your
-  login session. No speed tests. lo9i's Ask card takes a question about what the page shows
+  login session. No speed tests. You move and resize the page's cards as Home's. lo9i's Ask card takes a question about what the page shows
   (the networks, the devices, the last stability test) and answers it in the page's own conversation.
 
 ## Versions
@@ -291,6 +291,9 @@ it writes is in lo9i's `docs/plugin-checks.md`. claude-code, telegram and contac
 A plugin's page can offer lo9i's Ask card, whose questions go to the assistant in that page's own conversation with a
 short text of what the page shows: include `/_lo9i/ask-card.js` and call `lo9i.offerAsk({ about, getContext })`, as in
 lo9i's `docs/ask-card.md`. lo9i draws it, a tab at the page's edge, the same on every page. trips, hosts and wifi-radar do.
+
+Its cards can be moved and resized as lo9i's Home's, with the layout kept in lo9i: include `/_lo9i/cards.js` and call
+`lo9i.cards({ grid, key })`, as in lo9i's `docs/page-cards.md`. trips, expenses and wifi-radar do.
 
 ## License
 

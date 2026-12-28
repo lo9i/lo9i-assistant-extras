@@ -1,28 +1,27 @@
 {% from "_macros.html" import schedule %}
 {% from "_charts.html" import grouped_chart, line_chart with context %}
 <section id="reports">
-  <h2 class="month-head"><span>Monthly spending</span><span class="month-total">{{ total | money }} <span class="small">in 12 months</span></span></h2>
-  <div class="card">
+  {# The charts, then a card per asset, as on the Assets page: its total, and its obligations' months on expand. The user
+     moves and resizes them (cards.js). #}
+  <div class="cards asset-cards" id="report-cards" data-layout="reports">
+  <article class="card chart-card" data-card="monthly" data-columns="full">
+    <header class="month-head"><h2>Monthly spending</h2><span class="month-total">{{ total | money }} <span class="small">in 12 months</span></span></header>
     {{ line_chart(line, monthly) }}
-  </div>
-  <p class="muted small">Each bill counts in the month it's for, paid or not; estimated amounts included.</p>
-
-  <h2 class="month-head"><span>By asset</span></h2>
-  <div class="card" id="by-asset">
+    <p class="muted small">Each bill counts in the month it's for, paid or not; estimated amounts included.</p>
+  </article>
+  <article class="card chart-card" id="by-asset" data-card="by-asset" data-columns="full">
+    <header class="month-head"><h2>By asset</h2></header>
     {{ grouped_chart(bars, monthly | map(attribute="month") | list, groups) }}
-  </div>
-
-  {# A card per asset, as on the Assets page: its total, and its obligations' months on expand. #}
-  <div class="asset-cards">
+  </article>
   {% for g in groups %}
-  <article class="card group" id="report-{{ g.asset.id if g.asset else 'none' }}">
-    <div class="group-head">
+  <article class="card group" id="report-{{ g.asset.id if g.asset else 'none' }}" data-card="{{ ('asset-' ~ (g.asset.id if g.asset else 'none'))[:64] }}">
+    <header class="group-head">
       <div class="main">
-        <div class="title">{% if g.asset %}{{ g.asset.name }} <span class="tag">{{ g.asset.kind }}</span>{% else %}General{% endif %}</div>
+        <div class="title">{% if g.asset %}<h2>{{ g.asset.name }}</h2> <span class="tag">{{ g.asset.kind }}</span>{% else %}<h2>General</h2>{% endif %}</div>
         {% if not g.asset %}<div class="muted small">Not tied to an asset</div>{% endif %}
       </div>
       <div class="card-total"><strong>{{ g.total | money }}</strong><span class="muted small">12 months</span></div>
-    </div>
+    </header>
     {% if g.lines %}
     <details class="sub">
       <summary>Obligations</summary>

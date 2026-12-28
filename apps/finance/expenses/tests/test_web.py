@@ -190,7 +190,7 @@ def test_a_bill_has_a_page_of_its_own_where_its_picked_out(client):
     # Unpaid: on the default month page.
     html = client.get("/bills/1").text
     assert 'class="row bill pending due-' in html and "focused\" id=\"bill-1\"" in html
-    assert 'getElementById("bill-1")' in html and 'id="bill-2"' not in html
+    assert 'id="bill-2"' not in html
     # Paid in an earlier month, which the defaults leave out: every bill, so it's there.
     html = client.get("/bills/2").text
     assert 'focused" id="bill-2"' in html and 'id="bill-1"' in html
@@ -342,7 +342,7 @@ def test_reports_compare_the_assets_in_one_chart(client, path):
         client.post("/bills", headers=HX, data={"asset_id": asset, "amount": amount, "due_date": today.isoformat(), "category": "tax"})
 
     html = client.get("/reports").text
-    chart = html.split('id="by-asset"')[1].split('class="asset-cards"')[0]
+    chart = html.split('id="by-asset"')[1].split("</article>")[0]
     # A color each, General's its own, the same in the legend and the bars.
     colors = re.findall(r'<li><span class="swatch ([\w-]+)"></span>([^<]+)</li>', chart)
     assert colors == [("series-1", "Auto"), ("series-2", "Boni"), ("series-none", "General")]
@@ -370,3 +370,25 @@ def test_reports_page_without_bills(client):
     html = client.get("/reports").text
     assert html.count('id="spent-') == 12 and html.count("$0,00 (—) vs") == 12
     assert 'class="column' not in html and "nan" not in html
+
+
+def test_every_card_is_its_grids_own_with_a_header(client):
+    client.post("/bills", headers=HX, data={"amount": "5", "due_date": "2026-10-10", "category": "tax"})
+    client.post("/bills", headers=HX, data={"obligation_id": "1", "amount": "9", "due_date": "2026-10-11"})
+
+    def cards(path: str) -> tuple[list[tuple[str, str]], list[str]]:
+        html = client.get(path).text
+        assert '<script src="/_lo9i/cards.js" defer>' in html and "static/cards.js?v=" in html
+        grids = re.findall(r'id="([\w-]+)" data-layout="(\w+)"', html)
+        found = re.findall(r'<article class="card[^>]*data-card="([\w-]+)"[^>]*>\s*<header', html)
+        assert len(found) == html.count("<article")
+        return grids, found
+
+    grids, found = cards("/?f_scope=all&f_status=")
+    # The months share a layout, an asset's card with the same id in each.
+    assert ("cards-2026-10", "bills") in grids and {layout for _, layout in grids} == {"bills"}
+    assert {"boni", "none"} <= set(found)
+    grids, found = cards("/assets")
+    assert grids == [("asset-cards", "assets")] and "boni" in found
+    grids, found = cards("/reports")
+    assert grids == [("report-cards", "reports")] and found[:2] == ["monthly", "by-asset"]

@@ -1,3 +1,5 @@
+import re
+
 import httpx
 
 from lo9i_wifi_radar import wifi
@@ -50,3 +52,17 @@ async def test_a_scan_that_fails_says_why():
     app = create_app(Radar(scan))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://page") as client:
         assert (await client.get("/api/state")).json()["error"]["code"] == "location_denied"
+
+
+async def test_the_cards_are_laid_out_by_lo9i():
+    async def scan():
+        return _snapshot("home-2g")
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(Radar(scan))), base_url="http://page") as client:
+        html = (await client.get("/")).text
+        assert (await client.get("/static/cards.js")).status_code == 200
+    assert '<script src="/_lo9i/cards.js" defer>' in html
+    # Each card is the grid's own child (six spaces), with a header to move it by.
+    grid = html.split('id="content">')[1]
+    cards = re.findall(r'^      <section [^>]*data-card="([a-z]+)"[^>]*>\n        <header', grid, re.M)
+    assert cards == ["networks", "signal", "channels", "devices", "stability"] and grid.count("<section") == 5
