@@ -1,4 +1,5 @@
 import io
+import re
 from pathlib import Path
 
 import httpx
@@ -7,7 +8,7 @@ from PIL import Image
 from starlette.testclient import TestClient
 
 from helpers import FLIGHT, HOTEL
-from trips import mail, online, pdf, service, share
+from trips import country, mail, online, packing, pdf, pdf_map, photos, service, share, wiki
 from trips.online import OnlineError
 from trips.web.app import create_app, shared_page
 
@@ -69,7 +70,7 @@ def tiles(monkeypatch):
     """OpenStreetMap's, blank."""
     out = io.BytesIO()
     Image.new("RGB", (256, 256), "white").save(out, "PNG")
-    monkeypatch.setattr(pdf, "_tile", lambda z, x, y: out.getvalue())
+    monkeypatch.setattr(pdf_map, "tile", lambda z, x, y: out.getvalue())
 
 
 @pytest.fixture
@@ -82,13 +83,29 @@ def written(monkeypatch):
 
 
 def test_the_pdf_has_the_trip_its_map_and_nothing_private(conn, chile, tiles, written):
+    packing.add(conn, "chile", ["Sunscreen"])
     file = TestClient(create_app()).get("/trips/chile/share/pdf")
     assert file.content.startswith(b"%PDF") and b"/Subtype /Image" in file.content
     assert file.headers["content-disposition"] == 'inline; filename="chile.pdf"'
     said = "\n".join(written)
-    for shown in ("Chile", "Ana", "JetSMART", "20:00  AEP", "22:22  SCL", "Plaza", "Alameda 1", "Museo", "Centro"):
+    service_shown = (
+        "Chile",
+        "Ana",
+        "JetSMART",
+        "20:00",
+        "AEP",
+        "22:22",
+        "SCL",
+        "Plaza",
+        "Alameda 1",
+        "Museo",
+        "Centro",
+    )
+    # Its codes too, which the link doesn't have: it goes only to who it's sent to.
+    for shown in (*service_shown, "SECRET-code", "Sunscreen"):
         assert shown in said, shown
-    for hidden in ("SECRET", "98,765", "98765", "43,210", "43210"):
+    for hidden in ("SECRET-notes", "SECRET-seat", "SECRET-plan", "SECRET-taxi", "SECRET-passport", "98,765", "98765",
+                   "43,210", "43210"):  # fmt: skip
         assert hidden not in said, hidden
 
 
@@ -96,14 +113,110 @@ def test_without_internet_the_pdf_goes_without_its_map(conn, chile, monkeypatch)
     def offline(z, x, y):
         raise OnlineError("offline")
 
-    monkeypatch.setattr(pdf, "_tile", offline)
+    monkeypatch.setattr(pdf_map, "tile", offline)
     file = TestClient(create_app()).get("/trips/chile/share/pdf?download=1")
-    assert file.content.startswith(b"%PDF") and b"/Subtype /Image" not in file.content
+    assert file.content.startswith(b"%PDF") and file.content.count(b"/Subtype /Image") == 1
     assert file.headers["content-disposition"].startswith("attachment")
 
 
 def test_the_pdfs_fonts_get_only_what_they_can_write():
-    assert pdf.plain("✈️ Łódź → São Paulo 🎉") == "Lódz – São Paulo"
+    assert pdf.plain("✈️ Łódź → São Paulo 🎉") == "Łódź → São Paulo"
+
+
+def test_an_address_that_starts_with_the_places_name_says_it_once(conn, chile, tiles, written):
+    service.add_part(
+        conn,
+        "itinerary",
+        "chile",
+        title="La Moneda",
+        date="2027-01-08",
+        time=None,
+        notes=None,
+        place="La Moneda, Morandé 130",
+    )
+    TestClient(create_app()).get("/trips/chile/share/pdf")
+    assert "Morandé 130" in written and "La Moneda, Morandé 130" not in written
+
+
+def test_a_days_color_is_the_pages():
+    css = (Path(pdf.__file__).parent / "web" / "static" / "app.css").read_text()
+    light = next(line for line in css.splitlines() if "light" in line and "--day-0" in line)
+    assert re.findall(r"--day-\d: (#\w+)", light) == [f"#{c.hexval()[2:]}" for c in pdf.DAYS]
+
+
+def test_a_long_code_is_written_whole(conn, chile, tiles, written, monkeypatch):
+    lines = []
+    draw = pdf.Canvas.drawString
+    monkeypatch.setattr(
+        pdf.Canvas, "drawString", lambda c, x, y, text, *a, **k: lines.append(text) or draw(c, x, y, text)
+    )
+    conn.execute("UPDATE bookings SET confirmation_code = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ-123' WHERE type = 'flight'")
+    conn.commit()
+    TestClient(create_app()).get("/trips/chile/share/pdf")
+    assert "ABCDEFGHIJKLMNOPQRSTUVWXYZ-123" in lines
+
+
+def test_the_map_is_of_where_the_places_are_with_the_flights_apart():
+    def point(kind, key, lat, lon):
+        return {"kind": kind, "key": key, "title": key, "lat": lat, "lon": lon}
+
+    found = {
+        "points": [point("destination", "d", -33.4, -70.6), point("place", "itinerary/1", -33.02, -71.55),
+                   point("place", "itinerary/2", -33.44, -70.65), point("place", "itinerary/3", -33.41, -70.57),
+                   point("spot", "spots/1", -33.4, -70.6), point("airport", "airport/AEP", -34.5, -58.4)],
+        "routes": [{"from": {"code": "AEP", "lat": -34.5, "lon": -58.4}, "to": {"code": "SCL", "lat": -33.4, "lon": -70.8}}],
+    }  # fmt: skip
+    main, coast, flights = pdf_map.views(found, {"itinerary/2": "red"}, "Flights")
+    # Places saved without a day aren't in the document.
+    assert [p.name for p in main.pins] == ["itinerary/2", "itinerary/3"] and main.pins[0].color == "red"
+    assert [p.name for p in coast.pins] == ["itinerary/1"]
+    assert [p.name for p in flights.pins] == ["AEP", "SCL"] and len(flights.lines) == 1
+
+
+def test_photos_are_read_once_with_whose_they_are(conn, path, monkeypatch):
+    asked = []
+    out = io.BytesIO()
+    Image.new("RGB", (400, 300), "red").save(out, "PNG")
+
+    class Answer:
+        content = out.getvalue()
+
+    claim = {"P18": [{"mainsnak": {"datavalue": {"value": "A_b.jpg"}}}]}
+    info = {"thumburl": "https://thumb/1280px-A_b.jpg?utm=1", "descriptionurl": "https://commons/A",
+            "extmetadata": {"Artist": {"value": "<a href='x'>Ana</a> &amp; co"}, "LicenseShortName": {"value": "CC BY 4.0"}}}  # fmt: skip
+    monkeypatch.setattr(wiki, "entities", lambda ids, _: asked.append(ids) or {"Q1": {"claims": claim}, "Q2": {}})
+    monkeypatch.setattr(wiki, "get", lambda *_: {"query": {"pages": [{"title": "File:A b.jpg", "imageinfo": [info]}]}})
+    monkeypatch.setattr(photos, "read", lambda url: asked.append(url) or Answer())
+    for _ in range(2):
+        photos.update(conn, ["Q1", "Q2"], "Q1")
+    assert asked == [["Q1", "Q2"], "https://thumb/330px-A_b.jpg", "https://thumb/1280px-A_b.jpg"]
+    photo = photos.of(conn, "Q1")
+    assert (photo["artist"], photo["license"]) == ("Ana & co", "CC BY 4.0") and photo[
+        "path"
+    ].parent == path.parent / "photos"
+    assert photos.of(conn, "Q2") is None
+
+
+def test_a_country_says_its_numbers_that_hold_now(conn, monkeypatch):
+    def claim(value, rank="normal", **qualifiers):
+        value = {"id": value} if value.startswith("Q") else value
+        said = {k: [{"datavalue": {"value": {"id": v}}}] for k, v in qualifiers.items()}
+        return {"rank": rank, "mainsnak": {"datavalue": {"value": value}}, "qualifiers": said}
+
+    names = {"Q10": "133", "Q11": "policía", "Q12": "peso", "Q13": "escudo", "Q14": "Tipo L", "Q15": "español"}
+    items = {id: {"labels": {"es": {"value": name}}} for id, name in names.items()}
+    items["Q12"]["claims"] = {"P498": [claim("CLP")]}
+    items["Q1"] = {"claims": {"P17": [claim("Q2")]}}
+    items["Q2"] = {"labels": {"es": {"value": "Chile"}}, "claims": {
+        "P297": [claim("CL")], "P2852": [claim("Q10", P366="Q11")], "P38": [claim("Q13", P582="Q9"), claim("Q12")],
+        "P2853": [claim("Q14")], "P37": [claim("Q15")]}}  # fmt: skip
+    monkeypatch.setattr(wiki, "entities", lambda ids, _: {i: items[i] for i in ids})
+    country.update(conn, ["Q1"], "es")
+    [chile] = country.of(conn, ["Q1"], "es", "AR")
+    assert chile["emergency"] == [{"for": "policía", "number": "133"}] and chile["currency"] == "peso · CLP"
+    assert (chile["plugs"], chile["languages"]) == (["Tipo L"], ["español"])
+    # At home there's nothing to tell.
+    assert country.of(conn, ["Q1"], "es", "CL") == []
 
 
 @pytest.fixture

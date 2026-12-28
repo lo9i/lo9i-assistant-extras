@@ -1,6 +1,6 @@
 import pytest
 
-from trips import db, places, sights, tours, wiki
+from trips import db, pdf_map, photos, places, sights, tours, wiki
 from trips.online import OnlineError
 
 
@@ -11,7 +11,14 @@ def alone(monkeypatch):
     def refuse(*_, **__):
         raise OnlineError("offline")
 
-    for module, name in ((wiki, "read"), (sights, "read"), (tours, "read"), (places, "_read")):
+    for module, name in (
+        (wiki, "read"),
+        (sights, "read"),
+        (tours, "read"),
+        (photos, "read"),
+        (pdf_map, "read"),
+        (places, "_read"),
+    ):
         monkeypatch.setattr(module, name, refuse)
 
 

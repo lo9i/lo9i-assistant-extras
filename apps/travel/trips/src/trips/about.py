@@ -67,6 +67,11 @@ def towns(conn: sqlite3.Connection, points: list[dict]) -> list[dict]:
     return list(found.values())
 
 
+def item(conn: sqlite3.Connection, point: dict) -> str:
+    """Wikidata's of a point of the map, by what's kept; "" without one."""
+    return _item(point, known(conn, f"osm:{point['source']}") or {})
+
+
 def _item(point: dict, record: dict) -> str:
     return point.get("wikidata") or record.get("wikidata") or ""
 

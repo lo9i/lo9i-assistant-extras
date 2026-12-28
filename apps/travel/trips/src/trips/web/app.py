@@ -433,9 +433,11 @@ def _trip_routes(app: FastAPI) -> None:
 
     @app.post("/trips/{id}/prepare", status_code=204)
     def prepare(request: Request, id: str) -> None:
-        """Read what to visit in its towns, so it's there when it's opened."""
+        """Read what to visit in its towns, and its PDF's photos, so they're there when they're opened."""
+        lang = _words(request).lang
         with _db() as conn:
-            view.prepare(conn, id, _words(request).lang)
+            view.prepare(conn, id, lang)
+            pdf.prepare(conn, places.trip_map(conn, service.get_trip(conn, id)), lang)
 
     @app.get("/trips/{id}/edit", response_class=HTMLResponse)
     def edit(request: Request, id: str) -> HTMLResponse:
@@ -839,10 +841,9 @@ def _more_routes(app: FastAPI) -> None:
 
 
 def _pdf(conn: sqlite3.Connection, id: str, t: Words) -> tuple[dict, bytes]:
-    """The trip as the family sees it, and its PDF."""
-    trip = service.get_trip(conn, id)
-    seen = share.seen(trip)
-    return seen, pdf.render(seen, places.trip_map(conn, trip), t)
+    """The trip and its PDF."""
+    trip, found = view.get(conn, id, t.lang)
+    return trip, pdf.make(conn, trip, found, _timeline(trip), t)
 
 
 def shared_page(trip: dict, lang: str) -> str:
