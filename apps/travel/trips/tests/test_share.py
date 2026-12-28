@@ -9,7 +9,7 @@ from reportlab.platypus import Paragraph
 from starlette.testclient import TestClient
 
 from helpers import FLIGHT, HOTEL
-from trips import country, mail, online, packing, pdf, pdf_map, photos, plugs, rates, service, share, wiki
+from trips import country, db, mail, online, packing, pdf, pdf_map, photos, plugs, rates, service, share, wiki
 from trips.online import OnlineError, keep
 from trips.web.app import create_app, shared_page
 
@@ -246,6 +246,31 @@ def test_the_dollar_and_the_sockets_of_where_they_go(conn, chile, tiles, written
     assert "1 USD = 912.50 CLP" in said and "1,000 CLP = 1.10 USD" in said
     assert "28 Dec 2026" in said and rates.SOURCE_PAGE in said
     assert {"220 V · 50 Hz", "Type C", "Type L", "Odd"} <= set(written)
+
+
+def test_a_flight_says_what_each_of_its_times_is(conn, chile, tiles, written):
+    client = TestClient(create_app())
+    public = TestClient(share.create_app(shared_page))
+    link = f"/t/{share.turn(conn, chile, True)}"
+
+    def everywhere():
+        written.clear()
+        client.get("/trips/chile/share/pdf")
+        return "\n".join(written), client.get("/trips/chile").text, public.get(link).text
+
+    for text in everywhere():
+        for said in ("Departure", "Flight time", "2 h 22 min", "Arrival", "Wed 6 Jan"):
+            assert said in text, said
+        assert "local times" in text.lower()
+        # The day it lands is said only when it's another.
+        assert "SCL · Wed" not in text
+    # One that lands another day says which.
+    conn.execute("UPDATE bookings SET end_date = '2027-01-08', end_time = '01:10' WHERE type = 'flight'")
+    conn.commit()
+    pdf_, page, shared = everywhere()
+    assert "Fri 8 Jan" in pdf_ and "SCL · Fri 8 Jan" in page and "SCL · Fri 8 Jan" in shared
+    db.set_setting(conn, "language", "es")
+    assert all(s in client.get("/trips/chile").text for s in ("Salida", "Tiempo de vuelo", "Hora de llegada"))
 
 
 def test_every_socket_with_a_letter_is_drawn():

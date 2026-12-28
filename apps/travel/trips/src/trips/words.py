@@ -145,6 +145,9 @@ TEXTS = {
         "airport_hint": "City or code",
         "departure": "Departure",
         "arrival": "Arrival",
+        "arrival_time": "Arrival",
+        "flight_time": "Flight time",
+        "local_times": "Local times",
         "check_in": "Check-in",
         "check_out": "Check-out",
         "pick_up": "Pick-up",
@@ -582,6 +585,9 @@ TEXTS = {
         "airport_hint": "Ciudad o código",
         "departure": "Salida",
         "arrival": "Llegada",
+        "arrival_time": "Hora de llegada",
+        "flight_time": "Tiempo de vuelo",
+        "local_times": "Horarios locales",
         "check_in": "Entrada",
         "check_out": "Salida del hotel",
         "pick_up": "Retiro",
@@ -1002,6 +1008,11 @@ class Words:
         day, _, time = local.partition("T")
         text = self.day(day, weekday=True)
         return f"{text if year else text.rsplit(' ', 1)[0]} {time}".strip()
+
+    def lands_on(self, flight: dict) -> str:
+        """The day a flight arrives, when it isn't the one it leaves."""
+        left, landed = flight["start_date"], flight["end_date"]
+        return self.moment(landed) if left and landed and left != landed else ""
 
     def countdown(self, trip: dict) -> str:
         if trip["phase"] == "upcoming":

@@ -499,25 +499,28 @@ class _Pass(_Drawing):
     def _route(self, tear: float) -> None:
         f, t, c = self.f, self.t, self.canv
         top, left, right = self.height - 9 * mm, 5 * mm, tear - 5 * mm
-        later = " +1" if f["end_date"] and f["start_date"] and f["end_date"] > f["start_date"] else ""
         half = (right - left) / 2 - 5 * mm
-        for code, time, x, is_right in ((f["from_airport"], f["start_time"], left, False),
-                                        (f["to_airport"], (f["end_time"] or "—") + later, right, True)):  # fmt: skip
+        for what, code, time, day, x, is_right in (
+            ("departure", f["from_airport"], f["start_time"], t.moment(f["start_date"]), left, False),
+            ("arrival_time", f["to_airport"], f["end_time"], t.lands_on(f), right, True),
+        ):
             airport = airports.find(code) if code else None
-            self.write(x, top - 10.5 * mm, code or "—", BOLD, 25, right=is_right)
-            self.write(x, top - 17.5 * mm, time or "—", SEMI, 15, BLUE, right=is_right)
+            self.write(x, top - 4.8 * mm, t(what), SEMI, 7.5, MUTED, right=is_right)
+            self.write(x, top - 12.6 * mm, code or "—", BOLD, 22, right=is_right)
+            wide = self.write(x, top - 18.8 * mm, time or "—", SEMI, 15, BLUE, right=is_right) + 2 * mm
+            self.write(x - wide if is_right else x + wide, top - 18.8 * mm, day, SEMI, 8.5, right=is_right)
             if airport:
-                self.write(x, top - 22.3 * mm, airport["city"], SEMI, 8, most=half, right=is_right)
+                self.write(x, top - 23.4 * mm, airport["city"], SEMI, 8, most=half, right=is_right)
                 self.write(
                     x,
-                    top - 25.8 * mm,
+                    top - 26.9 * mm,
                     re.sub(r" (?:Airport|Airpark)$", "", airport["name"]),
                     size=6.8,
                     color=MUTED,
                     most=half,
                     right=is_right,
                 )
-        y, start, end = top - 7.5 * mm, left + 27 * mm, right - 27 * mm
+        y, start, end = top - 9.8 * mm, left + 27 * mm, right - 27 * mm
         middle = (start + end) / 2
         c.setStrokeColor(BLUE)
         c.setLineWidth(1)
@@ -530,8 +533,12 @@ class _Pass(_Drawing):
             c.circle(x, y, 1.8, stroke=1, fill=1)
         _plane(c, middle, y, 13, BLUE)
         if f["minutes_in_air"]:
-            text = t.duration(f["minutes_in_air"])
-            self.write(middle - pdfmetrics.stringWidth(text, REGULAR, 8) / 2, y - 6 * mm, text, size=8, color=MUTED)
+            self._centered(middle, top - 4.8 * mm, t("flight_time"), SEMI, 7.5, MUTED)
+            self._centered(middle, y - 6 * mm, t.duration(f["minutes_in_air"]), SEMI, 10, INK)
+        self._centered(middle, y - 9.6 * mm, t("local_times"), REGULAR, 6.8, MUTED)
+
+    def _centered(self, middle: float, y: float, text: str, font: str, size: float, color: Any) -> None:
+        self.write(middle - pdfmetrics.stringWidth(plain(text), font, size) / 2, y, text, font, size, color)
 
     def _bags(self, tear: float) -> None:
         f, t = self.f, self.t

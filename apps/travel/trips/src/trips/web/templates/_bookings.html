@@ -15,11 +15,11 @@
     </div>
     {% if b.type == 'flight' %}
     <div class="route">
-      <div><strong>{{ b.start_time or '—' }}</strong><span class="text-meta">{{ b.from_airport or '—' }}</span></div>
-      <div class="air"><span class="text-caption">{{ t.duration(b.minutes_in_air) if b.minutes_in_air }}</span><i></i><span class="text-caption">{{ t.moment(b.start_date) }}</span></div>
-      <div><strong>{{ b.end_time or '—' }}{% if b.end_date and b.start_date and b.end_date > b.start_date %}<sup title="{{ t.moment(b.end_date) }}">+1</sup>{% endif %}</strong><span class="text-meta">{{ b.to_airport or '—' }}</span></div>
+      <div><span class="text-caption">{{ t('departure') }}</span><strong>{{ b.start_time or '—' }}</strong><span class="text-meta">{{ [b.from_airport or '—', t.moment(b.start_date)] | select | join(' · ') }}</span></div>
+      <div class="air">{% if b.minutes_in_air %}<span class="text-caption">{{ t('flight_time') }}</span>{% endif %}<i></i>{% if b.minutes_in_air %}<span class="text-meta">{{ t.duration(b.minutes_in_air) }}</span>{% endif %}</div>
+      <div><span class="text-caption">{{ t('arrival_time') }}</span><strong>{{ b.end_time or '—' }}</strong><span class="text-meta">{{ [b.to_airport or '—', t.lands_on(b)] | select | join(' · ') }}</span></div>
     </div>
-    {% if b.time_difference_minutes is not none %}{% set ahead = t.difference(b.time_difference_minutes, b.from_airport) %}<p class="text-meta">{{ t('on_arrival', difference=ahead[0] | lower ~ ahead[1:]) }}</p>{% endif %}
+    <p class="text-meta">{{ t('local_times') }}{% if b.time_difference_minutes is not none %}{% set ahead = t.difference(b.time_difference_minutes, b.from_airport) %} · {{ t('on_arrival', difference=ahead[0] | lower ~ ahead[1:]) }}{% endif %}</p>
     {% set goes = t.flight_state(b.status) %}
     {% if goes or t.door(b.status) %}<p class="text-meta">{% if goes %}<strong class="tone-{{ goes.tone }}">{{ goes.says }}</strong>{% endif %}{{ ' · ' if goes and t.door(b.status) }}{{ t.door(b.status) }}</p>{% endif %}
     {% if b.leave %}{% set go = t.leaving(b.leave) %}<p class="text-meta leave" title="{{ go.why }}">{{ m.icon('car') }}{{ go.says }} <span class="faint">({{ go.why }})</span></p>{% endif %}

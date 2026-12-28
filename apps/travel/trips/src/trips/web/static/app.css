@@ -431,8 +431,7 @@ li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px;
 .route > div { display: flex; flex-direction: column; }
 .route > div:last-child { text-align: right; }
 .route strong { font-size: var(--font-size-lg); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.route sup { font-size: 10px; color: var(--color-text-muted); }
-.route .air { flex: 1; align-items: center; gap: 3px; }
+.route .air { flex: 1; align-items: center; gap: 3px; text-align: center; }
 .route .air i { width: 100%; border-top: 2px dashed color-mix(in srgb, var(--upcoming) 55%, transparent); }
 .checkin .icon { margin-right: 4px; }
 

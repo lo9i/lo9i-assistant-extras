@@ -11,7 +11,7 @@ h1 { margin: 0; font-size: 26px; line-height: 1.2; } h2 { margin: 28px 0 8px; fo
 h3 { margin: 16px 0 2px; font-size: 14px; color: var(--muted); }
 p { margin: 4px 0; } .muted { color: var(--muted); font-size: 14px; }
 .card { margin: 8px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: light-dark(#fff, #17161a); }
-.route { display: flex; justify-content: space-between; gap: 12px; font-size: 20px; font-weight: 600; } .route span:last-child { text-align: right; } .route small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.route { display: flex; justify-content: space-between; gap: 12px; font-size: 20px; font-weight: 600; } .route span:last-child { text-align: right; } .route small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); } .route .air { font-size: 15px; text-align: center; }
 ul { margin: 0; padding: 0; list-style: none; } li { display: flex; gap: 10px; padding: 5px 0; } time { flex: 0 0 44px; color: var(--muted); font-variant-numeric: tabular-nums; }
 </style>
 </head>
@@ -21,8 +21,8 @@ ul { margin: 0; padding: 0; list-style: none; } li { display: flex; gap: 10px; p
 {% if trip.flights %}<h2>{{ t('flights') }}</h2>
 {% for f in trip.flights %}
 <div class="card">
-  <p class="muted">{{ [f.provider, f.flight_number] | select | join(' ') }}{% if f.start_date %} · {{ t.moment(f.start_date) }}{% endif %}{% if f.minutes_in_air %} · {{ t.duration(f.minutes_in_air) }}{% endif %}</p>
-  <div class="route"><span>{{ f.start_time or '—' }}<small>{{ f.from_airport or '' }}</small></span><span>{{ f.end_time or '—' }}{% if f.end_date and f.start_date and f.end_date > f.start_date %} <sup>+1</sup>{% endif %}<small>{{ f.to_airport or '' }}</small></span></div>
+  <p class="muted">{{ [f.provider, f.flight_number] | select | join(' ') }} · {{ t('local_times') | lower }}</p>
+  <div class="route"><span><small>{{ t('departure') }}</small>{{ f.start_time or '—' }}<small>{{ [f.from_airport, t.moment(f.start_date)] | select | join(' · ') }}</small></span>{% if f.minutes_in_air %}<span class="air"><small>{{ t('flight_time') }}</small>{{ t.duration(f.minutes_in_air) }}</span>{% endif %}<span><small>{{ t('arrival_time') }}</small>{{ f.end_time or '—' }}<small>{{ [f.to_airport, t.lands_on(f)] | select | join(' · ') }}</small></span></div>
 </div>
 {% endfor %}{% endif %}
 {% if trip.hotels %}<h2>{{ t('hotels') }}</h2>
