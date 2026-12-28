@@ -13,15 +13,14 @@
     </header>
     <ol>
       {% for e in d.entries %}
-      {% set kind = {'departure': 'flight', 'check_in': 'hotel', 'check_out': 'hotel', 'pick_up': 'rental', 'return': 'rental'}.get(e.event, e.event) %}
       <li data-key="{{ e.part }}/{{ e.id }}">
         <button class="entry" {{ m.opens(url ~ '/' ~ e.part ~ '/' ~ e.id) }}>
           <span class="time">{{ e.time or '' }}</span>
-          <span class="dot kind-{{ kind }}">{{ m.icon(kind) }}</span>
+          <span class="dot kind-{{ e.kind }}">{{ m.icon(e.kind) }}</span>
           <span class="what">
             <strong>{{ e.title }}</strong>
-            {% if e.flight %}<span class="legs">{% for what, value, where in t.legs(e.flight) %}<span><span class="text-caption">{{ what }}</span><span class="text-meta"><strong>{{ value }}</strong> {{ where }}</span></span>{% endfor %}</span>{% endif %}
-            {% set detail = [t(e.event) if e.event not in ('place', 'other') and not e.flight, e.detail] | select | join(' · ') %}
+            {% if e.ride %}<span class="legs">{% for what, value, where in t.legs(e.ride) %}<span><span class="text-caption">{{ what }}</span><span class="text-meta"><strong>{{ value }}</strong> {{ where }}</span></span>{% endfor %}</span>{% endif %}
+            {% set detail = [t('type_' ~ e.kind) if e.event == 'activity' else t(e.event) if e.event != 'place' and not e.ride, e.detail] | select | join(' · ') %}
             {% if detail %}<span class="text-meta">{{ detail }}</span>{% endif %}
             {% if e.notes %}<span class="text-caption note">{{ e.notes }}</span>{% endif %}
           </span>

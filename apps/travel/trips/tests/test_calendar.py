@@ -1,8 +1,8 @@
 import json
 
 import pytest
-from helpers import CALENDARS, FLIGHT, HOTEL
 
+from helpers import CALENDARS, FLIGHT, HOTEL
 from trips import calendar_sync, service
 from trips.online import OnlineError
 from trips.service import ValidationError
@@ -66,6 +66,23 @@ def test_only_the_trips_turned_on_are_in_it_and_follow_the_trip(conn, calendar):
     calendar_sync.turn(conn, "chile", False)
     calendar_sync.sync(calendar)
     assert not calendar.events
+
+
+def test_what_goes_by_land_and_the_activities_are_in_it_at_their_time(conn, calendar):
+    bus = {"type": "bus", "provider": "Turbus", "from_place": "Alameda", "to_place": "Viña", "start_date": "2027-01-08",
+           "start_time": "09:00", "end_date": "2027-01-08", "end_time": "10:45"}  # fmt: skip
+    service.add_part(conn, "bookings", "chile", **HOTEL | bus)
+    show = {"type": "show", "provider": "Carmen", "address": "Teatro", "start_date": "2027-01-09", "end_date": None}
+    service.add_part(conn, "bookings", "chile", **HOTEL | show | {"start_time": "20:00"})
+    events = calendar_sync.events(calendar_sync.Words("en"), service.get_trip(conn, "chile"))
+    ride, night = events["bookings/3"], events["bookings/4"]
+    assert (ride["title"], ride["location"]) == ("🚌 Turbus Alameda → Viña", "Alameda")
+    assert (ride["start"], ride["end"]) == ("2027-01-08T09:00", "2027-01-08T10:45")
+    assert (night["title"], night["location"], night["end"]) == ("🎭 Carmen", "Teatro", "2027-01-09T21:00")
+    calendar_sync.turn(conn, "chile", True)
+    calendar_sync.sync(calendar)
+    there = calendar_sync.there(conn, service.get_trip(conn, "chile"))
+    assert there == {"flights": 1, "hotels": 1, "activities": 2, "rides": 1}
 
 
 def test_a_landing_is_on_the_departures_clock(conn, calendar):

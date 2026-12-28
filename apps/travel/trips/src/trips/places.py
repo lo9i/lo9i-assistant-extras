@@ -16,6 +16,10 @@ import httpx
 from . import airports
 from .online import USER_AGENT, OnlineError, keep
 
+# The bookings that go from one place to another by land, and those of something they go to (service.BOOKING_TYPES).
+BY_LAND = ("bus", "train", "transfer")
+ACTIVITIES = ("museum", "tour", "restaurant", "show", "other")
+
 NOMINATIM = "https://nominatim.openstreetmap.org"
 INTERVAL = 1.1
 # Looked up in one go, so the page's request is answered in a few seconds; it asks again for the rest.
@@ -177,6 +181,10 @@ def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: i
         except _Waiting:
             pass
 
+    def there(place: str) -> list[str]:
+        """One that says its city or country is that one's, before one by its name in the destination."""
+        return ([place] if "," in place else []) + [f"{place}, {n}" for n in names] + [place]
+
     for name in names:
         add(f"destination/{name}", "destination", name, "", [name])
     cities += [(p["lat"], p["lon"]) for p in points]
@@ -187,7 +195,23 @@ def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: i
             if ends[0] and ends[1]:
                 label = f"{b['provider']} {b['flight_number']}".strip()
                 routes.append({"key": f"bookings/{b['id']}", "label": label, "from": _at(ends[0]), "to": _at(ends[1])})
-        elif b["type"] in ("hotel", "rental") or b["address"]:
+        elif b["type"] in BY_LAND:
+            # Where it leaves from, or where it arrives when that's far from where they go.
+            if ends := [p for p in (b["from_place"], b["to_place"]) if p]:
+                add(
+                    f"bookings/{b['id']}",
+                    b["type"],
+                    b["provider"],
+                    " → ".join(ends),
+                    [x for p in ends for x in there(p)],
+                )
+        elif b["type"] in ACTIVITIES:
+            # A place of its day, as one of the itinerary. A tour's or a show's name isn't a place to look for.
+            texts = there(b["address"]) if b["address"] else []
+            texts += [f"{b['provider']}, {n}" for n in names] if b["type"] in ("museum", "restaurant") else []
+            if texts:
+                add(f"bookings/{b['id']}", "place", b["provider"], b["address"], texts)
+        else:
             texts = [b["address"]] if b["address"] else []
             add(
                 f"bookings/{b['id']}",
@@ -206,14 +230,12 @@ def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: i
                 continue
             first = spot is not None and spot["id"] not in planned
             planned |= {spot["id"]} if spot else set()
-            # One that says its city or country is that one's, before one by its name in the destination.
-            whole = [i["place"]] if "," in i["place"] else []
             add(
                 f"itinerary/{i['id']}",
                 "place",
                 i["title"],
                 i["place"],
-                whole + [f"{i['place']}, {n}" for n in names] + [i["place"]],
+                there(i["place"]),
                 spot,
                 f"spots/{spot['id']}" if spot and first else "",
             )

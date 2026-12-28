@@ -40,6 +40,7 @@ from reportlab.platypus import (
 
 from . import about, airports, country, pdf_map, photos, plugs, rates
 from .online import OnlineError
+from .service import ACTIVITIES, BY_LAND, RIDES
 from .words import Words
 
 log = logging.getLogger(__name__)
@@ -61,7 +62,9 @@ WHOLE_DAY = 5
 IN_A_LINE = 115
 
 INK, MUTED, FAINT, LINE = (HexColor(c) for c in ("#0f172a", "#526077", "#8592a6", "#d5dce6"))
-BLUE, GREEN, PURPLE, ORANGE, AMBER = (HexColor(c) for c in ("#0284c7", "#15803d", "#7c3aed", "#c2620a", "#eab308"))
+BLUE, GREEN, PURPLE, ORANGE, AMBER, PINK = (
+    HexColor(c) for c in ("#0284c7", "#15803d", "#7c3aed", "#c2620a", "#eab308", "#be185d")
+)
 # The days', the page's own for a light background (app.css's --day-0 and on).
 DAYS = [HexColor(c) for c in ("#c026a8", "#0f8578", "#8a6a4a", "#3f55d8", "#5c8a0c", "#4a7d9c", "#8b34e0", "#5f6b24",
                               "#c65f97")]  # fmt: skip
@@ -85,20 +88,41 @@ CREDITS = _style("credits", 6.2, color=FAINT)
 def seen(trip: dict, days: list[dict]) -> dict:
     """What of the trip it has, picked one by one: a field added to it later isn't in it until it's added here. `days`
     is the page's (app.py's _timeline)."""
-    entry = ("time", "event", "title", "detail", "part", "id")
-    times = ("from_airport", "to_airport", "start_date", "start_time", "end_date", "end_time", "minutes_in_air")
+    entry = ("time", "event", "kind", "title", "detail", "part", "id")
+    times = (
+        "from_airport",
+        "to_airport",
+        "from_place",
+        "to_place",
+        "start_date",
+        "start_time",
+        "end_date",
+        "end_time",
+        "minutes_in_air",
+    )
     flight = ("provider", "flight_number", "confirmation_code", "from_airport", "to_airport", "start_date", "start_time",
               "end_date", "end_time", "minutes_in_air", "fare", "baggage", "checkin")  # fmt: skip
-    stay = ("type", "provider", "address", "confirmation_code", "start_date", "start_time", "end_date", "end_time")
+    stay = (
+        "type",
+        "provider",
+        "address",
+        "confirmation_code",
+        "start_date",
+        "start_time",
+        "end_date",
+        "end_time",
+        "from_place",
+        "to_place",
+    )
     of = {
         k: trip[k] for k in ("name", "destination", "start_date", "end_date", "travelers", "phase", "weather", "entry")
     }
     return of | {
         "flights": [{k: b[k] for k in flight} for b in trip["bookings"] if b["type"] == "flight"],
-        "booked": [{k: b[k] for k in stay} for b in trip["bookings"] if b["type"] != "flight"],
+        "booked": [{k: b[k] for k in stay if k in b} for b in trip["bookings"] if b["type"] != "flight"],
         "days": [
             {k: d[k] for k in ("date", "number", "color")} | {"entries": [
-                {k: e[k] for k in entry} | {"flight": e.get("flight") and {k: e["flight"][k] for k in times}}
+                {k: e[k] for k in entry} | {"ride": e.get("ride") and {k: e["ride"][k] for k in times if k in e["ride"]}}
                 for e in d["entries"]
             ]}
             for d in days
@@ -129,7 +153,7 @@ def prepare(conn: sqlite3.Connection, found: dict, lang: str) -> tuple[dict[str,
     map's places by their key, and of its towns."""
     items = {p["key"]: about.item(conn, p) for p in found["points"] if p["kind"] in about.KINDS}
     towns = [town["wikidata"] for town in about.towns(conn, found["points"]) if town["wikidata"]]
-    planned = [i for key, i in items.items() if key.startswith("itinerary/")]
+    planned = [i for key, i in items.items() if key.startswith(("itinerary/", "bookings/"))]
     for read in (
         lambda: photos.update(conn, planned),
         lambda: country.update(conn, towns, lang),
@@ -154,8 +178,9 @@ def render(trip: dict, found: dict, t: Words, pictures: dict[str, dict] | None =
         except OnlineError:
             # Without internet it goes without its map.
             shown = []
-    if trip["flights"]:
-        story += _section(t("flights"), [_Pass(f, t) for f in trip["flights"]], 4 * mm)
+    rides: list[Flowable] = [_Pass(f, t) for f in trip["flights"]]
+    if rides := rides + [_booked(b, t, ORANGE) for b in trip["booked"] if b["type"] in RIDES]:
+        story += _section(t("rides"), rides, 4 * mm)
     if any(d["entries"] for d in trip["days"]):
         story += _itinerary(trip, t, pictures)
     story += _stays(trip, t)
@@ -223,10 +248,12 @@ def _itinerary(trip: dict, t: Words, pictures: dict[str, dict]) -> list[Flowable
 def _entry(e: dict, trip: dict, t: Words, color: Any, pictures: dict[str, dict]) -> Flowable:
     key = f"{e['part']}/{e['id']}"
     told = trip["about"].get(key) or {}
-    if e["flight"]:
-        return _with_aside(_Thumb(None, "flight", color), [_p(e["title"], NAME), _legs(e["flight"], t, color)], color)
+    if e["ride"]:
+        return _with_aside(_Thumb(None, e["kind"], color), [_p(e["title"], NAME), _legs(e["ride"], t, color)], color)
     what = _in_a_line(told) or t.osm_type(told.get("type", ""))
-    if e["event"] not in ("place", "other"):
+    if e["event"] == "activity":
+        what = " · ".join(filter(None, (t(f"type_{e['kind']}"), what)))
+    elif e["event"] != "place":
         what = t(e["event"])
     time = f'<font color="#{color.hexval()[2:]}">{escape(e["time"])}</font>  ' if e["time"] else ""
     said = [Paragraph(time + escape(plain(e["title"])), NAME)]
@@ -238,13 +265,7 @@ def _entry(e: dict, trip: dict, t: Words, color: Any, pictures: dict[str, dict])
     first, _, rest = (e["detail"] or "").partition(", ")
     if where := rest if first.casefold() == e["title"].casefold() else e["detail"]:
         said.append(_p(where, SMALL))
-    kind = {
-        "check_in": "hotel",
-        "check_out": "hotel",
-        "pick_up": "rental",
-        "return": "rental",
-    }.get(e["event"], "place")
-    return _with_aside(_Thumb(pictures.get(key), kind, color), said, color)
+    return _with_aside(_Thumb(pictures.get(key), e["kind"], color), said, color)
 
 
 def _legs(flight: dict, t: Words, color: Any) -> Table:
@@ -284,8 +305,7 @@ def _capital(text: str) -> str:
 
 
 def _stays(trip: dict, t: Words) -> list[Flowable]:
-    """Where they sleep, with the nights that still have nowhere; then the rest that's booked."""
-    out: list[Flowable] = []
+    """What's booked but what moves them: where they sleep, with the nights that still have nowhere, and what they go to."""
     beds = [_booked(b, t, PURPLE) for b in trip["booked"] if b["type"] == "hotel"]
     if trip["phase"] != "past":
         for s in trip["stays"]:
@@ -293,16 +313,16 @@ def _stays(trip: dict, t: Words) -> list[Flowable]:
                 nights = t("nights_no_hotel", nights=t.count("nights", s["nights_without_hotel"]))
                 about = " · ".join((t.days(s["start_date"], s["end_date"]), nights))
                 beds.append(_card([_p(s["place"], NAME), _p(about, SMALL)], None, LINE))
-    if beds:
-        out += _section(t("pdf_sleep"), beds, 3 * mm)
-    if others := [_booked(b, t, ORANGE) for b in trip["booked"] if b["type"] != "hotel"]:
-        out += _section(t("pdf_booked"), others, 3 * mm)
-    return out
+    beds += [_booked(b, t, PINK) for b in trip["booked"] if b["type"] in ACTIVITIES]
+    return _section(t("bookings"), beds, 3 * mm) if beds else []
 
 
 def _booked(b: dict, t: Words, color: Any) -> Flowable:
     nights = t.count("nights", t.nights(b)) if b["type"] == "hotel" and t.nights(b) else ""
-    said = [_p(b["provider"], NAME), _p(" · ".join(filter(None, (t.when(b), nights))), TEXT)]
+    kind = t(f"type_{b['type']}") if b["type"] in ACTIVITIES else ""
+    said = [_p(b["provider"], NAME), _p(" · ".join(filter(None, (kind, t.when(b), nights))), TEXT)]
+    if b["type"] in BY_LAND:
+        said = [_p(t.flight(b), NAME), _p(t.moment(b["start_date"]), TEXT), _legs(b, t, color)]
     if b["address"]:
         said.append(_p(b["address"], SMALL))
     code = (
@@ -655,7 +675,7 @@ class _Thumb(_Drawing):
     """A place's photo; without one, an icon of what it is."""
 
     def __init__(self, photo: dict | None, kind: str, color: Any) -> None:
-        super().__init__(THUMB[1] if photo or kind == "place" else 11 * mm, THUMB[0])
+        super().__init__(THUMB[1] if photo else 11 * mm, THUMB[0])
         self.photo, self.kind, self.color = photo, kind, color
 
     def draw(self) -> None:
@@ -675,6 +695,8 @@ class _Thumb(_Drawing):
             _plane(c, x, y, 15, self.color)
         elif self.kind == "hotel":
             _bed(c, x, y, self.color)
+        elif self.kind in RIDES:
+            _bus(c, x, y, self.color)
         else:
             pdf_map._pin(c, x, y - 8, self.color)
 
@@ -737,6 +759,16 @@ def _plane(canvas: Any, x: float, y: float, size: float, color: Any) -> None:
     half = [(0.5, 0), (0.44, 0.055), (0.16, 0.065), (-0.12, 0.46), (-0.22, 0.46), (-0.09, 0.065), (-0.33, 0.055),
             (-0.42, 0.18), (-0.5, 0.18), (-0.44, 0)]  # fmt: skip
     _shape(canvas, half + [(a, -b) for a, b in reversed(half)], x, y, size)
+
+
+def _bus(canvas: Canvas, x: float, y: float, color: Any) -> None:
+    canvas.setFillColor(color)
+    canvas.roundRect(x - 9, y - 4, 18, 10, 2, stroke=0, fill=1)
+    for wheel in (x - 4.5, x + 4.5):
+        canvas.circle(wheel, y - 4.2, 2.1, stroke=0, fill=1)
+    canvas.setFillColor(white)
+    for window in (x - 7, x - 2, x + 3):
+        canvas.rect(window, y + 0.8, 4, 3.2, stroke=0, fill=1)
 
 
 def _bed(canvas: Any, x: float, y: float, color: Any) -> None:

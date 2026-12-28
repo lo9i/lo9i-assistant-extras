@@ -17,9 +17,12 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from . import airports, baggage, checkin, places, rates, stays
+from .places import ACTIVITIES, BY_LAND
 
 STATUSES = ("idea", "planned", "booked", "done")
-BOOKING_TYPES = ("flight", "hotel", "rental", "other")
+# What takes them from one place to another; the rest is where they sleep and what they go to.
+RIDES = ("flight", *BY_LAND, "rental")
+BOOKING_TYPES = (*RIDES, "hotel", *ACTIVITIES)
 # A budget's; what's spent can be in any of rates.CURRENCIES.
 BUDGETS = ("ARS", "USD")
 SPOT_KINDS = ("food", "sight", "tour", "shop", "other")
@@ -224,7 +227,10 @@ def _clean_booking(row: dict) -> dict:
         "cost": cost,
         "currency": None if cost is None else _choice(row["currency"], rates.CURRENCIES, "currency"),
         "priced_on": _priced_on(row, None) if cost is not None else None,
-        "address": _text(row.get("address")),
+        # One by land has its two ends instead.
+        "address": "" if kind in BY_LAND else _text(row.get("address")),
+        "from_place": _text(row.get("from_place")) if kind in BY_LAND else "",
+        "to_place": _text(row.get("to_place")) if kind in BY_LAND else "",
         "notes": _text(row["notes"]),
     }
 
@@ -443,7 +449,9 @@ def _shown(conn: sqlite3.Connection, part: str, row: dict) -> dict:
 
 def _seen(conn: sqlite3.Connection, booking: dict, now: datetime | None = None) -> dict:
     """A booking as it's shown: a flight with its check-in (checkin.py) and its time in the air, any other without
-    a flight's fields."""
+    a flight's fields; and only one by land with where it goes from and to."""
+    if booking["type"] not in BY_LAND:
+        booking = {k: v for k, v in booking.items() if k not in ("from_place", "to_place")}
     if booking["type"] != "flight":
         flight_only = (
             "flight_number",

@@ -1,5 +1,5 @@
 """The day's travel, for lo9i's list of the user's day (`today:` in server.yaml; lo9i's docs/today-lists.md): the
-flights that leave, the ones whose check-in is open or opens, and the hotels and rentals that start. A check-in to do
+flights that leave, the ones whose check-in is open or opens, and the rest of the bookings that start. A check-in to do
 says so, which lo9i keeps as an open loop until it's done and leaves the list. And the count beside the Trips page in
 lo9i's sidebar (`badge:`; its docs/plugin-badges.md): the flights with check-in open and not done."""
 
@@ -22,6 +22,10 @@ def listed(conn: sqlite3.Connection, day: date, lang: str) -> dict[str, Any]:
             label = t("check_in" if b["type"] == "hotel" else "pick_up")
             subtitle = " · ".join(p for p in (label, b["address"]) if p)
             item = {"title": b["provider"], "subtitle": subtitle, "kind": "stay", "needs": ""}
+        elif b["type"] in (*service.BY_LAND, *service.ACTIVITIES) and b["start_date"] == now:
+            by_land = b["type"] in service.BY_LAND
+            subtitle = " · ".join(p for p in (t(f"type_{b['type']}"), "" if by_land else b["address"]) if p)
+            item = {"title": t.flight(b), "subtitle": subtitle, "kind": "ride" if by_land else "activity", "needs": ""}
         else:
             continue
         if item:

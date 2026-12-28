@@ -18,13 +18,16 @@ from zoneinfo import ZoneInfo
 
 from . import airports, checkin, db, service
 from .online import OnlineError, call, keep, known
-from .service import ValidationError
+from .service import ACTIVITIES, BY_LAND, ValidationError
 from .words import Words
 
 PROBLEM = "calendar:problem"
 # The settings with the calendar picked: its id, and its name with its account.
 PICKED, PICKED_NAME = "calendar", "calendar_name"
 # What the plugin says of an event the user deleted there, or whose calendar it no longer has.
+# How the bookings that aren't a flight or a hotel start in it.
+ICONS = {"bus": "🚌", "train": "🚆", "transfer": "🚕", "museum": "🏛️", "tour": "🧭", "restaurant": "🍽️", "show": "🎭",
+         "other": "🎟️"}  # fmt: skip
 _GONE = re.compile(r"no event with that id|isn't an id from these calendars|has no such calendar", re.IGNORECASE)
 
 # One at a time: the page syncs when the user presses its button, whatever background.py is at.
@@ -72,13 +75,16 @@ def problem(conn: sqlite3.Connection) -> str | None:
 
 
 def there(conn: sqlite3.Connection, trip: dict) -> dict[str, int]:
-    """How many of the trip's `flights`, `hotels` and `activities` are in the calendar now."""
-    kinds = {f"bookings/{b['id']}": {"flight": "flights", "hotel": "hotels"}.get(b["type"]) for b in trip["bookings"]}
+    """How many of the trip's `flights`, `hotels` and `activities` are in the calendar now, and its `rides` by land when
+    there are."""
+    named = {"flight": "flights", "hotel": "hotels"} | dict.fromkeys(BY_LAND, "rides")
+    named |= dict.fromkeys(ACTIVITIES, "activities")
+    kinds = {f"bookings/{b['id']}": named.get(b["type"]) for b in trip["bookings"]}
     kinds |= {f"itinerary/{i['id']}": "activities" for i in trip["itinerary"]}
     out = {"flights": 0, "hotels": 0, "activities": 0}
     for key in _put(conn, trip["id"]):
         if kind := kinds.get(key):
-            out[kind] += 1
+            out[kind] = out.get(kind, 0) + 1
     return out
 
 
@@ -173,19 +179,28 @@ def events(t: Words, trip: dict) -> dict[str, dict]:
             event = {"title": f"✈️ {t.flight(b)}", "location": airport["name"] if airport else "", **_flight(b)}
         elif b["type"] == "hotel":
             event |= {"title": f"🏨 {b['provider']}", "location": b["address"]}
+        elif b["type"] in ICONS:
+            event |= _timed(trip, b["start_date"], b["start_time"], b["end_date"], b["end_time"])
+            event |= {"title": f"{ICONS[b['type']]} {t.flight(b)}", "location": b.get("from_place") or b["address"]}
         else:
             continue
         out[f"bookings/{b['id']}"] = event | {"notes": "\n".join(n for n in notes if n)}
     for i in trip["itinerary"]:
-        event = {"all_day": True, "start": i["date"], "end": i["date"]}
-        if i["time"]:
-            start = datetime.fromisoformat(f"{i['date']}T{i['time']}")
-            event = {"all_day": False, "start": _said(start), "end": _said(start + timedelta(hours=1))}
-            zone = _zone(trip, i["date"])
-            event |= {"timezone": zone} if zone else {}
+        event = {"all_day": True, "start": i["date"], "end": i["date"]} | _timed(trip, i["date"], i["time"])
         notes = "\n".join(n for n in (i["notes"], trip["name"]) if n)
         out[f"itinerary/{i['id']}"] = event | {"title": i["title"], "location": i["place"], "notes": notes}
     return out
+
+
+def _timed(trip: dict, day: str, time: str | None, end_day: str | None = None, end_time: str | None = None) -> dict:
+    """At its time there, for an hour unless it says until when; nothing without a time."""
+    if not time:
+        return {}
+    start = datetime.fromisoformat(f"{day}T{time}")
+    end = datetime.fromisoformat(f"{end_day}T{end_time}") if end_day and end_time else start
+    zone = _zone(trip, day)
+    timed = {"all_day": False, "start": _said(start), "end": _said(end if end > start else start + timedelta(hours=1))}
+    return timed | ({"timezone": zone} if zone else {})
 
 
 def _flight(b: dict) -> dict:

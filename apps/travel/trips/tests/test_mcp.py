@@ -2,9 +2,9 @@ import asyncio
 import json
 
 import pytest
-from helpers import CALENDARS
 from mcp import Client
 
+from helpers import CALENDARS
 from trips import calendar_sync, rates
 from trips.mcp_server import mcp
 from trips.online import OnlineError
@@ -43,6 +43,29 @@ def test_a_trip_from_idea_to_its_flight_code():
     assert trip["budget"]["USD"].items() >= {"budget": 3000, "spent": 1290, "left": 1710}.items()
     assert [i["title"] for i in trip["itinerary"]] == ["Prado"]
     assert results[6].structured_content["result"][0]["confirmation_code"] == "ABC123"
+
+
+def test_an_activity_and_a_ride_by_land_are_booked():
+    results = call(
+        ("add_trip", {"name": "X"}),
+        ("add_booking", {"trip_id": "x", "type": "museum", "provider": "Prado", "start_date": "2027-05-03", "start_time": "10:00",
+                         "address": "Paseo del Prado, Madrid", "confirmation_code": "M1", "cost": 15, "currency": "USD"}),
+        ("add_booking", {"trip_id": "x", "type": "bus", "provider": "Alsa", "from_place": "Madrid", "to_place": "Toledo"}),
+        ("add_booking", {"trip_id": "x", "type": "circus", "provider": "Y"}),
+        ("get_trip", {"id": "x"}),
+    )  # fmt: skip
+    assert results[3].is_error
+    museum, bus = sorted(payload(results[4])["bookings"], key=lambda b: b["type"], reverse=True)
+    expected = {
+        "type": "museum",
+        "address": "Paseo del Prado, Madrid",
+        "confirmation_code": "M1",
+        "start_time": "10:00",
+        "cost": 15,
+    }
+    assert museum.items() >= expected.items()
+    assert (bus["from_place"], bus["to_place"]) == ("Madrid", "Toledo")
+    assert payload(results[4])["budget"]["USD"]["spent"] == 15
 
 
 def test_errors_reach_the_model_and_clear_empties_a_field():

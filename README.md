@@ -57,7 +57,7 @@ newer version later.
   asked. Its tools, a **Watchlist** page in the web app, and a skill. It asks for a free
   [TMDB](https://www.themoviedb.org/settings/api) API key.
 - **trips** (`apps/travel/trips`): your trips and vacations: a day-by-day itinerary with its weather, bookings (flights,
-  hotels, rentals) with their confirmation codes and costs, and a budget in ARS or USD against what they and other
+  buses, trains, transfers and rentals; hotels, museums, tours, restaurants and shows) with their confirmation codes and costs, and a budget in ARS or USD against what they and other
   expenses add up to, each in the currency it was paid in and converted at that day's rate. Send the assistant a
   confirmation (an email, a PDF, a screenshot) and it files the booking; it never searches your email for them. It
   tells you on your chat when a flight's web check-in opens, when to leave for the airport (your home and the hours you

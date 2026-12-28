@@ -23,7 +23,8 @@
     <ul class="made-of text-meta">
       {% if b.budget is not none %}{{ row(t('budget'), t.money(b.budget, currency), 'sum') }}{% endif %}
       {{ row(t('spent'), t.money(b.spent, currency), 'sum') }}
-      {{ row(t.booked(trip, currency), t.money(b.of_it.bookings, currency), 'part') }}
+      {% for name, types in (('rides', RIDES), ('bookings', BOOKINGS)) %}{{ row(t.booked(trip, currency, types, name), t.money(t.paid(trip, types).get(currency, 0), currency), 'part') }}
+      {% endfor %}
       {{ row(t('expenses'), t.money(b.of_it.expenses, currency), 'part') }}
       {% for x in trip.expenses if t.counts_in(trip, x) == currency %}{{ expense(x) }}{% endfor %}
       {% if b.left is not none %}{{ row(t('over' if b.left < 0 else 'left'), t.money(b.left | abs, currency), 'sum over' if b.left < 0 else 'sum') }}{% endif %}

@@ -6,7 +6,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from helpers import CALENDARS
-
 from trips import calendar_sync, db, packing, places, service, suggestions, view
 from trips.online import OnlineError
 from trips.service import ValidationError
@@ -69,7 +68,7 @@ def test_a_booking_counts_as_spent(client, conn, trip):
     assert re.search(r'Over budget</span><span class="spacer"></span><span class="num">USD 200.50<', over)
     client.post("/trips/madrid/bookings/1", data=FLIGHT | {"cost": ""})
     assert service.get_part(conn, "bookings", 1)["cost"] is None
-    assert "No bookings yet" in client.post("/trips/madrid/bookings/1/remove").text
+    assert "No flights, buses" in client.post("/trips/madrid/bookings/1/remove").text
 
 
 def test_a_check_in_left_as_shown_moves_with_the_flight(client, conn, trip):
@@ -101,7 +100,7 @@ def test_the_itinerary_is_by_day_with_the_bookings_in_it(client, trip):
     client.post("/trips/madrid/itinerary/new", data={"title": "Late", "date": "2027-05-01", "time": "23:00"})
     client.post("/trips/madrid/itinerary/new", data={"title": "Early", "date": "2027-05-01", "time": "08:00"})
     text = client.post("/trips/madrid/bookings/new", data=FLIGHT).text
-    days = text[text.index('id="itinerary"') : text.index('id="bookings"')]
+    days = text[text.index('id="itinerary"') : text.index('id="rides"')]
     assert days.count("Sat 1 May") == 2  # The day, and its button's label.
     assert days.index("Early") < days.index("EZE → MAD") < days.index("Late")
 
@@ -331,14 +330,14 @@ def test_every_number_of_the_budget_says_what_it_is(client, conn, trip):
 
     # Each amount on the line that says what it is.
     assert "Sin presupuesto<" in without and 'class="bar' not in without and "over" not in without
-    said = [line("Gastado", "USD 1.205,50"), line("Reservas (1 vuelo: Iberia)", "USD 1.200,50"),
-            line("Otros gastos", "USD 5"), "Taxi"]  # fmt: skip
+    said = [line("Gastado", "USD 1.205,50"), line("Traslados (1 vuelo: Iberia)", "USD 1.200,50"),
+            line("Reservas", "USD 0"), line("Otros gastos", "USD 5"), "Taxi"]  # fmt: skip
     assert [without.index(each) for each in said] == sorted(without.index(each) for each in said)
-    bookings = card("es", "bookings")
+    bookings = card("es", "rides")
     assert "sin costo cargado" not in bookings
     assert "Total <strong>USD 1.200,50</strong>" in bookings and bookings.count("USD 1.200,50") == 2
     client.post("/trips/madrid/bookings/new", data=FLIGHT | {"provider": "SKY", "cost": ""})
-    assert "sin costo cargado" in card("es", "bookings") and "SKY" not in card("es")
+    assert "sin costo cargado" in card("es", "rides") and "SKY" not in card("es")
     assert "¿Quitar “Taxi”?" in without and 'hx-post="trips/madrid/expenses/1/remove"' in without
     service.add_trip(conn, name="Rome")
     service.update_trip(conn, "madrid", budget_usd=2000, budget_ars=1000)
@@ -349,6 +348,48 @@ def test_every_number_of_the_budget_says_what_it_is(client, conn, trip):
     assert both.count('class="bar') == 2 and "No budget" not in both
     trips = client.get("/trips/madrid").text
     assert "<span>Spent USD 1,205.50</span>" in trips and ">Budget 2,000</span>" in trips
+
+
+def test_what_moves_them_and_what_they_go_to_are_in_two_cards(client, conn, trip, monkeypatch):
+    client.post("/trips/madrid/bookings/new", data=FLIGHT)
+    bus = {"type": "bus", "provider": "Alsa", "from_place": "Madrid Sur", "to_place": "Toledo", "start_date": "2027-05-02",
+           "start_time": "09:00", "cost": "10", "currency": "USD"}  # fmt: skip
+    client.post("/trips/madrid/bookings/new", data=bus)
+    museum = {"type": "museum", "provider": "Prado", "address": "Paseo del Prado", "start_date": "2027-05-03",
+              "start_time": "10:00", "confirmation_code": "PR4D0", "cost": "15", "currency": "USD"}  # fmt: skip
+    page = client.post("/trips/madrid/bookings/new", data=museum).text
+
+    def card(id: str) -> str:
+        start = page.index(f'id="{id}"')
+        return page[start : page.index("</section>", start)]
+
+    rides, bookings = card("rides"), card("bookings")
+    assert "Iberia" in rides and "Alsa" in rides and "Prado" not in rides and "USD 1,210.50" in rides
+    assert "Madrid Sur · Sun 2 May" in rides and "Toledo" in rides
+    assert all(
+        said in bookings for said in ("Prado", "Museum · 3 May 2027 10:00", "Paseo del Prado", "PR4D0", "USD 15")
+    )
+    assert "Iberia" not in bookings and "Alsa" not in bookings and "bookings/new?type=museum" in bookings
+    budget = card("budget")
+    assert "Transport (1 flight: Iberia; 1 bus: Alsa)" in budget and "Bookings (1 museum: Prado)" in budget
+    assert "USD 1,225.50" in budget
+    # On its day, with its pin in that day's color.
+    monkeypatch.setattr(places, "ask", lambda text: [{"category": "tourism", "lat": "40.4", "lon": "-3.7"}])
+    points = {p["title"]: p for p in client.get("/trips/madrid/map").json()["points"]}
+    assert (points["Prado"]["kind"], points["Prado"]["day"]) == ("place", "2027-05-03")
+    assert points["Alsa"]["kind"] == "bus"
+    days = page[page.index('id="itinerary"') : page.index('id="rides"')]
+    assert "Museum · Paseo del Prado" in days and "Alsa Madrid Sur → Toledo" in days
+    form = client.get("/trips/madrid/bookings/new?type=museum").text
+    assert 'data-type="museum"' in form and '<option value="museum" selected>' in form
+
+
+def test_the_form_hides_what_isnt_of_each_type(client):
+    from trips.web.app import HERE
+
+    css = (HERE / "static" / "app.css").read_text()
+    for kind in service.BOOKING_TYPES:
+        assert f'form[data-type="{kind}"] [data-for]:not([data-for~="{kind}"])' in css, kind
 
 
 def test_a_place_suggested_is_saved_exactly_where_it_is(client, conn, trip, monkeypatch):
@@ -407,7 +448,7 @@ def test_every_card_is_the_grids_own_with_a_header_to_move_it_by(client, trip):
     parts = page[page.index('id="parts"') : page.index("<dialog")]
     cards = re.findall(r'<section class="card[^>]* data-card="(\w+)" data-columns="(full|half)">\s*<header', parts)
     assert [card for card, _ in cards] == [
-        "map", "todos", "itinerary", "bookings", "spots", "budget", "packing", "travelers",
+        "map", "todos", "itinerary", "rides", "bookings", "spots", "budget", "packing", "travelers",
     ]  # fmt: skip
     # None is inside another, or in a column of its own.
     for at in re.finditer(r'<section class="card', parts):

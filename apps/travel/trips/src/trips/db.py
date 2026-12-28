@@ -212,6 +212,44 @@ MIGRATIONS = (
     ALTER TABLE spots ADD COLUMN osm TEXT NOT NULL DEFAULT '';
     ALTER TABLE spots ADD COLUMN wikidata TEXT NOT NULL DEFAULT '';
     """,
+    # 8: bookings of more types (service.BOOKING_TYPES, checked there), and where a bus, a train or a transfer goes from
+    # and to. Their numbers go on from the last one given: the calendar's events (`events`) outlive theirs.
+    """
+    CREATE TABLE bookings_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        type TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        confirmation_code TEXT NOT NULL DEFAULT '',
+        start_date TEXT,
+        start_time TEXT,
+        end_date TEXT,
+        end_time TEXT,
+        cost REAL,
+        currency TEXT,
+        notes TEXT NOT NULL DEFAULT '',
+        flight_number TEXT NOT NULL DEFAULT '',
+        from_airport TEXT,
+        to_airport TEXT,
+        address TEXT NOT NULL DEFAULT '',
+        checkin_minutes INTEGER,
+        checked_in INTEGER NOT NULL DEFAULT 0,
+        airport_minutes INTEGER,
+        priced_on TEXT,
+        fare TEXT NOT NULL DEFAULT '',
+        from_place TEXT NOT NULL DEFAULT '',
+        to_place TEXT NOT NULL DEFAULT '',
+        CHECK (cost IS NULL OR currency IS NOT NULL)
+    );
+    INSERT INTO bookings_new SELECT id, trip_id, type, provider, confirmation_code, start_date, start_time, end_date,
+        end_time, cost, currency, notes, flight_number, from_airport, to_airport, address, checkin_minutes, checked_in,
+        airport_minutes, priced_on, fare, '', '' FROM bookings;
+    DELETE FROM sqlite_sequence WHERE name = 'bookings_new';
+    INSERT INTO sqlite_sequence SELECT 'bookings_new', seq FROM sqlite_sequence WHERE name = 'bookings';
+    DROP TABLE bookings;
+    ALTER TABLE bookings_new RENAME TO bookings;
+    CREATE INDEX idx_bookings_trip ON bookings (trip_id);
+    """,
 )
 _ROUTE = re.compile(r"\b([A-Z]{3})\s*(?:→|->|–|-|>)\s*([A-Z]{3})\b")
 

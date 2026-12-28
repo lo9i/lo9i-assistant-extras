@@ -21,7 +21,8 @@ from .words import Words
 
 INSTRUCTIONS = """\
 The user's trips: dates, travelers, a day-by-day itinerary, bookings (flights,
-hotels, rentals) with their confirmation codes, and a budget.
+buses, trains, transfers, rentals, hotels, and museums, tours, restaurants and
+shows) with their confirmation codes, and a budget.
 
 - Trip ids are slugs, e.g. "bariloche-2027"; the rest have numeric ids.
 - Dates are YYYY-MM-DD and times HH:MM, 24-hour, local to the place.
@@ -48,7 +49,9 @@ mcp = MCPServer("trips", instructions=INSTRUCTIONS)
 READ_ONLY = ToolAnnotations(read_only_hint=True)
 
 Status = Literal["idea", "planned", "booked", "done"]
-BookingType = Literal["flight", "hotel", "rental", "other"]
+BookingType = Literal[
+    "flight", "bus", "train", "transfer", "rental", "hotel", "museum", "tour", "restaurant", "show", "other"
+]
 Currency = Annotated[str, Field(description="The one paid, like CLP, EUR or USD: converted by itself, never by you")]
 BagKind = Literal["personal_item", "carry_on", "checked_bag"]
 
@@ -291,9 +294,14 @@ def list_bookings(
 def add_booking(
     trip_id: str,
     type: BookingType,
-    provider: Annotated[str, Field(description="Airline, hotel, rental company...")],
+    provider: Annotated[
+        str,
+        Field(description="Airline, bus or rental company, hotel; an activity's own name: the museum, tour or show"),
+    ],
     confirmation_code: str = "",
-    start_date: Annotated[str | None, Field(description="YYYY-MM-DD: departure, check-in or pick-up")] = None,
+    start_date: Annotated[
+        str | None, Field(description="YYYY-MM-DD: departure, check-in, pick-up, or the activity's day")
+    ] = None,
     start_time: Time = None,
     end_date: Annotated[str | None, Field(description="YYYY-MM-DD: arrival, check-out or return")] = None,
     end_time: Time = None,
@@ -302,7 +310,11 @@ def add_booking(
     flight_number: Annotated[str, Field(description="With the airline's code, like IB6844")] = "",
     from_airport: Annotated[str | None, Field(description="IATA code, like EZE")] = None,
     to_airport: Annotated[str | None, Field(description="IATA code")] = None,
-    address: Annotated[str, Field(description="The hotel's or the pick-up's, for the map")] = "",
+    from_place: Annotated[
+        str, Field(description="Where a bus, train or transfer leaves from: the station, with its city")
+    ] = "",
+    to_place: Annotated[str, Field(description="Where it arrives")] = "",
+    address: Annotated[str, Field(description="The hotel's, the pick-up's or the activity's, for the map")] = "",
     checkin_opens_at: Annotated[
         str | None,
         Field(description="YYYY-MM-DDTHH:MM at the departure airport, only when it isn't the airline's usual time"),
@@ -315,7 +327,8 @@ def add_booking(
     ] = None,
     notes: Annotated[str, Field(description="Terminal, seat, baggage, cancellation deadline...")] = "",
 ) -> dict:
-    """Add a flight, hotel, rental or other booking to a trip. One per flight leg. A flight's check-in reminder comes
+    """Add a booking to a trip: what moves them (flight, bus, train, transfer, rental), a hotel, or an activity (museum,
+    tour, restaurant, show, other) with its day, time, address, code and cost. One per flight leg. A flight's check-in reminder comes
     with it. When the answer's `baggage` is null or `old`, read the airline's rules on its site and set_airline_baggage."""
     with _db() as conn:
         added = service.add_part(
@@ -334,6 +347,8 @@ def add_booking(
             flight_number=flight_number,
             from_airport=from_airport,
             to_airport=to_airport,
+            from_place=from_place,
+            to_place=to_place,
             address=address,
             checkin_opens_at=checkin_opens_at,
             airport_hours=airport_hours,
@@ -358,7 +373,11 @@ def update_booking(
     flight_number: Annotated[str | None, Field(description="With the airline's code, like IB6844")] = None,
     from_airport: Annotated[str | None, Field(description="IATA code, like EZE")] = None,
     to_airport: Annotated[str | None, Field(description="IATA code")] = None,
-    address: Annotated[str | None, Field(description="The hotel's or the pick-up's, for the map")] = None,
+    from_place: Annotated[str | None, Field(description="Where a bus, train or transfer leaves from")] = None,
+    to_place: Annotated[str | None, Field(description="Where it arrives")] = None,
+    address: Annotated[
+        str | None, Field(description="The hotel's, the pick-up's or the activity's, for the map")
+    ] = None,
     checkin_opens_at: Annotated[
         str | None,
         Field(description="YYYY-MM-DDTHH:MM at the departure airport, only when it isn't the airline's usual time"),
@@ -401,6 +420,8 @@ def update_booking(
         flight_number=flight_number,
         from_airport=from_airport,
         to_airport=to_airport,
+        from_place=from_place,
+        to_place=to_place,
         address=address,
         checkin_opens_at=checkin_opens_at,
         airport_hours=airport_hours,

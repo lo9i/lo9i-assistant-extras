@@ -290,6 +290,22 @@ def test_a_flight_in_the_itinerary_says_when_it_arrives_too(conn, chile, tiles, 
     assert Words("en").legs(flight) == [("Departure", "—", "AEP"), ("Arrival", "05:40", "Thu 7 Jan")]
 
 
+def test_the_pdf_has_what_moves_them_apart_from_what_they_go_to(conn, chile, tiles, written):
+    bus = {"type": "bus", "provider": "Turbus", "from_place": "Alameda", "to_place": "Viña", "start_date": "2027-01-08",
+           "start_time": "09:00", "end_date": None}  # fmt: skip
+    service.add_part(conn, "bookings", "chile", **HOTEL | bus)
+    tour = {"type": "tour", "provider": "Cajón del Maipo", "address": "Plaza Italia", "start_date": "2027-01-09",
+            "start_time": "08:00", "end_date": None, "confirmation_code": "T0UR", "cost": 77123, "currency": "CLP"}  # fmt: skip
+    service.add_part(conn, "bookings", "chile", **HOTEL | tour)
+    TestClient(create_app()).get("/trips/chile/share/pdf")
+    order = [written.index(s) for s in ("Transport", "Itinerary", "Bookings")]
+    assert order == sorted(order)
+    assert "Turbus Alameda → Viña" in written and "Tour · 9 Jan 2027 08:00" in written and "T0UR" in written
+    # A bus that doesn't say when it arrives says where.
+    assert Words("en").legs(service.get_part(conn, "bookings", 3))[1] == ("Arrival", "—", "Viña")
+    assert not any("77,123" in s or "77123" in s for s in written)
+
+
 def test_every_socket_with_a_letter_is_drawn():
     assert sorted(letter for letter, _ in plugs.TYPES.values()) == sorted(plugs.FACES)
     canvas = pdf.Canvas(io.BytesIO())

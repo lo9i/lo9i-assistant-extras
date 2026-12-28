@@ -149,6 +149,9 @@ def test_a_database_of_the_second_version_keeps_its_bookings_and_what_was_told(p
     booking = service.get_part(conn, "bookings", 7)
     assert (booking["cost"], booking["flight_number"], booking["checked_in"]) == (10, "XX1", True)
     assert conn.execute("SELECT count(*) FROM reminders").fetchone()[0] == 1
+    # Of the types there are now, and numbered after the last one there was.
+    show = service.add_part(conn, "bookings", "t", **HOTEL | {"type": "show"})
+    assert show["id"] == 8
     # What refers to a booking still goes with it.
     service.remove_trip(conn, "t")
     assert conn.execute("SELECT count(*) FROM reminders").fetchone()[0] == 0

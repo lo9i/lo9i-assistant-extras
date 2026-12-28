@@ -35,13 +35,26 @@ TEXTS = {
         "remove_ask": "Remove it?",
         "bookings": "Bookings",
         "add_booking": "Add booking",
-        "no_bookings": "No bookings yet.",
+        "no_bookings": "No hotels, museums, tours, restaurants or shows yet.",
         "type": "Type",
         "type_flight": "Flight",
         "type_hotel": "Hotel",
         "type_rental": "Rental",
+        "type_bus": "Bus",
+        "type_train": "Train",
+        "type_transfer": "Transfer",
+        "type_museum": "Museum",
+        "type_tour": "Tour",
+        "type_restaurant": "Restaurant",
+        "type_show": "Show",
+        "rides": "Transport",
+        "no_rides": "No flights, buses, trains, transfers or rentals yet.",
+        "lodging": "Lodging",
+        "activities": "Activities",
+        "add_lodging": "Lodging",
+        "add_activity": "Activity",
+        "activity_name": "Name",
         "type_other": "Other",
-        "provider": "Provider",
         "code": "Confirmation code",
         "start_time": "Start time",
         "end_time": "End time",
@@ -69,6 +82,20 @@ TEXTS = {
         "booked_hotel_other": "{n} hotels",
         "booked_rental_one": "{n} rental",
         "booked_rental_other": "{n} rentals",
+        "booked_bus_one": "{n} bus",
+        "booked_bus_other": "{n} buses",
+        "booked_train_one": "{n} train",
+        "booked_train_other": "{n} trains",
+        "booked_transfer_one": "{n} transfer",
+        "booked_transfer_other": "{n} transfers",
+        "booked_museum_one": "{n} museum",
+        "booked_museum_other": "{n} museums",
+        "booked_tour_one": "{n} tour",
+        "booked_tour_other": "{n} tours",
+        "booked_restaurant_one": "{n} restaurant",
+        "booked_restaurant_other": "{n} restaurants",
+        "booked_show_one": "{n} show",
+        "booked_show_other": "{n} shows",
         "booked_other_one": "{n} other",
         "booked_other_other": "{n} others",
         "nothing_spent": "Nothing spent yet.",
@@ -328,6 +355,8 @@ TEXTS = {
         "calendar_hotels_other": "{n} hotels",
         "calendar_activities_one": "{n} activity",
         "calendar_activities_other": "{n} activities",
+        "calendar_rides_one": "{n} transfer",
+        "calendar_rides_other": "{n} transfers",
         "calendar_added_one": "{n} event was added to {calendar}.",
         "calendar_added_other": "{n} events were added to {calendar}.",
         "calendar_added_none": "Nothing to add yet: what you add to the trip with a date goes into your calendar.",
@@ -373,8 +402,6 @@ TEXTS = {
         "pdf_usual": "usual temperature",
         "pdf_forecast": "forecast",
         "pdf_free_day": "Nothing planned yet",
-        "pdf_sleep": "Where you sleep",
-        "pdf_booked": "Other bookings",
         "pdf_useful": "Good to know",
         "pdf_emergency": "Emergencies",
         "pdf_currency": "Currency",
@@ -474,13 +501,26 @@ TEXTS = {
         "remove_ask": "¿Quitarlo?",
         "bookings": "Reservas",
         "add_booking": "Agregar reserva",
-        "no_bookings": "Todavía no hay reservas.",
+        "no_bookings": "Todavía no hay hoteles, museos, tours, restaurantes ni espectáculos.",
         "type": "Tipo",
         "type_flight": "Vuelo",
         "type_hotel": "Hotel",
         "type_rental": "Alquiler",
+        "type_bus": "Bus",
+        "type_train": "Tren",
+        "type_transfer": "Traslado",
+        "type_museum": "Museo",
+        "type_tour": "Tour",
+        "type_restaurant": "Restaurante",
+        "type_show": "Espectáculo",
+        "rides": "Traslados",
+        "no_rides": "Todavía no hay vuelos, buses, trenes, traslados ni alquileres.",
+        "lodging": "Alojamiento",
+        "activities": "Actividades",
+        "add_lodging": "Alojamiento",
+        "add_activity": "Actividad",
+        "activity_name": "Nombre",
         "type_other": "Otra",
-        "provider": "Proveedor",
         "code": "Código de confirmación",
         "start_time": "Hora de inicio",
         "end_time": "Hora de fin",
@@ -508,6 +548,20 @@ TEXTS = {
         "booked_hotel_other": "{n} hoteles",
         "booked_rental_one": "{n} alquiler",
         "booked_rental_other": "{n} alquileres",
+        "booked_bus_one": "{n} bus",
+        "booked_bus_other": "{n} buses",
+        "booked_train_one": "{n} tren",
+        "booked_train_other": "{n} trenes",
+        "booked_transfer_one": "{n} traslado",
+        "booked_transfer_other": "{n} traslados",
+        "booked_museum_one": "{n} museo",
+        "booked_museum_other": "{n} museos",
+        "booked_tour_one": "{n} tour",
+        "booked_tour_other": "{n} tours",
+        "booked_restaurant_one": "{n} restaurante",
+        "booked_restaurant_other": "{n} restaurantes",
+        "booked_show_one": "{n} espectáculo",
+        "booked_show_other": "{n} espectáculos",
         "booked_other_one": "{n} otra",
         "booked_other_other": "{n} otras",
         "nothing_spent": "Todavía no se gastó nada.",
@@ -767,6 +821,8 @@ TEXTS = {
         "calendar_hotels_other": "{n} hoteles",
         "calendar_activities_one": "{n} actividad",
         "calendar_activities_other": "{n} actividades",
+        "calendar_rides_one": "{n} traslado",
+        "calendar_rides_other": "{n} traslados",
         "calendar_added_one": "Se agregó {n} evento a {calendar}.",
         "calendar_added_other": "Se agregaron {n} eventos a {calendar}.",
         "calendar_added_none": "Todavía no hay nada para agregar: lo que sumes al viaje con fecha va a tu calendario.",
@@ -812,8 +868,6 @@ TEXTS = {
         "pdf_usual": "temperatura habitual",
         "pdf_forecast": "pronóstico",
         "pdf_free_day": "Sin planes todavía",
-        "pdf_sleep": "Alojamiento",
-        "pdf_booked": "Otras reservas",
         "pdf_useful": "Información útil",
         "pdf_emergency": "Emergencias",
         "pdf_currency": "Moneda",
@@ -982,14 +1036,24 @@ class Words:
     def booking_name(booking: dict) -> str:
         return " ".join(p for p in (booking["provider"], booking.get("flight_number")) if p)
 
-    def booked(self, trip: dict, currency: str) -> str:
-        """What the bookings' part of what was spent is: "Bookings (1 flight: JetSMART JA710; 1 hotel: Plaza)"."""
+    def paid(self, trip: dict, types: tuple[str, ...]) -> dict[str, float]:
+        """What the bookings of those types add up to, in each currency they count in."""
+        out: dict[str, float] = {}
+        for b in trip["bookings"]:
+            if b["type"] in types and b["cost"] is not None and (currency := self.counts_in(trip, b)):
+                out[currency] = round(
+                    out.get(currency, 0) + (b["converted"]["amount"] if b["converted"] else b["cost"]), 2
+                )
+        return out
+
+    def booked(self, trip: dict, currency: str, types: tuple[str, ...], name: str) -> str:
+        """What a part of what was spent is, `name` its key: "Transport (1 flight: JetSMART JA710; 1 bus: Turbus)"."""
         paid: dict[str, list[str]] = {}
         for b in trip["bookings"]:
-            if b["cost"] is not None and self.counts_in(trip, b) == currency:
+            if b["type"] in types and b["cost"] is not None and self.counts_in(trip, b) == currency:
                 paid.setdefault(b["type"], []).append(self.booking_name(b))
         kinds = [f"{self.count(f'booked_{kind}', len(names))}: {', '.join(names)}" for kind, names in paid.items()]
-        return f"{self('bookings')} ({'; '.join(kinds)})" if kinds else self("bookings")
+        return f"{self(name)} ({'; '.join(kinds)})" if kinds else self(name)
 
     def in_calendar(self, there: dict[str, int]) -> str:
         """What a trip has in the calendar (calendar_sync.there): "2 flights, 0 hotels, 0 activities"."""
@@ -1056,19 +1120,26 @@ class Words:
 
     @staticmethod
     def flight(booking: dict) -> str:
-        """JetSMART JA 123 AEP → SCL."""
-        route = " → ".join(c for c in (booking["from_airport"], booking["to_airport"]) if c)
-        return " ".join(p for p in (booking["provider"], booking["flight_number"], route) if p)
+        """JetSMART JA 123 AEP → SCL; one by land too: Turbus Santiago → Viña del Mar."""
+        route = " → ".join(c for c in Words.ends(booking) if c)
+        return " ".join(p for p in (booking["provider"], booking.get("flight_number"), route) if p)
+
+    @staticmethod
+    def ends(ride: dict) -> tuple[str, str]:
+        """Where a flight, or one by land, leaves from and arrives."""
+        return tuple(ride.get(f"{end}_airport") or ride.get(f"{end}_place") or "" for end in ("from", "to"))
 
     def legs(self, flight: dict) -> list[tuple[str, str, str]]:
         """What a flight's times are, each with its value and where: its departure, how long it's in the air when that's
-        known, and its arrival, with its day when it's another."""
-        landed = " · ".join(filter(None, (flight["to_airport"], self.lands_on(flight))))
-        air = flight["minutes_in_air"]
+        known, and its arrival, with its day when it's another. One by land may not say when it arrives."""
+        left, to = self.ends(flight)
+        landed = " · ".join(filter(None, (to, self.lands_on(flight))))
+        air = flight.get("minutes_in_air")
+        arrives = flight["end_time"] or landed or "from_airport" in flight
         return [
-            (self("departure"), flight["start_time"] or "—", flight["from_airport"] or ""),
+            (self("departure"), flight["start_time"] or "—", left),
             *([(self("flight_time"), self.duration(air), "")] if air else []),
-            (self("arrival_time"), flight["end_time"] or "—", landed),
+            *([(self("arrival_time"), flight["end_time"] or "—", landed)] if arrives else []),
         ]
 
     def leaves(self, flight: dict) -> str:

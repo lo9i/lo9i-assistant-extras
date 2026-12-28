@@ -93,7 +93,10 @@ templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals |= {
     "asset": asset_url,
     "STATUSES": service.STATUSES,
-    "BOOKING_TYPES": service.BOOKING_TYPES,
+    "RIDES": service.RIDES,
+    "BY_LAND": service.BY_LAND,
+    "ACTIVITIES": service.ACTIVITIES,
+    "BOOKINGS": ("hotel", *service.ACTIVITIES),
     "CURRENCIES": rates.CURRENCIES,
     "BUDGETS": service.BUDGETS,
     "SPOT_KINDS": service.SPOT_KINDS,
@@ -153,7 +156,7 @@ BUDGET_FIELDS = ("budget_ars", "budget_usd")
 DOCUMENT_FIELDS = ("traveler", "document", "expires", "nationality", "notes")
 PART_FIELDS = {
     "bookings": (
-        "type", "provider", "flight_number", "from_airport", "to_airport", "address", "confirmation_code",
+        "type", "provider", "flight_number", "from_airport", "to_airport", "from_place", "to_place", "address", "confirmation_code",
         "start_date", "start_time", "end_date", "end_time", "checkin_opens_at", "airport_hours", "fare", "cost", "currency",
         "notes",
     ),
@@ -187,23 +190,31 @@ def _error(t: Words, e: TripsError) -> str:
 
 def _timeline(trip: dict) -> list[dict]:
     """The trip day by day: its itinerary, with where the bookings start and end among it. Each entry says what it is
-    (`event`), and opens what it comes from."""
+    (`event`, and its `kind`, whose icon it has), and opens what it comes from."""
     entries = [
-        {"date": i["date"], "time": i["time"], "event": "place", "title": i["title"],
+        {"date": i["date"], "time": i["time"], "event": "place", "kind": "place", "title": i["title"],
          "detail": i["place"] if i["place"] != i["title"] else "",
          "notes": i["notes"], "part": "itinerary", "id": i["id"]}
         for i in trip["itinerary"]
     ]  # fmt: skip
-    events = {"flight": ("departure", None), "hotel": ("check_in", "check_out"), "rental": ("pick_up", "return")}
+    events = dict.fromkeys(("flight", *service.BY_LAND), ("departure", None))
+    events |= dict.fromkeys(service.ACTIVITIES, ("activity", None))
+    events |= {"hotel": ("check_in", "check_out"), "rental": ("pick_up", "return")}
     for b in trip["bookings"]:
-        starts, ends = events.get(b["type"], ("other", None))
-        title = Words.flight(b) if b["type"] == "flight" else b["provider"]
-        base = {"title": title, "detail": b["address"], "notes": "", "part": "bookings", "id": b["id"]}
+        starts, ends = events[b["type"]]
+        base = {
+            "kind": b["type"],
+            "title": Words.flight(b),
+            "detail": b["address"],
+            "notes": "",
+            "part": "bookings",
+            "id": b["id"],
+        }
         if b["start_date"]:
             entries.append(
                 base
                 | {"date": b["start_date"], "time": b["start_time"], "event": starts}
-                | ({"flight": b} if b["type"] == "flight" else {})
+                | ({"ride": b} if starts == "departure" else {})
             )
         if ends and b["end_date"]:
             entries.append(base | {"date": b["end_date"], "time": b["end_time"], "event": ends})
@@ -242,6 +253,7 @@ def _map(t: Words, trip: dict, found: dict) -> dict:
     """The trip's map with what each point and route says when it's picked (`lines`), and the form it opens; and its
     `days`, with the color of each, which a planned place says by its `day`."""
     day_of = {f"itinerary/{i['id']}": i["date"] for i in trip["itinerary"]}
+    day_of |= {f"bookings/{b['id']}": b["start_date"] for b in trip["bookings"] if b["type"] in service.ACTIVITIES}
     days = [{"date": d["date"], "label": t.moment(d["date"]), "color": d["color"]} for d in _timeline(trip)]
     lines: dict[str, list[str]] = {}
     for s in trip["stays"]:
@@ -252,7 +264,8 @@ def _map(t: Words, trip: dict, found: dict) -> dict:
         said += [line for line in about if line not in said]
     for b in trip["bookings"]:
         nights = t.count("nights", t.nights(b)) if b["type"] == "hotel" and t.nights(b) else ""
-        said = [" · ".join(p for p in (t.when(b), nights) if p)]
+        kind = t(f"type_{b['type']}") if b["type"] in service.ACTIVITIES else ""
+        said = [" · ".join(p for p in (kind, t.when(b), nights) if p)]
         if b["type"] == "flight":
             said += [t.duration(b["minutes_in_air"]) if b["minutes_in_air"] else ""]
             said += [t.difference(b["time_difference_minutes"], b["from_airport"])]

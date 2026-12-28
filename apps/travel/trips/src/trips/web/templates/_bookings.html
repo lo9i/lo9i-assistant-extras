@@ -1,8 +1,14 @@
+{# What's booked, in two cards: what takes them from one place to another, and where they sleep and what they go to. #}
 {% set url = 'trips/' ~ trip.id ~ '/bookings/' %}
 {% macro code(b) %}{% if b.confirmation_code %}<button class="code mono" type="button" onclick="copyCode(this)" data-code="{{ b.confirmation_code }}" title="{{ t('copy') }}" aria-label="{{ t('copy') }}: {{ b.confirmation_code }}">{{ b.confirmation_code }}{{ m.icon('copy') }}</button>{% endif %}{% endmacro %}
-<section class="card part-card" id="bookings" data-card="bookings" data-columns="half">
-  <header><h2 class="text-heading">{{ t('bookings') }}</h2>{% set total = m.total(t, trip) %}{% if total %}<span class="text-meta num">{{ t('total') }} <strong>{{ total }}</strong></span>{% endif %}{{ m.add(url ~ 'new', t('add')) }}</header>
-  {% for b in trip.bookings %}
+{# When it leaves and arrives, and where: a flight's, or one by land's, which may not say when it arrives. #}
+{% macro route(b) %}{% set left, to = t.ends(b) %}{% set landed = t.lands_on(b) %}
+<div class="route">
+      <div><span class="text-caption">{{ t('departure') }}</span><strong>{{ b.start_time or '—' }}</strong><span class="text-meta">{{ [left or ('—' if b.type == 'flight'), t.moment(b.start_date)] | select | join(' · ') }}</span></div>
+      <div class="air">{% if b.minutes_in_air %}<span class="text-caption">{{ t('flight_time') }}</span>{% endif %}<i></i>{% if b.minutes_in_air %}<span class="text-meta">{{ t.duration(b.minutes_in_air) }}</span>{% endif %}</div>
+      <div>{% if b.type == 'flight' or b.end_time or to or landed %}<span class="text-caption">{{ t('arrival_time') }}</span><strong>{{ b.end_time or '—' }}</strong><span class="text-meta">{{ [to or ('—' if b.type == 'flight'), landed] | select | join(' · ') }}</span>{% endif %}</div>
+    </div>{% endmacro %}
+{% macro booking(b) %}
   <article class="booking" data-key="bookings/{{ b.id }}">
     <div class="line">
       <span class="dot kind-{{ b.type }}">{{ m.icon(b.type) }}</span>
@@ -14,11 +20,7 @@
       {{ m.edit(t, url ~ b.id, b.provider) }}
     </div>
     {% if b.type == 'flight' %}
-    <div class="route">
-      <div><span class="text-caption">{{ t('departure') }}</span><strong>{{ b.start_time or '—' }}</strong><span class="text-meta">{{ [b.from_airport or '—', t.moment(b.start_date)] | select | join(' · ') }}</span></div>
-      <div class="air">{% if b.minutes_in_air %}<span class="text-caption">{{ t('flight_time') }}</span>{% endif %}<i></i>{% if b.minutes_in_air %}<span class="text-meta">{{ t.duration(b.minutes_in_air) }}</span>{% endif %}</div>
-      <div><span class="text-caption">{{ t('arrival_time') }}</span><strong>{{ b.end_time or '—' }}</strong><span class="text-meta">{{ [b.to_airport or '—', t.lands_on(b)] | select | join(' · ') }}</span></div>
-    </div>
+    {{ route(b) }}
     <p class="text-meta">{{ t('local_times') }}{% if b.time_difference_minutes is not none %}{% set ahead = t.difference(b.time_difference_minutes, b.from_airport) %} · {{ t('on_arrival', difference=ahead[0] | lower ~ ahead[1:]) }}{% endif %}</p>
     {% set goes = t.flight_state(b.status) %}
     {% if goes or t.door(b.status) %}<p class="text-meta">{% if goes %}<strong class="tone-{{ goes.tone }}">{{ goes.says }}</strong>{% endif %}{{ ' · ' if goes and t.door(b.status) }}{{ t.door(b.status) }}</p>{% endif %}
@@ -41,12 +43,20 @@
     </ul>
     <p class="text-caption">{{ b.fare }}{{ ' · ' if b.fare }}<a href="{{ b.baggage.source }}" target="_blank" rel="noopener">{{ t('bag_source') }}</a>, {{ t('bag_checked', when=t.day(b.baggage.checked_on)) }}</p>
     {% elif c.state != 'departed' %}<p class="text-caption">{{ t('bag_missing', airline=b.provider) }}</p>{% endif %}
+    {% elif b.type in BY_LAND %}{{ route(b) }}
     {% else %}
-    {% if b.start_date or b.end_date %}<p class="text-meta">{{ t.when(b) }}{% if b.type == 'hotel' and t.nights(b) %} · {{ t.count('nights', t.nights(b)) }}{% endif %}</p>{% endif %}
+    {% if b.start_date or b.end_date or b.type in ACTIVITIES %}<p class="text-meta">{{ [t('type_' ~ b.type) if b.type in ACTIVITIES, t.when(b)] | select | join(' · ') }}{% if b.type == 'hotel' and t.nights(b) %} · {{ t.count('nights', t.nights(b)) }}{% endif %}</p>{% endif %}
     {% if b.address %}<p class="text-meta">{{ b.address }}</p>{% endif %}
     {% endif %}
     {% if b.notes %}<p class="text-caption note">{{ b.notes }}</p>{% endif %}
   </article>
-  {% else %}<p class="text-caption">{{ t('no_bookings') }}</p>{% endfor %}
+{% endmacro %}
+<section class="card part-card" id="rides" data-card="rides" data-columns="half">
+  <header><h2 class="text-heading">{{ t('rides') }}</h2>{% set total = m.total(t, trip, RIDES) %}{% if total %}<span class="text-meta num">{{ t('total') }} <strong>{{ total }}</strong></span>{% endif %}{{ m.add(url ~ 'new?type=flight', t('add')) }}</header>
+  {% for b in trip.bookings if b.type in RIDES %}{{ booking(b) }}{% else %}<p class="text-caption">{{ t('no_rides') }}</p>{% endfor %}
   {% if watching %}<p class="text-caption {{ 'warn' if watching in ('bad_key', 'used_up') }}">{{ t('watch_' ~ watching, example='IB6844') }}</p>{% endif %}
+</section>
+<section class="card part-card" id="bookings" data-card="bookings" data-columns="half">
+  <header><h2 class="text-heading">{{ t('bookings') }}</h2>{% set total = m.total(t, trip, BOOKINGS) %}{% if total %}<span class="text-meta num" title="{{ t('total') }}"><strong>{{ total }}</strong></span>{% endif %}<span class="adds">{{ m.add(url ~ 'new?type=hotel', t('add_lodging')) }}{{ m.add(url ~ 'new?type=museum', t('add_activity')) }}</span></header>
+  {% for b in trip.bookings if b.type in BOOKINGS %}{{ booking(b) }}{% else %}<p class="text-caption">{{ t('no_bookings') }}</p>{% endfor %}
 </section>

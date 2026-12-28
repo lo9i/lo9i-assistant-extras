@@ -390,8 +390,8 @@ main > .page-head { flex: none; width: 100%; }
 .kind-flight, .kind-airport { --kind: var(--upcoming); }
 .kind-destination { --kind: var(--color-accent); }
 .kind-hotel { --kind: var(--kind-hotel); }
-.kind-rental { --kind: var(--kind-rental); }
-.kind-place { --kind: var(--day, var(--kind-place)); }
+.kind-rental, .kind-bus, .kind-train, .kind-transfer { --kind: var(--kind-rental); }
+.kind-place, .kind-museum, .kind-tour, .kind-restaurant, .kind-show { --kind: var(--day, var(--kind-place)); }
 .kind-spot { --kind: var(--day, var(--color-warn)); }
 .kind-other { --kind: var(--color-text-muted); }
 .dot { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, var(--color-bg-page)); }
@@ -431,9 +431,10 @@ li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px;
 .code .icon { width: 11px; height: 11px; color: var(--color-text-faint); }
 .route { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
 .route > div { display: flex; flex-direction: column; }
+.route > div:not(.air) { min-width: 0; overflow-wrap: anywhere; }
 .route > div:last-child { text-align: right; }
 .route strong { font-size: var(--font-size-lg); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.route .air { flex: 1; align-items: center; gap: 3px; text-align: center; }
+.route .air { flex: 1; min-width: 40px; align-items: center; gap: 3px; text-align: center; }
 .route .air i { width: 100%; border-top: 2px dashed color-mix(in srgb, var(--upcoming) 55%, transparent); }
 .checkin .icon { margin-right: 4px; }
 
@@ -535,6 +536,9 @@ a.button { display: inline-flex; flex: none; padding: 7px 12px; border: 1px soli
 .tabs button:hover { color: var(--color-text-primary); }
 .tabs button.active { background: var(--color-bg-card-hover); color: var(--color-text-primary); }
 
+/* The two buttons of a card stay together when its header takes two lines. */
+.adds { display: inline-flex; gap: 8px; }
+
 /* The popup, as the projects plugin's; two short fields to a row. */
 dialog.modal {
   width: min(32rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 18px 20px;
@@ -560,9 +564,18 @@ form.fields { display: flex; flex-direction: column; gap: 14px; }
 .form-grid .tick { flex-direction: row; align-items: center; gap: 8px; }
 .form-grid .tick input { width: auto; min-height: 0; accent-color: var(--color-accent); }
 form[data-type="flight"] [data-for]:not([data-for~="flight"]),
-form[data-type="hotel"] [data-for]:not([data-for~="hotel"]),
+form[data-type="bus"] [data-for]:not([data-for~="bus"]),
+form[data-type="train"] [data-for]:not([data-for~="train"]),
+form[data-type="transfer"] [data-for]:not([data-for~="transfer"]),
 form[data-type="rental"] [data-for]:not([data-for~="rental"]),
+form[data-type="hotel"] [data-for]:not([data-for~="hotel"]),
+form[data-type="museum"] [data-for]:not([data-for~="museum"]),
+form[data-type="tour"] [data-for]:not([data-for~="tour"]),
+form[data-type="restaurant"] [data-for]:not([data-for~="restaurant"]),
+form[data-type="show"] [data-for]:not([data-for~="show"]),
 form[data-type="other"] [data-for]:not([data-for~="other"]) { display: none; }
+/* Only a flight has its number beside the code: the others' takes the row, so each date keeps its time beside it. */
+form[data-type]:not([data-type="flight"]) label:has([name="confirmation_code"]) { grid-column: 1 / -1; }
 .confirm { display: flex; flex-direction: column; gap: 8px; }
 .confirm p { margin: 0; }
 .confirm .buttons { justify-content: flex-end; }
