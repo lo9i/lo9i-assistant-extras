@@ -3,7 +3,7 @@
 # its own environment (built from its uv.lock), {socket} where the web page listens.
 name: trips
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.23.0
+version: 0.23.1
 # The plugin format (lo9i's core/repositories/formats.py): 11 for changes.
 format: 11
 description: Your trips and vacations on a map, with their itinerary, bookings (flights, buses, trains, rentals, hotels, museums, tours, restaurants) and budget, their weather, packing lists and saved places, and messages on your chat when check-in opens, when to leave for the airport and when a flight changes
@@ -48,6 +48,9 @@ badge:
 page:
   command: "{bin}/trips-web"
   args: [--socket, "{socket}"]
+  # What it gives with a question from its Ask card is only what the user keeps here, so the question runs as one in
+  # Chat (lo9i's docs/ask-card.md).
+  own_data: true
 
 # Its description in Spanish, for the apps shown in Spanish.
 translations:

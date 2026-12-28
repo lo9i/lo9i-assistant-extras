@@ -103,6 +103,8 @@ def test_the_pdf_has_the_trip_its_map_and_nothing_private(conn, chile, tiles, wr
         "Museo",
         "Centro",
     )
+    # The map needs no title.
+    assert "Map" not in written
     # Its codes too, which the link doesn't have: it goes only to who it's sent to.
     for shown in (*service_shown, "SECRET-code", "Sunscreen"):
         assert shown in said, shown

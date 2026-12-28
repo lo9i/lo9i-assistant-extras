@@ -182,7 +182,7 @@ def render(trip: dict, found: dict, t: Words, pictures: dict[str, dict] | None =
     colors = {f"{e['part']}/{e['id']}": DAYS[d["color"] % len(DAYS)] for d in trip["days"] for e in d["entries"]}
     if shown := pdf_map.views(found, colors, t("flights")):
         try:
-            story += _section(t("map"), [pdf_map.Maps(shown, WIDTH, plain)])
+            story += [pdf_map.Maps(shown, WIDTH, plain), _Gap(1, 6 * mm)]
         except OnlineError:
             # Without internet it goes without its map.
             shown = []
