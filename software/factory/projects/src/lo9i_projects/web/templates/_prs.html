@@ -7,6 +7,7 @@
    checks, whose names show when pointed at; the author only among everyone's. One with either, or with review comments not resolved, has Address
    (base.html's addressPr), which asks lo9i's web app to have the agent work on them. A click on one opens it on GitHub, in a new tab. What GitHub says was written by
    others: it's only shown, escaped.
+   Refresh (↻) reads them again from GitHub; they're also read again when the page comes back into view after a while.
    Beside the switch, the filters (base.html's filterPrs): a search, only those marked Hotfix, a review and checks. They
    hide rows already here, each row saying in its data-* what they match, and are kept per project in the browser.
    What Claude Code does on one (base.html's showWork, which asks lo9i's web app) shows before Address: Working…, then Done or Failed and
@@ -41,6 +42,8 @@
           hx-get="details/prs" hx-vals='{{ {"p": project.name, "scope": each} | tojson }}' hx-target="#prs" hx-swap="outerHTML">{{ t('scope_' + each) }}</button>
         {% endfor %}
       </div>
+      <button type="button" class="ghost small" name="refresh" title="{{ t('prs_refresh_hint') }}" aria-label="{{ t('prs_refresh') }}"
+        hx-get="details/prs" hx-vals='{{ {"p": project.name, "scope": scope} | tojson }}' hx-target="#prs" hx-swap="outerHTML">↻</button>
       <span>{% if loaded and not error %}<span class="pill" id="prs-count" data-of="{{ t('count_of', n='{n}', all='{all}') }}" title="{{ t.count('prs_count', prs | length) }}">{{ prs | length }}</span>{% endif %}</span>
     </div>
   </header>

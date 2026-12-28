@@ -208,6 +208,12 @@
       filterPrs(false);
       askWork();
     });
+    // A project's page: its pull requests are read again when the page comes back into view after a minute away.
+    let prsHiddenAt = 0;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { prsHiddenAt = Date.now(); return; }
+      if (prsHiddenAt && Date.now() - prsHiddenAt > 60000) document.querySelector("#prs [name=refresh]")?.click();
+    });
     // Details (projects.html): the picked project's own page.
     function openDetails() {
       const row = document.querySelector("#projects tr.selected");
