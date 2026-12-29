@@ -384,9 +384,9 @@
   const editor = new Editor(
     { picture: $("picture"), overlay: $("overlay"), marquee: $("marquee"), paper: $("paper"), stage: $("stage"), typing: $("typing") },
     () => drawState(),
-    ({ scale, fits, closest }) => {
+    ({ scale, farthest, closest }) => {
       $("zoom-fit").textContent = `${Math.round(scale * 100)}%`;
-      action("zoom_out").disabled = fits;
+      action("zoom_out").disabled = farthest;
       action("zoom_in").disabled = closest;
     },
   );

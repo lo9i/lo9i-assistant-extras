@@ -14,12 +14,15 @@ class Editor {
   static HIDDEN = 0.1;
   // The closest it's seen, in screen pixels for each of the image's, and how much closer each zoomIn gets.
   static CLOSEST = 16;
+  // The farthest, and for an image so large that it nearly fits at that.
+  static FARTHEST = 0.1;
+  static FARTHEST_LARGE = 0.05;
   static ZOOM_STEP = 1.25;
 
   #parts;
   #onchange;
   #onzoom;
-  // Screen pixels for each of the image's; null while it fits the stage. How far the image's middle is from the stage's.
+  // Screen pixels for each of the image's; null to fit the stage, whatever its size. How far the image's middle is from the stage's.
   #scale = null;
   #pan = { x: 0, y: 0 };
   // The fingers on the stage, and whether two of them are zooming.
@@ -199,20 +202,24 @@ class Editor {
     const { paper } = this.#parts;
     const { wide, high, fit } = this.#room();
     if (wide <= 0 || high <= 0) return;
-    // As far as it fits, it goes on fitting when the stage changes.
-    if (this.#scale !== null && this.#scale <= fit) this.#scale = null;
     const scale = this.#scale ?? fit;
     const [width, height] = [Math.max(1, this.width * scale), Math.max(1, this.height * scale)];
     // Its edges go as far as the stage's middle, so what's under the pointer stays there at any zoom and some of it
-    // always shows; while it fits, it's in the middle.
-    const within = (at, long) => (this.#scale === null ? 0 : Math.min(Math.max(at, -long / 2), long / 2));
+    // always shows; as small as it fits, or smaller, it's in the middle.
+    const centered = scale <= fit * 1.001;
+    const within = (at, long) => (centered ? 0 : Math.min(Math.max(at, -long / 2), long / 2));
     this.#pan = { x: within(this.#pan.x, width), y: within(this.#pan.y, height) };
     paper.style.width = `${width}px`;
     paper.style.height = `${height}px`;
     paper.style.transform = `translate(${this.#pan.x}px, ${this.#pan.y}px)`;
     this.#mark();
     this.#placeTyping();
-    this.#onzoom({ scale, fits: this.#scale === null, closest: scale >= Editor.CLOSEST });
+    this.#onzoom({ scale, farthest: scale <= Editor.#farthest(fit), closest: scale >= Editor.CLOSEST });
+  }
+
+  // Never closer than it fits.
+  static #farthest(fit) {
+    return fit < Editor.FARTHEST * 2 ? Math.min(Editor.FARTHEST_LARGE, fit) : Editor.FARTHEST;
   }
 
   zoomIn() {
@@ -232,9 +239,9 @@ class Editor {
 
   // What's at `at` on the screen ends up at `to`.
   #zoomTo(scale, at, to = at) {
-    const { middle } = this.#room();
+    const { middle, fit } = this.#room();
     const box = this.#parts.paper.getBoundingClientRect();
-    this.#scale = Math.min(scale, Editor.CLOSEST);
+    this.#scale = Math.min(Math.max(scale, Editor.#farthest(fit)), Editor.CLOSEST);
     const moved = (point, start, long, size, target, center) => target - ((point - start) / long - 0.5) * size * this.#scale - center;
     this.#pan = {
       x: moved(at.x, box.left, box.width, this.width, to.x, middle.x),

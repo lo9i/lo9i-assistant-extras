@@ -90,8 +90,8 @@ def opened(browser, address, conn):
     context = browser.new_context(viewport={"width": 1300, "height": 800})
     failed = []
 
-    def open_as(format="PNG") -> Page:
-        item = library.add(conn, encoded(picture(), format), "a")
+    def open_as(format="PNG", size=(200, 100)) -> Page:
+        item = library.add(conn, encoded(picture(*size), format), "a")
         page = context.new_page()
         page.on("pageerror", lambda e: failed.append(str(e)))
         page.goto(f"{address}/{item.page_path}")
@@ -386,7 +386,7 @@ def _zoom(on):
 
 def test_zooming_keeps_what_is_under_the_pointer_and_scrolling_pans(opened):
     on = opened()
-    assert _zoom(on) == 100 and on.page.is_disabled("[data-action=zoom_out]")
+    assert _zoom(on) == 100
     on.page.evaluate("addEventListener('wheel', (e) => (window.prevented = e.defaultPrevented))")
     before = _on_screen(on, 50, 25)
     on.page.mouse.move(*before)
@@ -428,6 +428,53 @@ def test_zooming_from_the_keyboard_and_the_toolbar(opened):
     on.key("Escape")
     on.do("rotate_right")
     assert _zoom(on) == 100
+
+
+def _middle(on, part):
+    box = on.page.locator(part).bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def test_zooming_out_goes_below_the_fit_in_the_middle(opened):
+    on = opened(size=(3000, 1500))
+    fit = _zoom(on)
+    assert 20 < fit < 60
+    on.do("zoom_out")
+    assert _zoom(on) == pytest.approx(fit / 1.25, abs=1)
+    on.key("ControlOrMeta+-")
+    below = _zoom(on)
+    assert below == pytest.approx(fit / 1.25**2, abs=1)
+    # Only what fits follows the stage's size.
+    on.page.set_viewport_size({"width": 900, "height": 700})
+    on.page.wait_for_timeout(100)
+    assert _zoom(on) == below
+    on.page.click("#zoom-fit")
+    smaller = _zoom(on)
+    assert smaller < fit
+    on.page.set_viewport_size({"width": 1300, "height": 800})
+    on.page.wait_for_function("(fit) => parseInt(document.getElementById('zoom-fit').textContent) === fit", arg=fit)
+    # Around the pointer or not, it's in the middle, down to the least.
+    on.page.mouse.move(*_on_screen(on, 300, 300))
+    on.page.keyboard.down("Control")
+    for _ in range(12):
+        on.page.mouse.wheel(0, 100)
+    on.page.keyboard.up("Control")
+    on.page.wait_for_selector("[data-action=zoom_out]:disabled")
+    assert _zoom(on) == 10 and _middle(on, "#picture") == pytest.approx(_middle(on, "#stage"), abs=1)
+    on.do("zoom_in")
+    assert not on.page.is_disabled("[data-action=zoom_out]")
+    # The tools find their place there too.
+    on.drag((600, 300), (1800, 900))
+    assert on.selection == pytest.approx((600, 300, 1200, 600), abs=10)
+
+
+def test_a_very_large_image_zooms_out_further(opened):
+    on = opened(size=(9000, 300))
+    assert _zoom(on) < 20
+    for _ in range(12):
+        if on.page.is_enabled("[data-action=zoom_out]"):
+            on.do("zoom_out")
+    assert _zoom(on) == 5 and on.page.is_disabled("[data-action=zoom_out]")
 
 
 def test_the_tools_work_zoomed_in(opened):
