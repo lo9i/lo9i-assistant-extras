@@ -27,6 +27,21 @@ CREATE TABLE IF NOT EXISTS versions (
     created_at TEXT NOT NULL,
     PRIMARY KEY (image_id, number)
 );
+
+-- What's drawn on an image on the page and not saved yet: one per image, its file draft.png in the image's folder. Only
+-- the page knows of it.
+CREATE TABLE IF NOT EXISTS drafts (
+    image_id INTEGER PRIMARY KEY REFERENCES images (id) ON DELETE CASCADE,
+    -- The version it's drawn on.
+    base INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- When the page last opened each image, to open the last one again.
+CREATE TABLE IF NOT EXISTS opened (
+    image_id INTEGER PRIMARY KEY REFERENCES images (id) ON DELETE CASCADE,
+    opened_at TEXT NOT NULL
+);
 """
 
 

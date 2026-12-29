@@ -5,6 +5,8 @@
   const lang = document.documentElement.lang;
   const say = (key, values = {}) => words[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
   const EVERY_MS = 4000;
+  // How long after a change its draft is kept.
+  const DRAFT_MS = 300;
   // The images the Recent menu shows.
   const RECENT = 10;
 
@@ -138,7 +140,56 @@
   // What shows only with one.
   const WITH_IMAGE = ["opened", "drawing", "stage"];
 
-  const leaving = async () => !editor.dirty || ask(words.discard_title, words.discard_ask, words.discard);
+  // One at a time: what's sent of the open image, in its order.
+  let sending = Promise.resolve();
+  const queued = (work) => (sending = sending.catch(() => {}).then(work));
+
+  // Changes not saved are kept in the server, as the image's draft, to go on with them later. `kept` is the step it
+  // has, null for none.
+  let kept = null;
+  let timer;
+  const unkept = () => Boolean(open) && (editor.dirty ? editor.step !== kept : kept !== null);
+
+  function keepSoon() {
+    clearTimeout(timer);
+    if (unkept()) timer = setTimeout(() => keep().catch(() => {}), DRAFT_MS);
+  }
+
+  function keep() {
+    clearTimeout(timer);
+    return queued(async () => {
+      if (!unkept()) return;
+      const [id, step] = [open.id, editor.dirty ? editor.step : null];
+      if (step) await send(`images/${id}/draft?base=${version}`, await encoded(step), "draft.png");
+      else await request(`images/${id}/draft`, { method: "DELETE" });
+      if (open?.id === id) kept = step;
+    });
+  }
+
+  async function encoded(canvas, type = "image/png", quality = undefined) {
+    const blob = await new Promise((done) => canvas.toBlob(done, type, quality));
+    if (!blob) throw new Error(words.error_too_large);
+    return blob;
+  }
+
+  // The user's yes to losing the changes; nothing to ask without any.
+  async function discarded() {
+    editor.cancel();
+    if (!editor.dirty) return true;
+    if (!(await ask(words.discard_title, words.discard_ask, words.discard))) return false;
+    editor.discard();
+    return true;
+  }
+
+  async function discard() {
+    if (await discarded()) await keep();
+  }
+
+  // To another image: this one's changes stay in its draft. When they can't be kept (it was removed), the user says.
+  async function leaving() {
+    editor.cancel();
+    return keep().then(() => true, discarded);
+  }
 
   async function pick(id) {
     if (await leaving()) await show(await request(`images/${id}/details`));
@@ -146,27 +197,45 @@
 
   // Only the last image asked for is shown, when another is picked while one loads.
   let asked = 0;
-  async function show(details, number = details.version) {
-    const turn = ++asked;
+  async function loaded(src) {
     const image = new Image();
-    image.src = `images/${details.id}/file?v=${number}`;
+    image.src = src;
     try {
       await image.decode();
     } catch {
       throw new Error(words.error);
     }
+    return image;
+  }
+
+  // With its draft, or, given a version's `number`, that one as it's saved.
+  async function show(details, number = null) {
+    const turn = ++asked;
+    const draft = number === null ? details.draft : null;
+    number ??= draft?.base ?? details.version;
+    const [image, drawn] = await Promise.all([
+      loaded(`images/${details.id}/file?v=${number}`),
+      draft && loaded(`images/${details.id}/draft?at=${encodeURIComponent(draft.updated_at)}`),
+    ]);
+    // What was drawn on the one before meanwhile.
+    if (turn === asked) await keep();
     if (turn !== asked) return;
-    [open, version] = [details, number];
+    [open, version, kept] = [details, number, null];
     for (const id of WITH_IMAGE) $(id).hidden = false;
     $("nothing").hidden = true;
     editor.load(image);
     drawOpen();
+    if (drawn) {
+      editor.restore(drawn);
+      kept = editor.step;
+    }
     place(details.page_path);
+    request(`images/${details.id}/opened`, { method: "POST" }).catch(() => {});
   }
 
   function close() {
     asked++;
-    open = version = null;
+    open = version = kept = null;
     for (const id of WITH_IMAGE) $(id).hidden = true;
     $("nothing").hidden = false;
     drawState();
@@ -200,17 +269,17 @@
     if (!open || saving || !editor.dirty) return;
     saving = true;
     drawState();
-    const [image, step] = [open, editor.step];
+    const [image, base, step] = [open, version, editor.step];
     try {
-      const blob = await new Promise((done) => step.toBlob(done, "image/png"));
-      if (!blob) throw new Error(words.error_too_large);
-      const saved = await send(`images/${image.id}/versions?base=${version}`, blob, "image.png");
-      toast(say("saved", { n: saved.version }));
-      if (open?.id === saved.id) {
-        [open, version] = [saved, saved.version];
+      await queued(async () => {
+        const saved = await send(`images/${image.id}/versions?base=${base}`, await encoded(step), "image.png");
+        toast(say("saved", { n: saved.version }));
+        if (open?.id !== saved.id) return;
+        // Its draft went with it.
+        [open, version, kept] = [saved, saved.version, null];
         editor.saved(step);
         drawOpen();
-      }
+      });
       await readLibrary();
     } finally {
       saving = false;
@@ -226,8 +295,7 @@
     if (editor.dirty) {
       const format = shown().format;
       const type = format === "PNG" ? "image/png" : `image/${format.toLowerCase()}`;
-      const blob = await new Promise((done) => editor.canvas.toBlob(done, type, 0.92));
-      if (!blob) throw new Error(words.error_too_large);
+      const blob = await encoded(editor.canvas, type, 0.92);
       link.download = `${open.name}.${blob.type.split("/")[1].replace("jpeg", "jpg")}`;
       link.href = URL.createObjectURL(blob);
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
@@ -302,7 +370,9 @@
   function drawState() {
     const dirty = Boolean(open) && editor.dirty;
     $("save").disabled = !dirty || saving;
-    $("unsaved").hidden = !dirty;
+    $("unsaved").hidden = $("discard").hidden = !dirty;
+    $("discard").disabled = saving;
+    keepSoon();
     if (!open) return;
     for (const button of tools) button.setAttribute("aria-pressed", String(button.dataset.tool === editor.tool));
     action("undo").disabled = !editor.canUndo;
@@ -368,6 +438,7 @@
   // --- The rest of the page ---
 
   $("save").addEventListener("click", doing(save));
+  $("discard").addEventListener("click", doing(discard));
   $("download").addEventListener("click", doing(download));
   $("open").addEventListener("click", () => $("file").click());
   $("file").addEventListener("change", (e) => {
@@ -378,7 +449,8 @@
     "change",
     doing(async (e) => {
       const number = Number(e.target.value);
-      if (await leaving()) await show(open, number);
+      // The draft is of the version it was drawn on, so another one starts without it.
+      if (await discarded()) await show(open, number);
       else $("version").value = version;
     }),
   );
@@ -414,7 +486,8 @@
     else return;
     e.preventDefault();
   });
-  addEventListener("beforeunload", (e) => open && editor.dirty && e.preventDefault());
+  // Leaving for the rest of the app takes the focus first: what was just drawn is kept without waiting.
+  for (const event of ["blur", "pagehide"]) addEventListener(event, () => keep().catch(() => {}));
 
   // lo9i's Ask card (its docs/ask-card.md): questions about the open image go to the assistant with where it is. Only
   // its path and size, never its name, which whoever sent the file gave it (server.yaml's own_data).
@@ -455,8 +528,9 @@
     if (id) await doing(pick)(id);
     for (;;) {
       await new Promise((resolve) => setTimeout(resolve, EVERY_MS));
-      // One that fails (lo9i restarting) is asked again the next time.
+      // One that fails (lo9i restarting) is asked again the next time, a draft that couldn't be kept too.
       await look().catch(() => {});
+      if (unkept()) await keep().catch(() => {});
     }
   })();
 })();

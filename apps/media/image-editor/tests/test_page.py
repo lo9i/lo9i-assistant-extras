@@ -297,6 +297,77 @@ def test_a_file_is_opened_or_dropped_and_its_details_are_on_one_line(browser, ad
     page.close()
 
 
+def _drafted(page, number=1, there=True):
+    """Once the server has the image's draft, or none."""
+    until = time.monotonic() + 5
+    details = page.evaluate("(n) => new URL(`images/${n}/details`, document.baseURI).href", number)
+    while bool(page.request.get(details).json()["draft"]) != there:
+        assert time.monotonic() < until
+        page.wait_for_timeout(20)
+
+
+def _again(on, address):
+    """Leaves the page and comes back to it, without saying which image."""
+    on.page.goto("about:blank")
+    on.page.goto(address)
+    on.page.wait_for_selector("#stage", state="visible")
+    on.page.click("[data-tool=select]")
+
+
+def test_changes_not_saved_are_there_on_coming_back(opened, address, conn):
+    on = opened()
+    asked = []
+    on.page.on("dialog", lambda dialog: (asked.append(dialog.type), dialog.accept()))
+    assert not on.page.is_visible("#discard")
+    on.drag((20, 10), (60, 40))
+    on.key("Delete")
+    _drafted(on.page)
+    _again(on, address)
+    assert on.at(40, 25) == NOTHING and on.page.is_visible("#unsaved") and on.page.is_visible("#discard")
+    assert asked == [] and on.page.url.endswith("images/1")
+    # Undone to what's saved, there's no draft.
+    on.do("undo")
+    assert on.at(40, 25) == BLUE and not on.page.is_visible("#unsaved")
+    _drafted(on.page, there=False)
+    on.do("redo")
+    _drafted(on.page)
+    on.page.click("#save")
+    on.page.wait_for_selector("#toast")
+    _drafted(on.page, there=False)
+    assert library.get(conn, 1).latest.number == 2
+    _again(on, address)
+    assert on.at(40, 25) == NOTHING and not on.page.is_visible("#unsaved")
+
+
+def test_discarding_goes_back_to_the_saved_image(opened, address):
+    on = opened()
+    on.drag((20, 10), (60, 40))
+    on.key("Delete")
+    _drafted(on.page)
+    on.page.click("#discard")
+    on.page.click("#ask-yes")
+    on.page.wait_for_selector("#discard", state="hidden")
+    assert on.at(40, 25) == BLUE and on.page.is_disabled("#save") and on.page.is_disabled("[data-action=undo]")
+    _drafted(on.page, there=False)
+    _again(on, address)
+    assert on.at(40, 25) == BLUE
+
+
+def test_another_image_opens_without_asking_and_the_changes_wait_in_theirs(opened, conn):
+    library.add(conn, encoded(picture(50, 40)), "Other")
+    on = opened()
+    on.drag((20, 10), (60, 40))
+    on.key("Delete")
+    # At once, before the draft was kept.
+    for name in ("Other", "a"):
+        on.page.click("#recent")
+        on.page.locator("#images .pick", has_text=name).click()
+        on.page.wait_for_function("(name) => document.getElementById('name').textContent === name", arg=name)
+        assert not on.page.locator("#ask").is_visible()
+        assert on.page.is_visible("#unsaved") is (name == "a")
+    assert on.at(40, 25) == NOTHING
+
+
 def test_on_a_phone_the_toolbar_keeps_its_height(opened):
     on = opened()
     on.page.set_viewport_size({"width": 390, "height": 800})

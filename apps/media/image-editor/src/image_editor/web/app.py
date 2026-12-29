@@ -68,9 +68,11 @@ def _words(request: Request) -> Words:
 def _routes(app: FastAPI) -> None:
     @app.get("/", response_class=HTMLResponse)
     @app.get("/images/{id}", response_class=HTMLResponse)
-    def page(request: Request, id: int | None = None) -> Response:
-        """An image that's gone is said by the page itself, which goes on with the rest."""
-        return templates.TemplateResponse(request, "editor.html", {"t": _words(request), "open": id})
+    def page(request: Request, conn: Conn, id: int | None = None) -> Response:
+        """Without an image, it goes on where it was left (library.to_reopen). One that's gone is said by the page
+        itself, which goes on with the rest."""
+        opened = id if id is not None else library.to_reopen(conn)
+        return templates.TemplateResponse(request, "editor.html", {"t": _words(request), "open": opened})
 
     @app.get("/library")
     def images(conn: Conn) -> dict:
@@ -78,7 +80,7 @@ def _routes(app: FastAPI) -> None:
 
     @app.get("/images/{id}/details")
     def details(conn: Conn, id: int) -> dict:
-        return library.details(library.get(conn, id))
+        return library.details(conn, library.get(conn, id))
 
     @app.get("/images/{id}/file")
     def file(conn: Conn, id: int, v: int | None = None, download: bool = False) -> Response:
@@ -102,15 +104,41 @@ def _routes(app: FastAPI) -> None:
 
     @app.post("/images")
     def upload(conn: Conn, file: UploadFile) -> dict:
-        return library.details(library.add(conn, file.file.read(), file.filename or "image"))
+        return library.details(conn, library.add(conn, file.file.read(), file.filename or "image"))
 
     @app.post("/images/{id}/versions")
     def save(conn: Conn, id: int, file: UploadFile, base: int | None = None) -> dict:
-        """The picture as the page drew it, a PNG, kept in the format of the version it was drawn on (`base`)."""
+        """The picture as the page drew it, a PNG, kept in the format of the version it was drawn on (`base`), in
+        place of its draft."""
         item = library.get(conn, id)
         format = item.version(base).format
         picture = files.open_image(file.file.read()).picture
-        return library.details(library.save(conn, item, picture, format, "page"))
+        saved = library.save(conn, item, picture, format, "page")
+        library.drop_draft(conn, id)
+        return library.details(conn, saved)
+
+    @app.get("/images/{id}/draft")
+    def draft(id: int) -> Response:
+        path = library.draft_file(id)
+        if not path.is_file():
+            raise NotFound(f"image {id} has no draft", "gone")
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.post("/images/{id}/draft")
+    def keep_draft(conn: Conn, id: int, base: int, file: UploadFile) -> dict:
+        """What the page has drawn on version `base` and not saved yet."""
+        library.keep_draft(conn, library.get(conn, id), base, file.file.read())
+        return {}
+
+    @app.delete("/images/{id}/draft")
+    def drop_draft(conn: Conn, id: int) -> dict:
+        library.drop_draft(conn, id)
+        return {}
+
+    @app.post("/images/{id}/opened")
+    def opened(conn: Conn, id: int) -> dict:
+        library.mark_opened(conn, library.get(conn, id))
+        return {}
 
     @app.delete("/images/{id}")
     def remove(conn: Conn, id: int) -> dict:

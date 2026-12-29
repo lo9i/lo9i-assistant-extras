@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from image_editor import library
+from image_editor.files import NotFound
 from image_editor.web.app import create_app
 from image_editor.words import TEXTS
 
@@ -58,6 +59,46 @@ def test_the_files_of_an_image(client):
     whole = client.get("/images/1/file?v=1&download=true")
     assert whole.headers["content-type"] == "image/tiff" and "Scan.tiff" in whole.headers["content-disposition"]
     assert client.get("/images/1/thumb?v=1").headers["content-type"] == "image/webp"
+
+
+def test_a_draft_is_kept_for_the_page_alone_until_it_is_saved_or_dropped(client, conn, folder):
+    upload(client)
+    before = client.get("/library").json()
+    file = folder / "images" / "1" / "draft.png"
+    for size in ((30, 20), (50, 40)):
+        assert client.post("/images/1/draft?base=1", files={"file": encoded(picture(*size))}).status_code == 200
+    assert client.get("/images/1/draft").content == encoded(picture(50, 40))
+    kept = client.get("/images/1/details").json()
+    assert (kept["draft"]["base"], kept["version"], len(kept["versions"])) == (1, 1, 1)
+    # Neither the library nor the tools see it.
+    assert client.get("/library").json() == before
+    with pytest.raises(NotFound), library.asked(conn, str(file)):
+        pass
+    # One cut short leaves it as it was.
+    assert client.post("/images/1/draft?base=1", files={"file": b"\x89PNG"}).status_code == 400
+    assert file.read_bytes() == encoded(picture(50, 40))
+    saved = client.post("/images/1/versions?base=1", files={"file": encoded(picture(50, 40))}).json()
+    assert (saved["version"], saved["draft"], file.exists()) == (2, None, False)
+    client.post("/images/1/draft?base=2", files={"file": encoded(picture())})
+    assert client.delete("/images/1/draft").status_code == 200
+    assert client.get("/images/1/details").json()["draft"] is None and not file.exists()
+
+
+def test_the_page_opens_the_last_draft_else_the_last_image_opened(client):
+    def opens():
+        return re.search('data-open="(.*?)"', client.get("/").text)[1]
+
+    for name in ("a.png", "b.png", "c.png"):
+        upload(client, name=name)
+    assert opens() == ""
+    client.post("/images/3/opened")
+    client.post("/images/2/opened")
+    assert opens() == "2"
+    client.post("/images/1/draft?base=1", files={"file": encoded(picture())})
+    assert opens() == "1" and 'data-open="3"' in client.get("/images/3").text
+    client.delete("/images/1")
+    client.delete("/images/2")
+    assert opens() == "3"
 
 
 def test_removing_takes_its_files_too(client, folder):

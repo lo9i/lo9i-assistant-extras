@@ -344,6 +344,9 @@ label.check input { width: auto; min-height: 0; margin: 0; accent-color: var(--c
 
 @media (max-width: 900px) {
   .screen { padding: 0 8px 8px; }
+  .page-head { gap: 8px; }
+  .page-actions { gap: 6px; }
+  #discard { padding: 9px 8px; }
   .editor .toolbar { flex-wrap: wrap; gap: 6px 16px; }
   .stage { padding: 12px 24px; }
 }

@@ -1,5 +1,5 @@
 """The user's images, each with its versions: the image as it came, and one more for each edit. The files are in the
-data folder as images/<image id>/<version>.<extension>. The file an image was added from is never touched."""
+data folder as images/<image id>/<version>.<extension>, beside draft.png, what the page keeps of changes not saved. The file an image was added from is never touched."""
 
 import io
 import shutil
@@ -124,11 +124,12 @@ def summary(item: Item, version: Version | None = None) -> dict:
     }
 
 
-def details(item: Item) -> dict:
-    """With what each version is, for the page's list of them."""
+def details(conn: sqlite3.Connection, item: Item) -> dict:
+    """With what each version is, for the page's list of them, and its draft."""
     kept = ("number", "file", "format", "width", "height", "bytes", "made_by", "created_at")
     versions = [{k: v for k, v in asdict(version).items() if k in kept} for version in item.versions]
-    return summary(item) | {"versions": versions}
+    draft = conn.execute("SELECT base, updated_at FROM drafts WHERE image_id = ?", (item.id,)).fetchone()
+    return summary(item) | {"versions": versions, "draft": dict(draft) if draft else None}
 
 
 # --- Adding and saving ---
@@ -192,6 +193,49 @@ def remove(conn: sqlite3.Connection, image_id: int) -> Item:
         conn.execute("DELETE FROM images WHERE id = ?", (image_id,))
     shutil.rmtree(_folder(image_id), ignore_errors=True)
     return item
+
+
+# --- What the page keeps for itself: changes not saved, and what was open ---
+
+
+def draft_file(image_id: int) -> Path:
+    return _folder(image_id) / "draft.png"
+
+
+def keep_draft(conn: sqlite3.Connection, item: Item, base: int, data: bytes) -> None:
+    """In place of the one before. One cut short on its way isn't an image, and leaves that one as it was."""
+    files.open_image(data)
+    item.version(base)
+    new = draft_file(item.id).with_name("draft.new")
+    new.write_bytes(data)
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO drafts VALUES (?, ?, ?)", (item.id, base, _moment()))
+        new.replace(draft_file(item.id))
+
+
+def drop_draft(conn: sqlite3.Connection, image_id: int) -> None:
+    with conn:
+        conn.execute("DELETE FROM drafts WHERE image_id = ?", (image_id,))
+    draft_file(image_id).unlink(missing_ok=True)
+
+
+def mark_opened(conn: sqlite3.Connection, item: Item) -> None:
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO opened VALUES (?, ?)", (item.id, _moment()))
+
+
+def to_reopen(conn: sqlite3.Connection) -> int | None:
+    """The image the page opens when it isn't told which: the one last drawn on without saving, else the last open."""
+    row = (
+        conn.execute("SELECT image_id FROM drafts ORDER BY updated_at DESC").fetchone()
+        or conn.execute("SELECT image_id FROM opened ORDER BY opened_at DESC").fetchone()
+    )
+    return row["image_id"] if row else None
+
+
+def _moment() -> str:
+    """Finer than _now, to tell which came last."""
+    return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
 def thumbnail(version: Version) -> Path:

@@ -102,6 +102,18 @@ class Editor {
     this.#onchange();
   }
 
+  // Another picture of it, as one more step: what was drawn before and not saved.
+  restore(image) {
+    this.cancel();
+    this.#replace(image);
+    this.#keep();
+  }
+
+  // Back to what's saved.
+  discard() {
+    this.load(this.#saved);
+  }
+
   saved(step) {
     this.#saved = step;
     this.#onchange();
