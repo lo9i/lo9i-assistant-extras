@@ -2,6 +2,7 @@
 Chromium (uv run playwright install chromium)."""
 
 import io
+import re
 import socket
 import threading
 import time
@@ -94,7 +95,7 @@ def opened(browser, address, conn):
         page = context.new_page()
         page.on("pageerror", lambda e: failed.append(str(e)))
         page.goto(f"{address}/{item.page_path}")
-        page.wait_for_selector("#workspace", state="visible")
+        page.wait_for_selector("#stage", state="visible")
         page.click("[data-tool=select]")
         return Page(page)
 
@@ -243,6 +244,57 @@ def test_a_moved_selection_is_saved(opened, conn):
     saved = Image.open(io.BytesIO(version.path.read_bytes()))
     assert (version.number, version.format) == (2, "PNG")
     assert (saved.getpixel((40, 25)), saved.getpixel((140, 75))) == (NOTHING, BLUE)
+
+
+def test_the_recent_images_open_from_their_menu_and_are_removed_there(opened, conn):
+    others = [library.add(conn, encoded(picture(30 + n, 20)), f"Other {n}") for n in range(11)]
+    on = opened()
+    page = on.page
+    menu, rows = page.locator("#recents"), page.locator("#images li")
+    assert not menu.is_visible()
+    page.click("#recent")
+    # The last ten, the open one among them.
+    assert menu.is_visible() and rows.count() == 10
+    assert rows.nth(0).locator(".name").inner_text() == "a"
+    assert rows.nth(1).inner_text().split("\n") == ["Other 10", "40 × 20"]
+    page.keyboard.press("Escape")
+    assert not menu.is_visible()
+    page.click("#recent")
+    page.locator("h1").click()
+    assert not menu.is_visible()
+    page.click("#recent")
+    rows.nth(1).locator(".pick").click()
+    page.wait_for_function("document.getElementById('name').textContent === 'Other 10'")
+    assert not menu.is_visible() and page.url.endswith(others[-1].page_path)
+    page.click("#recent")
+    rows.nth(1).locator(".remove").click()
+    page.click("#ask-yes")
+    page.wait_for_selector("#recents", state="visible")
+    assert rows.count() == 10 and "Other 10" not in menu.inner_text()
+    assert page.locator("#nothing").is_visible() and page.locator("#open").is_visible()
+
+
+def test_a_file_is_opened_or_dropped_and_its_details_are_on_one_line(browser, address):
+    page = browser.new_page()
+    page.goto(address)
+    assert not page.is_visible("[data-tool=select]")
+    with page.expect_file_chooser() as chosen:
+        page.click("#open")
+    chosen.value.set_files({"name": "Beach.png", "mimeType": "image/png", "buffer": encoded(picture())})
+    page.wait_for_selector("#stage", state="visible")
+    assert page.inner_text("#name") == "Beach"
+    assert re.fullmatch(r"200 × 100 px · 1 kB · \d+:\d\d\s[AP]M", page.inner_text("#facts"))
+    assert page.locator("#opened").bounding_box()["height"] < 60
+    page.evaluate(
+        """(bytes) => {
+          const data = new DataTransfer();
+          data.items.add(new File([new Uint8Array(bytes)], "Dropped.png", { type: "image/png" }));
+          document.getElementById("stage").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true }));
+        }""",
+        list(encoded(picture(50, 40))),
+    )
+    page.wait_for_function("document.getElementById('name').textContent === 'Dropped'")
+    page.close()
 
 
 def test_on_a_phone_the_toolbar_keeps_its_height(opened):

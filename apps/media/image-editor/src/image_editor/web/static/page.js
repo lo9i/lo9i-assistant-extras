@@ -1,10 +1,12 @@
-// The page: the library, opening and saving an image, and what the toolbar does with the canvas (canvas.js).
+// The page: the last images, opening and saving one, and what the toolbar does with the canvas (canvas.js).
 (() => {
   const $ = (id) => document.getElementById(id);
   const words = JSON.parse($("words").textContent);
   const lang = document.documentElement.lang;
   const say = (key, values = {}) => words[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
   const EVERY_MS = 4000;
+  // The images the Recent menu shows.
+  const RECENT = 10;
 
   let library = { stamp: null, images: [] };
   // The open image as the server has it (library.py's details), and which of its versions is on the canvas.
@@ -77,31 +79,44 @@
     const read = await request("library");
     if (read.stamp === library.stamp) return false;
     library = read;
-    drawLibrary();
+    drawRecent();
     return true;
   }
 
-  function drawLibrary() {
+  const recents = $("recents");
+
+  function drawRecent() {
     $("no-images").hidden = library.images.length > 0;
-    $("library").querySelector("table").hidden = library.images.length === 0;
     $("images").replaceChildren(
-      ...library.images.map((image) => {
+      ...library.images.slice(0, RECENT).map((image) => {
         const row = $("row").content.firstElementChild.cloneNode(true);
         row.classList.toggle("selected", image.id === open?.id);
         row.querySelector(".thumb").src = `images/${image.id}/thumb?v=${image.version}`;
-        row.querySelector(".row-button").textContent = image.name;
-        row.querySelector(".changed").textContent = when(image.updated_at);
+        row.querySelector(".name").textContent = image.name;
         row.querySelector(".pixels").textContent = `${image.width} × ${image.height}`;
-        row.querySelector(".weight").textContent = weight(image.bytes);
-        row.querySelector(".remove").addEventListener("click", (e) => {
-          e.stopPropagation();
-          doing(remove)(image);
+        row.querySelector(".pick").addEventListener("click", () => {
+          recents.hidePopover();
+          if (image.id !== open?.id) doing(pick)(image.id);
         });
-        row.addEventListener("click", () => image.id !== open?.id && doing(pick)(image.id));
+        row.querySelector(".remove").addEventListener("click", async () => {
+          await doing(remove)(image);
+          // Asking closed it: it's back, for the next one.
+          recents.showPopover();
+        });
         return row;
       }),
     );
   }
+
+  // The browser closes it on Esc and a click outside; one outside the page's frame only takes the focus away.
+  recents.addEventListener("beforetoggle", (e) => {
+    if (e.newState !== "open") return;
+    const button = $("recent").getBoundingClientRect();
+    recents.style.top = `${button.bottom + 6}px`;
+    recents.style.left = `${button.left}px`;
+    recents.style.maxHeight = `${innerHeight - button.bottom - 16}px`;
+  });
+  addEventListener("blur", () => recents.hidePopover());
 
   async function remove(image) {
     if (!(await ask(words.remove_title, say("remove_ask", { name: image.name }), words.remove))) return;
@@ -119,6 +134,9 @@
   }
 
   // --- The open image ---
+
+  // What shows only with one.
+  const WITH_IMAGE = ["opened", "drawing", "stage"];
 
   const leaving = async () => !editor.dirty || ask(words.discard_title, words.discard_ask, words.discard);
 
@@ -139,7 +157,7 @@
     }
     if (turn !== asked) return;
     [open, version] = [details, number];
-    for (const id of ["opened", "workspace"]) $(id).hidden = false;
+    for (const id of WITH_IMAGE) $(id).hidden = false;
     $("nothing").hidden = true;
     editor.load(image);
     drawOpen();
@@ -149,7 +167,7 @@
   function close() {
     asked++;
     open = version = null;
-    for (const id of ["opened", "workspace"]) $(id).hidden = true;
+    for (const id of WITH_IMAGE) $(id).hidden = true;
     $("nothing").hidden = false;
     drawState();
     place("");
@@ -158,7 +176,7 @@
   // The page's address, so reading it again opens the same image. The app's theme and language stay in it.
   function place(path) {
     history.replaceState(null, "", new URL(path + location.search, document.baseURI));
-    drawLibrary();
+    drawRecent();
     card?.about(open?.name ?? words.title);
   }
 
@@ -298,7 +316,7 @@
     action("paste").hidden = !clipboard;
     const file = shown();
     const size = `${editor.width} × ${editor.height} px`;
-    $("facts").textContent = dirty ? size : [size, file.format, weight(file.bytes)].join(" · ");
+    $("facts").textContent = [size, ...(dirty ? [] : [weight(file.bytes), when(file.created_at)])].join(" · ");
     // One slider: the text's size while writing, the line's width otherwise.
     const writing = editor.tool === "text";
     const side = Math.max(editor.width, editor.height);
@@ -351,7 +369,7 @@
 
   $("save").addEventListener("click", doing(save));
   $("download").addEventListener("click", doing(download));
-  $("upload").addEventListener("click", () => $("file").click());
+  $("open").addEventListener("click", () => $("file").click());
   $("file").addEventListener("change", (e) => {
     doing(upload)(e.target.files[0]);
     e.target.value = "";
@@ -381,7 +399,7 @@
   addEventListener("paste", doing(paste));
 
   addEventListener("keydown", (e) => {
-    if (!open || document.querySelector("dialog[open]")) return;
+    if (!open || document.querySelector("dialog[open], :popover-open")) return;
     const key = e.key.toLowerCase();
     const command = e.metaKey || e.ctrlKey;
     if (command && key === "s") doing(save)();

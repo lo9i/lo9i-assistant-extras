@@ -6,7 +6,7 @@ It listens only on a Unix socket that only lo9i's daemon reaches, so it has no l
 paired devices through. The daemon serves it under a path (/image-editor/) and says which in X-Forwarded-Prefix; the
 page links relative to it (<base> in base.html).
 
-The page is one: the library beside the editor, opened at an image as images/<id>. Its scripts draw on the image in the
+The page is one: the editor, opened at an image as images/<id>, with the last images in a menu. Its scripts draw on the image in the
 browser (static/canvas.js) and ask here for the library and to save (static/page.js).
 """
 

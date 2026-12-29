@@ -73,8 +73,6 @@ body {
 }
 a { color: var(--color-accent); }
 
-main { max-width: 1600px; margin: 0 auto; }
-
 section > * + * { margin-top: 12px; }
 
 /* Surfaces: the app's glass. */
@@ -197,7 +195,7 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
    right. --- */
 .page-head {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  min-height: 58px; padding: 8px 16px 0; max-width: 1600px; margin: 0 auto;
+  min-height: 58px; padding: 8px 16px 0;
 }
 .page-head h1 {
   min-width: 0; margin: 0 0 0 5px; font-size: var(--font-size-xl); font-weight: 600; letter-spacing: -0.01em;
@@ -211,30 +209,11 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
 .text-meta { font-size: var(--font-size-xs); color: var(--color-text-muted); line-height: 1.4; }
 .text-caption { font-size: var(--font-size-xs); color: var(--color-text-faint); line-height: 1.4; }
 
-/* --- lo9i's table-and-detail layout (its Devices page: routes/devices/+page.svelte, and app.css's .data-table and
-   .pill), written out here as the rest of the app's look is. --- */
-
-/* The table takes three quarters of the width, the picked row's detail the rest; each card takes the height of its
-   content, up to the screen, and scrolls inside. */
+/* The editor takes the page's width and the screen's height. */
 .screen {
   display: flex;
-  align-items: flex-start;
-  gap: 16px;
   padding: 0 16px 8px;
   height: calc(100dvh - 58px);
-  max-width: 1600px;
-  margin: 0 auto;
-}
-/* Side by side, so not spaced as a section's parts one under another are. */
-.screen > * + * { margin-top: 0; }
-.table-card {
-  flex: 3 1 0;
-  min-width: 0;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0;
 }
 .toolbar {
   display: flex;
@@ -246,42 +225,6 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
   min-height: 66px;
   border-bottom: 1px solid var(--color-divider);
 }
-.toolbar p { margin: 4px 0 0; }
-.scroll { overflow-y: auto; min-height: 0; }
-.data-table { width: 100%; border-collapse: collapse; }
-.data-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  text-align: left;
-  padding: 16px 4px;
-  background: color-mix(in srgb, var(--color-bg-card-hover) 48%, var(--color-bg-page));
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-faint);
-  border-bottom: 1px solid var(--color-border);
-}
-.data-table td {
-  padding: 12px 4px;
-  font-size: var(--font-size-sm);
-  vertical-align: middle;
-  border-bottom: 1px solid var(--color-divider);
-}
-.data-table tr:last-child td { border-bottom: 0; }
-.data-table th:first-child, .data-table td:first-child { padding-left: 24px; }
-.data-table th:last-child, .data-table td:last-child { padding-right: 24px; }
-.data-table tbody tr { cursor: pointer; transition: background 0.12s ease; }
-.data-table tbody tr:hover { background: color-mix(in srgb, var(--color-accent) 7%, transparent); }
-.data-table tr.selected { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
-.data-table tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--color-accent); }
-.data-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.data-table td.empty { cursor: default; text-align: center; padding: 32px 24px; }
-.data-table td .pill { margin-left: 8px; }
-.row-button { border: 0; background: none; padding: 0; font-weight: 500; font-size: inherit; color: inherit; text-align: left; white-space: normal; }
-.row-button:hover { background: none; }
-.data-table td.status .pill { margin-left: 0; }
 
 .pill {
   display: inline-flex;
@@ -310,33 +253,40 @@ button.primary:disabled:hover { filter: none; }
 select.small { width: auto; min-height: 31px; padding: 4px 8px; font-size: var(--font-size-xs); }
 .notice { padding: 12px 16px; background: var(--surface-modal-bg); border: 1px solid var(--color-border); border-left: 3px solid var(--color-success); border-radius: var(--radius-md); }
 
-#library { flex: 1 1 0; min-width: 260px; }
-#library > * + * { margin-top: 0; }
-#library .toolbar { flex-wrap: nowrap; padding: 14px 16px; }
-#library .data-table th { padding-top: 10px; padding-bottom: 10px; }
-#library .data-table td { padding-top: 8px; padding-bottom: 8px; }
-#library .data-table th:first-child, #library .data-table td:first-child { padding-left: 16px; }
-#library .data-table th:last-child, #library .data-table td:last-child { padding-right: 10px; }
-.thumb-cell { width: 58px; }
-.thumb { display: block; width: 40px; height: 40px; object-fit: cover; border-radius: var(--radius-sm); }
-.data-table td.name { overflow-wrap: anywhere; }
-.data-table td.end { width: 32px; text-align: right; }
+.thumb { flex: none; width: 36px; height: 36px; object-fit: cover; border-radius: var(--radius-sm); }
+
+/* The last images, a menu under its button (static/page.js places it). */
+#recents {
+  position: fixed; inset: auto; margin: 0; width: min(300px, calc(100vw - 32px)); padding: 6px; overflow-y: auto;
+  border: 1px solid var(--surface-glass-border); border-radius: var(--radius-md);
+  background: var(--surface-modal-bg); color: inherit; box-shadow: var(--shadow-modal);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+#recents ul { list-style: none; margin: 0; padding: 0; }
+#recents li { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: var(--radius-sm); }
+#recents li:hover { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
+#recents li.selected { background: color-mix(in srgb, var(--color-text-primary) 10%, transparent); }
+#recents .pick { flex: 1; min-width: 0; justify-content: flex-start; gap: 10px; padding: 5px 6px; border: 0; background: none; text-align: left; font-weight: 500; }
+#recents .what { min-width: 0; display: flex; flex-direction: column; }
+#recents .name { overflow: hidden; text-overflow: ellipsis; }
+#recents .empty { padding: 10px; }
 
 /* What's transparent shows squares behind it. */
 .thumb, .paper {
   background: repeating-conic-gradient(color-mix(in srgb, var(--color-text-primary) 14%, transparent) 0 25%, color-mix(in srgb, var(--color-text-primary) 5%, transparent) 0 50%) 0 0 / 16px 16px;
 }
 
-.editor { flex: 3 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.editor { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .editor > * + * { margin-top: 0; }
-.editor .toolbar { flex: none; padding: 14px 16px; }
-.which { min-width: 0; }
+.editor .toolbar { flex: none; flex-wrap: nowrap; min-height: 0; padding: 8px 16px; }
+.which { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+#facts { flex: none; white-space: nowrap; }
 .which h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .editor > .empty { margin: auto; }
-.editor.is-over, .table-card.is-over { border-color: var(--color-accent); }
+.editor.is-over { border-color: var(--color-accent); }
 
 /* The tools, over the canvas and attached to it. */
-.workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.drawing { display: contents; }
 .tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; padding: 6px 10px; border-bottom: 1px solid var(--color-divider); background: var(--color-tint); }
 .group { display: flex; align-items: center; gap: 2px; padding: 0 8px; border-left: 1px solid var(--color-divider); }
 .group:first-child { padding-left: 0; border-left: 0; }
@@ -392,10 +342,8 @@ label.check { flex-direction: row; align-items: center; gap: 8px; }
 label.check input { width: auto; min-height: 0; margin: 0; accent-color: var(--color-accent); }
 .buttons.end { justify-content: flex-end; }
 
-/* Stacked on a narrow screen, the page scrolls: the editor first, as tall as the screen, then the library. */
 @media (max-width: 900px) {
-  .screen { flex-direction: column; align-items: stretch; height: auto; }
-  #library { flex: none; order: 1; max-height: none; }
-  .editor { flex: none; height: calc(100dvh - 74px); }
+  .screen { padding: 0 8px 8px; }
+  .editor .toolbar { flex-wrap: wrap; gap: 6px 16px; }
   .stage { padding: 12px 24px; }
 }

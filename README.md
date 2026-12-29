@@ -59,8 +59,8 @@ newer version later.
 - **image-editor** (`apps/media/image-editor`): edits images: crop, resize, rotate, flip, change the format, compress,
   draw circles, rectangles, arrows and text on them, blur or pixelate a part, and take the background away. Send the
   assistant an image and ask; the result comes back in the conversation and is kept in a library, a version for each
-  edit, without changing your file. An **Image editor** page in the web app, in English and Spanish, has that library
-  and an editor to do it by hand (select to crop, move, copy and paste; pencil, shapes, text, eraser, blur, undo), with
+  edit, without changing your file. An **Image editor** page in the web app, in English and Spanish, opens
+  an image, or one of the last ones, to do it by hand (select to crop, move, copy and paste; pencil, shapes, text, eraser, blur, undo), with
   lo9i's Ask card to ask about the open image, and a skill. The background is taken away on your computer by
   [U²-Net](https://github.com/xuebinqin/U-2-Net) (Apache-2.0), downloaded the first time (176 MB, counted in lo9i's Disk
   use); that tool doesn't work on Macs with an Intel processor. Its text is drawn in [Inter](https://rsms.me/inter/)
