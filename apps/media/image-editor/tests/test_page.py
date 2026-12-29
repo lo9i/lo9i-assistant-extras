@@ -339,18 +339,23 @@ def test_changes_not_saved_are_there_on_coming_back(opened, address, conn):
     assert on.at(40, 25) == NOTHING and not on.page.is_visible("#unsaved")
 
 
-def test_discarding_goes_back_to_the_saved_image(opened, address):
+def test_discarding_closes_the_image_and_it_isnt_opened_again(opened, address, conn):
     on = opened()
     on.drag((20, 10), (60, 40))
     on.key("Delete")
     _drafted(on.page)
     on.page.click("#discard")
+    on.page.click("#ask [data-close]")
+    assert on.page.is_visible("#stage") and on.page.is_visible("#unsaved")
+    on.page.click("#discard")
     on.page.click("#ask-yes")
-    on.page.wait_for_selector("#discard", state="hidden")
-    assert on.at(40, 25) == BLUE and on.page.is_disabled("#save") and on.page.is_disabled("[data-action=undo]")
+    on.page.wait_for_selector("#nothing", state="visible")
+    assert not on.page.is_visible("#opened") and not on.page.is_visible("#discard")
+    assert library.get(conn, 1).latest.number == 1
     _drafted(on.page, there=False)
-    _again(on, address)
-    assert on.at(40, 25) == BLUE
+    on.page.goto(address)
+    on.page.wait_for_load_state("networkidle")
+    assert on.page.is_visible("#nothing") and not on.page.is_visible("#stage")
 
 
 def test_another_image_opens_without_asking_and_the_changes_wait_in_theirs(opened, conn):

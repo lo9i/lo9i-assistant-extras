@@ -184,7 +184,7 @@
   }
 
   async function discard() {
-    if (await discarded()) await keep();
+    if (await discarded()) await closeSettled();
   }
 
   // To another image: this one's changes stay in its draft. When they can't be kept (it was removed), the user says.
@@ -252,8 +252,13 @@
       if (!said) return;
       if (said === "save") await save();
       else editor.discard();
-      await keep();
     }
+    await closeSettled();
+  }
+
+  // With its changes saved or discarded: its draft goes too.
+  async function closeSettled() {
+    await keep();
     await request("opened", { method: "DELETE" });
     close();
   }
