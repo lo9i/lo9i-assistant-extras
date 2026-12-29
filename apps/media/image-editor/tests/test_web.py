@@ -99,6 +99,8 @@ def test_the_page_opens_the_last_draft_else_the_last_image_opened(client):
     client.delete("/images/1")
     client.delete("/images/2")
     assert opens() == "3"
+    client.delete("/opened")
+    assert opens() == ""
 
 
 def test_removing_takes_its_files_too(client, folder):

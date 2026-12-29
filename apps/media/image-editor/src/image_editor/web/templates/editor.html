@@ -18,6 +18,7 @@
       <div class="which">
         <h2 class="text-heading" id="name"></h2>
         <span class="text-meta" id="facts"></span>
+        <button type="button" class="icon-button" id="close" title="{{ t('close') }}" aria-label="{{ t('close') }}">{{ m.icon('close') }}</button>
       </div>
       <div class="buttons">
         <select class="small" id="version" aria-label="{{ t('version') }}" title="{{ t('version') }}"></select>
@@ -43,6 +44,11 @@
         </div>
         <div class="group">
           {% for name in ('undo', 'redo') %}{{ m.action(name, t(name)) }}{% endfor %}
+        </div>
+        <div class="group" id="zoom">
+          {{ m.action('zoom_out', t('zoom_out')) }}
+          <button type="button" id="zoom-fit" title="{{ t('zoom_fit') }}"></button>
+          {{ m.action('zoom_in', t('zoom_in')) }}
         </div>
         <div class="group options" id="options">
           <input type="color" id="color" value="#0a84ff" title="{{ t('color') }}" aria-label="{{ t('color') }}">
@@ -95,6 +101,17 @@
     <div class="buttons end">
       <button type="button" class="ghost" data-close>{{ t('cancel') }}</button>
       <button type="submit" class="primary" value="yes">{{ t('resize') }}</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="modal" id="close-dialog" aria-labelledby="close-title">
+  <form method="dialog" class="fields">
+    <h2 id="close-title">{{ t('discard_title') }}</h2>
+    <p>{{ t('close_ask') }}</p>
+    <div class="buttons end">
+      <button type="button" class="ghost" data-close>{{ t('cancel') }}</button>
+      <button type="submit" value="discard">{{ t('discard') }}</button>
+      <button type="submit" class="primary" value="save" autofocus>{{ t('save') }}</button>
     </div>
   </form>
 </dialog>

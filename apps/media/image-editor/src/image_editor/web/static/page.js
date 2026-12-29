@@ -44,10 +44,12 @@
     $("ask-yes").textContent = yes;
     return answered($("ask"));
   }
-  function answered(dialog) {
+  const answered = async (dialog) => (await answer(dialog)) === "yes";
+  // The value of the button pressed; "" when it was cancelled.
+  function answer(dialog) {
     dialog.returnValue = "";
     dialog.showModal();
-    return new Promise((done) => dialog.addEventListener("close", () => done(dialog.returnValue === "yes"), { once: true }));
+    return new Promise((done) => dialog.addEventListener("close", () => done(dialog.returnValue), { once: true }));
   }
   for (const dialog of document.querySelectorAll("dialog")) {
     dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
@@ -242,6 +244,20 @@
     place("");
   }
 
+  // Closed by the user, so coming back doesn't open it again.
+  async function closeImage() {
+    editor.cancel();
+    if (editor.dirty) {
+      const said = await answer($("close-dialog"));
+      if (!said) return;
+      if (said === "save") await save();
+      else editor.discard();
+      await keep();
+    }
+    await request("opened", { method: "DELETE" });
+    close();
+  }
+
   // The page's address, so reading it again opens the same image. The app's theme and language stay in it.
   function place(path) {
     history.replaceState(null, "", new URL(path + location.search, document.baseURI));
@@ -363,6 +379,11 @@
   const editor = new Editor(
     { picture: $("picture"), overlay: $("overlay"), marquee: $("marquee"), paper: $("paper"), stage: $("stage"), typing: $("typing") },
     () => drawState(),
+    ({ scale, fits, closest }) => {
+      $("zoom-fit").textContent = `${Math.round(scale * 100)}%`;
+      action("zoom_out").disabled = fits;
+      action("zoom_in").disabled = closest;
+    },
   );
   const tools = [...document.querySelectorAll("[data-tool]")];
   const action = (name) => document.querySelector(`[data-action=${name}]`);
@@ -371,7 +392,7 @@
     const dirty = Boolean(open) && editor.dirty;
     $("save").disabled = !dirty || saving;
     $("unsaved").hidden = $("discard").hidden = !dirty;
-    $("discard").disabled = saving;
+    $("discard").disabled = $("close").disabled = saving;
     keepSoon();
     if (!open) return;
     for (const button of tools) button.setAttribute("aria-pressed", String(button.dataset.tool === editor.tool));
@@ -404,6 +425,8 @@
     flip_h: () => editor.flip(true),
     flip_v: () => editor.flip(false),
     resize: () => resize(),
+    zoom_out: () => editor.zoomOut(),
+    zoom_in: () => editor.zoomIn(),
     undo: () => editor.undo(),
     redo: () => editor.redo(),
     crop: () => editor.crop(),
@@ -439,6 +462,8 @@
 
   $("save").addEventListener("click", doing(save));
   $("discard").addEventListener("click", doing(discard));
+  $("close").addEventListener("click", doing(closeImage));
+  $("zoom-fit").addEventListener("click", () => editor.zoomFit());
   $("download").addEventListener("click", doing(download));
   $("open").addEventListener("click", () => $("file").click());
   $("file").addEventListener("change", (e) => {
@@ -475,6 +500,9 @@
     const key = e.key.toLowerCase();
     const command = e.metaKey || e.ctrlKey;
     if (command && key === "s") doing(save)();
+    else if (command && ["+", "="].includes(key)) editor.zoomIn();
+    else if (command && ["-", "_"].includes(key)) editor.zoomOut();
+    else if (command && key === "0") editor.zoomFit();
     else if (e.target.matches("input[type=text]")) return;
     else if (command && key === "z") e.shiftKey ? editor.redo() : editor.undo();
     else if (e.key === "Escape") editor.cancel();

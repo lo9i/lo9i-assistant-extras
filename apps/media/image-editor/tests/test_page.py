@@ -368,6 +368,153 @@ def test_another_image_opens_without_asking_and_the_changes_wait_in_theirs(opene
     assert on.at(40, 25) == NOTHING
 
 
+def _on_screen(on, x, y):
+    """Where a place of the image is on the screen."""
+    box = on.page.locator("#picture").bounding_box()
+    scale = box["width"] / on.size[0]
+    return box["x"] + x * scale, box["y"] + y * scale
+
+
+def _zoom(on):
+    return int(on.page.inner_text("#zoom-fit").rstrip("%"))
+
+
+def test_zooming_keeps_what_is_under_the_pointer_and_scrolling_pans(opened):
+    on = opened()
+    assert _zoom(on) == 100 and on.page.is_disabled("[data-action=zoom_out]")
+    on.page.evaluate("addEventListener('wheel', (e) => (window.prevented = e.defaultPrevented))")
+    before = _on_screen(on, 50, 25)
+    on.page.mouse.move(*before)
+    on.page.keyboard.down("Control")
+    for _ in range(9):
+        on.page.mouse.wheel(0, -100)
+    on.page.keyboard.up("Control")
+    on.page.wait_for_function("parseInt(document.getElementById('zoom-fit').textContent) > 900")
+    assert on.page.evaluate("[window.prevented, devicePixelRatio]") == [True, 1]
+    assert _on_screen(on, 50, 25) == pytest.approx(before, abs=2)
+    on.page.mouse.wheel(40, 30)
+    on.page.wait_for_timeout(100)
+    assert _on_screen(on, 50, 25) == pytest.approx((before[0] - 40, before[1] - 30), abs=2)
+    # Its edge goes no further than the stage's middle.
+    for _ in range(4):
+        on.page.mouse.wheel(-3000, -3000)
+    on.page.wait_for_timeout(100)
+    stage = on.page.locator("#stage").bounding_box()
+    assert _on_screen(on, 0, 0) == pytest.approx((stage["x"] + stage["width"] / 2, stage["y"] + stage["height"] / 2), abs=2)
+    on.page.click("#zoom-fit")
+    assert _zoom(on) == 100 and _on_screen(on, 50, 25) == pytest.approx(before, abs=1)
+
+
+def test_zooming_from_the_keyboard_and_the_toolbar(opened):
+    on = opened()
+    on.key("ControlOrMeta+=")
+    assert _zoom(on) == 125
+    on.do("zoom_in")
+    assert _zoom(on) == 156
+    on.key("ControlOrMeta+-")
+    assert _zoom(on) == 125
+    on.key("ControlOrMeta+0")
+    assert _zoom(on) == 100
+    for _ in range(20):
+        on.key("ControlOrMeta+=")
+    assert _zoom(on) == 1600 and on.page.is_disabled("[data-action=zoom_in]")
+    # A picture of another size fits again.
+    on.key("ControlOrMeta+a")
+    on.key("Escape")
+    on.do("rotate_right")
+    assert _zoom(on) == 100
+
+
+def test_the_tools_work_zoomed_in(opened):
+    on = opened()
+    for _ in range(5):
+        on.do("zoom_in")
+    assert _zoom(on) > 300
+    on.drag((70, 40), (120, 60))
+    assert on.selection == (70, 40, 50, 20)
+    on.drag((120, 60), (130, 70))
+    assert on.selection == (70, 40, 60, 30)
+    on.drag((80, 45), (90, 35))
+    assert on.selection == (80, 30, 60, 30)
+    assert (on.at(72, 42), on.at(82, 32), on.at(138, 58)) == (NOTHING, BLUE, WHITE)
+    # Undoing keeps the zoom.
+    zoom = _zoom(on)
+    on.key("ControlOrMeta+z")
+    assert _zoom(on) == zoom and on.at(72, 42) == BLUE
+    on.page.click("[data-tool=pencil]")
+    on.page.fill("#color", "#ff0000")
+    on.drag((110, 60), (130, 60))
+    assert on.at(120, 60) == (255, 0, 0, 255) and on.at(120, 66) == WHITE
+    # Zoomed while it's typed, the text stays where it was put.
+    on.page.click("[data-tool=text]")
+    on.page.mouse.click(*_on_screen(on, 80, 55))
+    on.page.keyboard.type("I")
+    left = on.page.locator("#typing").bounding_box()["x"]
+    assert left == pytest.approx(_on_screen(on, 80, 0)[0], abs=1)
+    on.key("ControlOrMeta+=")
+    left = on.page.locator("#typing").bounding_box()["x"]
+    assert left == pytest.approx(_on_screen(on, 80, 0)[0], abs=1)
+
+
+def test_two_fingers_zoom_and_take_back_what_the_first_drew(opened):
+    on = opened()
+    on.page.click("[data-tool=pencil]")
+    touch = on.page.context.new_cdp_session(on.page)
+
+    def fingers(kind, *points):
+        touch.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [
+            {"x": x, "y": y, "id": n} for n, (x, y) in enumerate(points)
+        ]})  # fmt: skip
+
+    x, y = _on_screen(on, 100, 50)
+    fingers("touchStart", (x - 20, y))
+    fingers("touchMove", (x - 25, y))
+    fingers("touchStart", (x - 25, y), (x + 25, y))
+    fingers("touchMove", (x - 50, y), (x + 50, y))
+    fingers("touchMove", (x - 75, y + 10), (x + 75, y + 10))
+    on.page.wait_for_function("parseInt(document.getElementById('zoom-fit').textContent) >= 295")
+    assert _zoom(on) == pytest.approx(300, abs=3)
+    fingers("touchEnd", (x - 75, y + 10))
+    fingers("touchMove", (x - 40, y + 10))
+    fingers("touchEnd")
+    on.page.wait_for_timeout(50)
+    assert on.page.is_disabled("#save") and on.at(78, 50) == WHITE and on.at(78, 48) == BLUE
+    # One finger draws.
+    x, y = _on_screen(on, 120, 60)
+    fingers("touchStart", (x, y))
+    fingers("touchMove", (x + 30, y))
+    fingers("touchEnd")
+    on.page.wait_for_selector("#save:enabled")
+    assert on.at(122, 60) != WHITE
+
+
+@pytest.mark.parametrize("said", ["save", "discard"])
+def test_closing_with_changes_asks_and_it_isnt_opened_again(opened, address, conn, said):
+    on = opened()
+    on.drag((20, 10), (60, 40))
+    on.key("Delete")
+    _drafted(on.page)
+    on.page.click("#close")
+    on.page.click("#close-dialog [data-close]")
+    assert on.page.is_visible("#stage") and on.page.is_visible("#unsaved")
+    on.page.click("#close")
+    on.page.click(f"#close-dialog [value={said}]")
+    on.page.wait_for_selector("#nothing", state="visible")
+    assert not on.page.is_visible("#opened") and on.page.is_visible("#open") and not on.page.is_visible("#unsaved")
+    assert library.get(conn, 1).latest.number == (2 if said == "save" else 1)
+    _drafted(on.page, there=False)
+    on.page.goto(address)
+    on.page.wait_for_load_state("networkidle")
+    assert on.page.is_visible("#nothing") and not on.page.is_visible("#stage")
+
+
+def test_closing_without_changes_asks_nothing(opened):
+    on = opened()
+    on.page.click("#close")
+    on.page.wait_for_selector("#nothing", state="visible")
+    assert not on.page.is_visible("#close-dialog")
+
+
 def test_on_a_phone_the_toolbar_keeps_its_height(opened):
     on = opened()
     on.page.set_viewport_size({"width": 390, "height": 800})

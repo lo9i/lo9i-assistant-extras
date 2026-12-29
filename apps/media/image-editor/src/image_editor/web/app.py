@@ -140,6 +140,11 @@ def _routes(app: FastAPI) -> None:
         library.mark_opened(conn, library.get(conn, id))
         return {}
 
+    @app.delete("/opened")
+    def closed(conn: Conn) -> dict:
+        library.forget_opened(conn)
+        return {}
+
     @app.delete("/images/{id}")
     def remove(conn: Conn, id: int) -> dict:
         library.remove(conn, id)

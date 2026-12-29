@@ -1,7 +1,7 @@
 // The editor's canvas: the open image, drawn on by hand. One canvas has the image, in its own pixels; another over it
 // shows what's being dragged until it's let go. What each step leaves is kept, to undo it.
 //
-//   const editor = new Editor({ picture, overlay, marquee, paper, stage, typing }, onchange);
+//   const editor = new Editor({ picture, overlay, marquee, paper, stage, typing }, onchange, onzoom);
 //   editor.load(image);          an <img> or another canvas
 //   editor.tool = "arrow";       select, pencil, line, arrow, rectangle, ellipse, text, eraser, blur, pixelate
 //   editor.color, editor.stroke, editor.fontSize
@@ -12,9 +12,19 @@ class Editor {
   static FONT = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   // How much of a region's shorter side the blur's or the squares' size is, as the tools' own (edits.py).
   static HIDDEN = 0.1;
+  // The closest it's seen, in screen pixels for each of the image's, and how much closer each zoomIn gets.
+  static CLOSEST = 16;
+  static ZOOM_STEP = 1.25;
 
   #parts;
   #onchange;
+  #onzoom;
+  // Screen pixels for each of the image's; null while it fits the stage. How far the image's middle is from the stage's.
+  #scale = null;
+  #pan = { x: 0, y: 0 };
+  // The fingers on the stage, and whether two of them are zooming.
+  #fingers = new Map();
+  #pinching = false;
   #steps = [];
   #at = -1;
   #saved = null;
@@ -28,9 +38,10 @@ class Editor {
   // What's left where the selection was taken from; null leaves it transparent.
   background = null;
 
-  constructor(parts, onchange) {
+  constructor(parts, onchange, onzoom = () => {}) {
     this.#parts = parts;
     this.#onchange = onchange;
+    this.#onzoom = onzoom;
     const { overlay, marquee, stage, typing } = parts;
     overlay.addEventListener("pointerdown", (e) => this.#down(e));
     marquee.addEventListener("pointerdown", (e) => this.#grab(e));
@@ -50,6 +61,7 @@ class Editor {
     });
     typing.addEventListener("blur", () => this.write());
     new ResizeObserver(() => this.#fit()).observe(stage);
+    this.#listenToZoom(stage);
   }
 
   // --- What it has ---
@@ -90,6 +102,7 @@ class Editor {
 
   load(image) {
     this.cancel();
+    this.#scale = null;
     this.#replace(Editor.copy(image, image.naturalWidth || image.width, image.naturalHeight || image.height));
     this.#steps = [];
     this.#at = -1;
@@ -157,6 +170,7 @@ class Editor {
   // Puts another picture in the canvas, of its own size.
   #replace(source) {
     const { picture, overlay } = this.#parts;
+    if (source.width !== this.width || source.height !== this.height) this.#scale = null;
     for (const canvas of [picture, overlay]) {
       canvas.width = source.width;
       canvas.height = source.height;
@@ -165,17 +179,151 @@ class Editor {
     this.#fit();
   }
 
-  // As large as the stage lets it, never over its own size.
-  #fit() {
-    const { stage, paper } = this.#parts;
+  // --- Zoom ---
+
+  // Every place is worked out from where the image shows (#point), so the tools work the same at any zoom.
+
+  // The stage's room for the image, its middle on the screen, and the scale the image fits it at, never over its own size.
+  #room() {
+    const { stage } = this.#parts;
     const style = getComputedStyle(stage);
-    const wide = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const high = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const [left, right] = [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)];
+    const [top, bottom] = [parseFloat(style.paddingTop), parseFloat(style.paddingBottom)];
+    const [wide, high] = [stage.clientWidth - left - right, stage.clientHeight - top - bottom];
+    const box = stage.getBoundingClientRect();
+    const middle = { x: box.left + stage.clientLeft + left + wide / 2, y: box.top + stage.clientTop + top + high / 2 };
+    return { wide, high, middle, fit: Math.min(1, wide / this.width, high / this.height) };
+  }
+
+  #fit() {
+    const { paper } = this.#parts;
+    const { wide, high, fit } = this.#room();
     if (wide <= 0 || high <= 0) return;
-    const scale = Math.min(1, wide / this.width, high / this.height);
-    paper.style.width = `${Math.max(1, this.width * scale)}px`;
-    paper.style.height = `${Math.max(1, this.height * scale)}px`;
+    // As far as it fits, it goes on fitting when the stage changes.
+    if (this.#scale !== null && this.#scale <= fit) this.#scale = null;
+    const scale = this.#scale ?? fit;
+    const [width, height] = [Math.max(1, this.width * scale), Math.max(1, this.height * scale)];
+    // Its edges go as far as the stage's middle, so what's under the pointer stays there at any zoom and some of it
+    // always shows; while it fits, it's in the middle.
+    const within = (at, long) => (this.#scale === null ? 0 : Math.min(Math.max(at, -long / 2), long / 2));
+    this.#pan = { x: within(this.#pan.x, width), y: within(this.#pan.y, height) };
+    paper.style.width = `${width}px`;
+    paper.style.height = `${height}px`;
+    paper.style.transform = `translate(${this.#pan.x}px, ${this.#pan.y}px)`;
     this.#mark();
+    this.#placeTyping();
+    this.#onzoom({ scale, fits: this.#scale === null, closest: scale >= Editor.CLOSEST });
+  }
+
+  zoomIn() {
+    this.#zoomBy(Editor.ZOOM_STEP);
+  }
+  zoomOut() {
+    this.#zoomBy(1 / Editor.ZOOM_STEP);
+  }
+  zoomFit() {
+    this.#scale = null;
+    this.#fit();
+  }
+
+  #zoomBy(factor, at = this.#room().middle, to = at) {
+    this.#zoomTo((this.#scale ?? this.#room().fit) * factor, at, to);
+  }
+
+  // What's at `at` on the screen ends up at `to`.
+  #zoomTo(scale, at, to = at) {
+    const { middle } = this.#room();
+    const box = this.#parts.paper.getBoundingClientRect();
+    this.#scale = Math.min(scale, Editor.CLOSEST);
+    const moved = (point, start, long, size, target, center) => target - ((point - start) / long - 0.5) * size * this.#scale - center;
+    this.#pan = {
+      x: moved(at.x, box.left, box.width, this.width, to.x, middle.x),
+      y: moved(at.y, box.top, box.height, this.height, to.y, middle.y),
+    };
+    this.#fit();
+  }
+
+  #listenToZoom(stage) {
+    // Not passive, so the browser doesn't zoom or scroll its page.
+    stage.addEventListener("wheel", (e) => this.#wheel(e), { passive: false });
+    // Safari's trackpad pinch; other browsers give a wheel with Ctrl.
+    let start = 1;
+    stage.addEventListener("gesturestart", (e) => {
+      e.preventDefault();
+      start = this.#scale ?? this.#room().fit;
+    });
+    stage.addEventListener("gesturechange", (e) => {
+      e.preventDefault();
+      if (this.#fingers.size === 0) this.#zoomTo(start * e.scale, { x: e.clientX, y: e.clientY });
+    });
+    // Before the tools hear of them: a second finger isn't theirs.
+    stage.addEventListener("pointerdown", (e) => this.#fingerDown(e), true);
+    addEventListener("pointermove", (e) => this.#fingerMove(e), true);
+    for (const event of ["pointerup", "pointercancel"]) addEventListener(event, (e) => this.#fingerUp(e), true);
+  }
+
+  #wheel(e) {
+    const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      // A pinch comes in small steps, a mouse's wheel in large ones.
+      const by = Math.min(Math.max(e.deltaY * unit, -25), 25);
+      this.#zoomBy(Math.exp(-by * 0.01), { x: e.clientX, y: e.clientY });
+    } else if (this.#scale !== null) {
+      e.preventDefault();
+      this.#pan = { x: this.#pan.x - e.deltaX * unit, y: this.#pan.y - e.deltaY * unit };
+      this.#fit();
+    }
+  }
+
+  // Between the first two fingers, and how far apart they are.
+  #pinch() {
+    const [a, b] = [...this.#fingers.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+  }
+
+  #fingerDown(e) {
+    if (e.pointerType !== "touch") return;
+    this.#fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.#fingers.size < 2) return;
+    if (!this.#pinching) this.#takeBack();
+    this.#pinching = true;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  }
+
+  #fingerMove(e) {
+    if (!this.#fingers.has(e.pointerId)) return;
+    const before = this.#fingers.size > 1 ? this.#pinch() : null;
+    this.#fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!this.#pinching) return;
+    e.stopImmediatePropagation();
+    if (!before) return;
+    const now = this.#pinch();
+    this.#zoomBy(now.apart / before.apart, before, now);
+  }
+
+  // The finger left after a pinch does nothing until it's lifted too.
+  #fingerUp(e) {
+    if (!this.#fingers.delete(e.pointerId) || !this.#pinching) return;
+    e.stopImmediatePropagation();
+    if (this.#fingers.size === 0) this.#pinching = false;
+  }
+
+  // What the first finger began, before the second said it was a pinch.
+  #takeBack() {
+    const drag = this.#drag;
+    this.#drag = null;
+    if (!drag) return;
+    if (drag.painting) this.#show(this.step);
+    else if (drag.grip) {
+      Object.assign(this.#selection, drag.start);
+      if (this.#selection.pixels) this.#place();
+      else this.#mark();
+    } else {
+      this.#clear();
+      this.#select(null);
+    }
   }
 
   // --- The whole image ---
@@ -600,20 +748,26 @@ class Editor {
 
   // Typed in a field over the image, as large as it'll be, and drawn with Enter or by clicking elsewhere.
   #type(point) {
-    const { typing, overlay } = this.#parts;
-    const scale = overlay.clientWidth / this.width;
+    const { typing } = this.#parts;
     this.#drag = null;
-    Object.assign(typing.style, {
-      left: `${point.x * scale}px`,
-      top: `${(point.y - this.fontSize * 0.6) * scale}px`,
-      fontSize: `${this.fontSize * scale}px`,
-      color: this.color,
-    });
     typing.value = "";
     typing.hidden = false;
     typing.dataset.x = point.x;
     typing.dataset.y = point.y;
-    typing.focus();
+    this.#placeTyping();
+    typing.focus({ preventScroll: true });
+  }
+
+  #placeTyping() {
+    const { typing, overlay } = this.#parts;
+    if (typing.hidden) return;
+    const scale = overlay.clientWidth / this.width;
+    Object.assign(typing.style, {
+      left: `${Number(typing.dataset.x) * scale}px`,
+      top: `${(Number(typing.dataset.y) - this.fontSize * 0.6) * scale}px`,
+      fontSize: `${this.fontSize * scale}px`,
+      color: this.color,
+    });
   }
 
   write() {

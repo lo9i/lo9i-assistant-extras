@@ -224,6 +224,12 @@ def mark_opened(conn: sqlite3.Connection, item: Item) -> None:
         conn.execute("INSERT OR REPLACE INTO opened VALUES (?, ?)", (item.id, _moment()))
 
 
+def forget_opened(conn: sqlite3.Connection) -> None:
+    """The user closed the image: the page starts with none."""
+    with conn:
+        conn.execute("DELETE FROM opened")
+
+
 def to_reopen(conn: sqlite3.Connection) -> int | None:
     """The image the page opens when it isn't told which: the one last drawn on without saving, else the last open."""
     row = (
