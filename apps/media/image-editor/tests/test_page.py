@@ -560,6 +560,19 @@ def test_closing_with_changes_asks_and_it_isnt_opened_again(opened, address, con
     assert on.page.is_visible("#nothing") and not on.page.is_visible("#stage")
 
 
+def test_what_is_done_with_the_image_is_in_its_header_in_order(opened):
+    on = opened()
+    shown = "[...document.querySelectorAll('#opened .buttons > *')].filter((e) => e.offsetWidth).map((e) => e.id)"
+    assert on.page.evaluate(shown) == ["version", "save", "download", "close"] and on.page.is_disabled("#save")
+    on.do("flip_h")
+    assert on.page.evaluate(shown) == ["version", "save", "discard", "download", "close"]
+    assert on.page.is_enabled("#save") and on.page.locator(".page-head button").count() == 0
+    assert on.page.get_attribute("#discard", "title") == "Discard changes"
+    on.key("ControlOrMeta+s")
+    on.page.wait_for_selector("#save:disabled")
+    on.page.wait_for_selector("#discard", state="hidden")
+
+
 def test_closing_without_changes_asks_nothing(opened):
     on = opened()
     on.page.click("#close")

@@ -1,16 +1,11 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
 {% block content %}
-{# The page's title with Save, then the editor, whose toolbar is attached to the canvas and starts with opening an image:
+{# The page's title, then the editor, whose header has what's done with the open image, and whose toolbar is attached to the canvas and starts with opening an image:
    from a file, or one of the last ones, in a menu. static/page.js fills it and opens an image; static/canvas.js draws
    on it. #}
 <header class="page-head">
   <h1>{{ t('title') }}</h1>
-  <div class="page-actions">
-    <span class="text-meta" id="unsaved" hidden>{{ t('unsaved') }}</span>
-    <button type="button" class="ghost" id="discard" title="{{ t('discard_hint') }}" hidden>{{ t('discard') }}</button>
-    <button type="button" class="primary" id="save" title="{{ t('save_hint') }}" disabled>{{ t('save') }}</button>
-  </div>
 </header>
 <section class="screen" id="screen" data-open="{{ open or '' }}">
   <section class="card editor" id="editor">
@@ -18,11 +13,14 @@
       <div class="which">
         <h2 class="text-heading" id="name"></h2>
         <span class="text-meta" id="facts"></span>
-        <button type="button" class="icon-button" id="close" title="{{ t('close') }}" aria-label="{{ t('close') }}">{{ m.icon('close') }}</button>
+        <span class="text-meta" id="unsaved" hidden>{{ t('unsaved') }}</span>
       </div>
       <div class="buttons">
         <select class="small" id="version" aria-label="{{ t('version') }}" title="{{ t('version') }}"></select>
-        <button type="button" class="small" id="download">{{ m.icon('download') }}{{ t('download') }}</button>
+        <button type="button" class="tool" id="save" title="{{ t('save') }}" aria-label="{{ t('save') }}" disabled>{{ m.icon('save') }}</button>
+        <button type="button" class="tool" id="discard" title="{{ t('discard_changes') }}" aria-label="{{ t('discard_changes') }}" hidden>{{ m.icon('remove') }}</button>
+        <button type="button" class="tool" id="download" title="{{ t('download') }}" aria-label="{{ t('download') }}">{{ m.icon('download') }}</button>
+        <button type="button" class="tool" id="close" title="{{ t('close') }}" aria-label="{{ t('close') }}">{{ m.icon('close') }}</button>
       </div>
     </header>
     <div class="tools" role="toolbar" aria-label="{{ t('tools') }}">

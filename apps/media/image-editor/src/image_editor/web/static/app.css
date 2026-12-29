@@ -201,7 +201,6 @@ h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
   min-width: 0; margin: 0 0 0 5px; font-size: var(--font-size-xl); font-weight: 600; letter-spacing: -0.01em;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.page-actions { flex: none; display: flex; align-items: center; gap: 16px; }
 
 /* lo9i's text sizes (app.css's .text-heading, .text-label, .text-meta, .text-caption). */
 .text-heading { font-size: var(--font-size-md); font-weight: 600; line-height: 1.25; margin: 0; }
@@ -281,7 +280,9 @@ select.small { width: auto; min-height: 31px; padding: 4px 8px; font-size: var(-
 .editor .toolbar { flex: none; flex-wrap: nowrap; min-height: 0; padding: 8px 16px; }
 .which { min-width: 0; display: flex; align-items: center; gap: 8px; }
 #facts { flex: none; white-space: nowrap; }
-.which .icon-button { flex: none; margin-left: -4px; }
+#unsaved { flex: none; white-space: nowrap; color: var(--color-text-primary); }
+.editor .toolbar .buttons { flex: none; gap: 2px; }
+#version { margin-right: 6px; }
 #zoom-fit { min-width: 48px; height: 30px; padding: 0 4px; border-color: transparent; background: transparent; color: var(--color-text-muted); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 #zoom-fit:hover { color: var(--color-text-primary); }
 .which h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -348,9 +349,6 @@ label.check input { width: auto; min-height: 0; margin: 0; accent-color: var(--c
 
 @media (max-width: 900px) {
   .screen { padding: 0 8px 8px; }
-  .page-head { gap: 8px; }
-  .page-actions { gap: 6px; }
-  #discard { padding: 9px 8px; }
   .editor .toolbar { flex-wrap: wrap; gap: 6px 16px; }
   .stage { padding: 12px 24px; }
 }

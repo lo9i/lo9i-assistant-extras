@@ -7,7 +7,6 @@ TEXTS = {
     "en": {
         "title": "Image editor",
         "save": "Save",
-        "save_hint": "Save as a new version",
         "open": "Open",
         "recent": "Recent",
         "empty": "No images yet.",
@@ -71,7 +70,7 @@ TEXTS = {
         "discard_title": "Changes not saved",
         "discard_ask": "The open image has changes that aren't saved. Discard them?",
         "discard": "Discard",
-        "discard_hint": "Discard the changes and close the image",
+        "discard_changes": "Discard changes",
         "saved": "Saved as version {n}.",
         "removed": "Removed.",
         "error": "Something went wrong. Try again.",
@@ -82,7 +81,6 @@ TEXTS = {
     "es": {
         "title": "Editor de imágenes",
         "save": "Guardar",
-        "save_hint": "Guardar como una versión nueva",
         "open": "Abrir",
         "recent": "Recientes",
         "empty": "Todavía no hay imágenes.",
@@ -146,7 +144,7 @@ TEXTS = {
         "discard_title": "Cambios sin guardar",
         "discard_ask": "La imagen abierta tiene cambios sin guardar. ¿Descartarlos?",
         "discard": "Descartar",
-        "discard_hint": "Descartar los cambios y cerrar la imagen",
+        "discard_changes": "Descartar cambios",
         "saved": "Guardada como versión {n}.",
         "removed": "Quitada.",
         "error": "Algo salió mal. Prueba de nuevo.",
