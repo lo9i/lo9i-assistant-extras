@@ -282,7 +282,7 @@ select.small { width: auto; min-height: 31px; padding: 4px 8px; font-size: var(-
 #facts { flex: none; white-space: nowrap; }
 #unsaved { flex: none; white-space: nowrap; color: var(--color-text-primary); }
 .editor .toolbar .buttons { flex: none; gap: 2px; }
-#version { margin-right: 6px; }
+#version { flex: none; }
 #zoom-fit { min-width: 48px; height: 30px; padding: 0 4px; border-color: transparent; background: transparent; color: var(--color-text-muted); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 #zoom-fit:hover { color: var(--color-text-primary); }
 .which h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -349,6 +349,12 @@ label.check input { width: auto; min-height: 0; margin: 0; accent-color: var(--c
 
 @media (max-width: 900px) {
   .screen { padding: 0 8px 8px; }
-  .editor .toolbar { flex-wrap: wrap; gap: 6px 16px; }
   .stage { padding: 12px 24px; }
+}
+/* On a phone, the open image's name and what's done with it, and its details under them. */
+@media (max-width: 640px) {
+  .editor .toolbar { flex-wrap: wrap; justify-content: flex-start; gap: 4px 8px; }
+  .which { display: contents; }
+  .which h2 { flex: 1 1 calc(100% - 150px); }
+  #facts, #version, #unsaved { order: 1; }
 }

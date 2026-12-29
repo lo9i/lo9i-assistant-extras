@@ -563,9 +563,11 @@ def test_closing_with_changes_asks_and_it_isnt_opened_again(opened, address, con
 def test_what_is_done_with_the_image_is_in_its_header_in_order(opened):
     on = opened()
     shown = "[...document.querySelectorAll('#opened .buttons > *')].filter((e) => e.offsetWidth).map((e) => e.id)"
-    assert on.page.evaluate(shown) == ["version", "save", "download", "close"] and on.page.is_disabled("#save")
+    assert on.page.evaluate(shown) == ["save", "download", "close"] and on.page.is_disabled("#save")
     on.do("flip_h")
-    assert on.page.evaluate(shown) == ["version", "save", "discard", "download", "close"]
+    assert on.page.evaluate(shown) == ["save", "discard", "download", "close"]
+    details = "[...document.querySelectorAll('#opened .which > *')].map((e) => e.id)"
+    assert on.page.evaluate(details) == ["name", "facts", "version", "unsaved"]
     assert on.page.is_enabled("#save") and on.page.locator(".page-head button").count() == 0
     assert on.page.get_attribute("#discard", "title") == "Discard changes"
     on.key("ControlOrMeta+s")

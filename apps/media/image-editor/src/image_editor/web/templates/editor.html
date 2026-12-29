@@ -13,10 +13,10 @@
       <div class="which">
         <h2 class="text-heading" id="name"></h2>
         <span class="text-meta" id="facts"></span>
+        <select class="small" id="version" aria-label="{{ t('version') }}" title="{{ t('version') }}"></select>
         <span class="text-meta" id="unsaved" hidden>{{ t('unsaved') }}</span>
       </div>
       <div class="buttons">
-        <select class="small" id="version" aria-label="{{ t('version') }}" title="{{ t('version') }}"></select>
         <button type="button" class="tool" id="save" title="{{ t('save') }}" aria-label="{{ t('save') }}" disabled>{{ m.icon('save') }}</button>
         <button type="button" class="tool" id="discard" title="{{ t('discard_changes') }}" aria-label="{{ t('discard_changes') }}" hidden>{{ m.icon('remove') }}</button>
         <button type="button" class="tool" id="download" title="{{ t('download') }}" aria-label="{{ t('download') }}">{{ m.icon('download') }}</button>
