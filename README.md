@@ -56,6 +56,15 @@ newer version later.
   Channels are added from an @handle or a link, and their latest uploads are read from YouTube when
   asked. Its tools, a **Watchlist** page in the web app, and a skill. It asks for a free
   [TMDB](https://www.themoviedb.org/settings/api) API key.
+- **image-editor** (`apps/media/image-editor`): edits images: crop, resize, rotate, flip, change the format, compress,
+  draw circles, rectangles, arrows and text on them, blur or pixelate a part, and take the background away. Send the
+  assistant an image and ask; the result comes back in the conversation and is kept in a library, a version for each
+  edit, without changing your file. An **Image editor** page in the web app, in English and Spanish, has that library
+  and an editor to do it by hand (pencil, shapes, text, eraser, blur, crop, undo), with lo9i's Ask card to ask about the
+  open image, and a skill. The background is taken away on your computer by
+  [U²-Net](https://github.com/xuebinqin/U-2-Net) (Apache-2.0), downloaded the first time (176 MB, counted in lo9i's Disk
+  use); that tool doesn't work on Macs with an Intel processor. Its text is drawn in [Inter](https://rsms.me/inter/)
+  (OFL, included).
 - **trips** (`apps/travel/trips`): your trips and vacations: a day-by-day itinerary with its weather, bookings (flights,
   buses, trains, transfers and rentals; hotels, museums, tours, restaurants and shows) with their confirmation codes and costs, and a budget in ARS or USD against what they and other
   expenses add up to, each in the currency it was paid in and converted at that day's rate. Send the assistant a

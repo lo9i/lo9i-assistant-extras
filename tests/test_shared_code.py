@@ -152,6 +152,7 @@ THEME_SCRIPTS = [
     "connectivity/remote/hosts/src/hosts/web/static/theme.js",
     "apps/finance/expenses/src/expenses/web/static/theme.js",
     "apps/finance/billing/src/billing/web/static/theme.js",
+    "apps/media/image-editor/src/image_editor/web/static/theme.js",
     "apps/media/watchlist/src/watchlist/web/static/theme.js",
     "apps/travel/trips/src/trips/web/static/theme.js",
     "software/factory/factory/src/lo9i_factory/web/static/theme.js",

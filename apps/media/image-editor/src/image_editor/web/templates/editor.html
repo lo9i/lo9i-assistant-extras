@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block content %}
+{# The page's title with Save, then the library, a table, beside the editor, whose toolbar is attached to the canvas.
+   static/page.js fills the table and opens an image; static/canvas.js draws on it. #}
+<header class="page-head">
+  <h1>{{ t('title') }}</h1>
+  <div class="page-actions">
+    <span class="text-meta" id="unsaved" hidden>{{ t('unsaved') }}</span>
+    <button type="button" class="primary" id="save" title="{{ t('save_hint') }}" disabled>{{ t('save') }}</button>
+  </div>
+</header>
+<section class="screen" id="screen" data-open="{{ open or '' }}">
+  <section class="table-card card" id="library">
+    <header class="toolbar">
+      <div>
+        <h2 class="text-heading">{{ t('library') }}</h2>
+        <p class="text-meta">{{ t('library_hint') }}</p>
+      </div>
+      <button type="button" class="small" id="upload">{{ t('upload') }}</button>
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff" hidden>
+    </header>
+    <div class="scroll">
+      <table class="data-table">
+        <thead><tr><th colspan="2">{{ t('image') }}</th><th class="num">{{ t('size') }}</th><th></th></tr></thead>
+        <tbody id="images"></tbody>
+      </table>
+      <p class="empty pad" id="no-images" hidden>{{ t('empty') }}</p>
+    </div>
+    <template id="row">
+      <tr>
+        <td class="thumb-cell"><img class="thumb" alt="" loading="lazy"></td>
+        <td class="name"><button type="button" class="row-button"></button><div class="text-caption changed"></div></td>
+        <td class="num"><span class="pixels"></span><div class="text-caption weight"></div></td>
+        <td class="end"><button type="button" class="icon-button remove" title="{{ t('remove') }}" aria-label="{{ t('remove') }}">{{ m.icon('remove') }}</button></td>
+      </tr>
+    </template>
+  </section>
+
+  <section class="card editor" id="editor">
+    <header class="toolbar" id="opened" hidden>
+      <div class="which">
+        <h2 class="text-heading" id="name"></h2>
+        <p class="text-meta" id="facts"></p>
+      </div>
+      <div class="buttons">
+        <select class="small" id="version" aria-label="{{ t('version') }}" title="{{ t('version') }}"></select>
+        <button type="button" class="small" id="download">{{ m.icon('download') }}{{ t('download') }}</button>
+      </div>
+    </header>
+    <div class="workspace" id="workspace" hidden>
+      <div class="tools" role="toolbar" aria-label="{{ t('tools') }}">
+        <div class="group">
+          {% for name in ('pencil', 'line', 'arrow', 'rectangle', 'ellipse', 'text', 'eraser') %}{{ m.tool(name, t(name)) }}{% endfor %}
+        </div>
+        <div class="group">
+          {% for name in ('blur', 'pixelate', 'crop') %}{{ m.tool(name, t(name)) }}{% endfor %}
+        </div>
+        <div class="group">
+          {% for name in ('rotate_left', 'rotate_right', 'flip_h', 'flip_v', 'resize') %}{{ m.action(name, t(name)) }}{% endfor %}
+        </div>
+        <div class="group">
+          {% for name in ('undo', 'redo') %}{{ m.action(name, t(name)) }}{% endfor %}
+        </div>
+        <div class="group options" id="options">
+          <input type="color" id="color" value="#0a84ff" title="{{ t('color') }}" aria-label="{{ t('color') }}">
+          <label class="stroke" for="stroke"><span id="stroke-label">{{ t('stroke') }}</span></label>
+          <input type="range" id="stroke" min="1" max="40" value="4">
+          <output class="text-meta num" id="stroke-value" for="stroke"></output>
+        </div>
+        <div class="group" id="cropping" hidden>
+          <button type="button" class="small" id="crop-apply">{{ t('apply_crop') }}</button>
+          <button type="button" class="ghost small" id="crop-cancel">{{ t('cancel') }}</button>
+        </div>
+      </div>
+      <div class="stage" id="stage">
+        <div class="paper" id="paper">
+          <canvas id="picture" aria-label="{{ t('canvas') }}"></canvas>
+          <canvas id="overlay" aria-hidden="true"></canvas>
+          <input type="text" id="typing" placeholder="{{ t('write_here') }}" aria-label="{{ t('text') }}" autocomplete="off" hidden>
+        </div>
+      </div>
+    </div>
+    <p class="empty pad" id="nothing">{{ t('nothing_open') }}</p>
+  </section>
+</section>
+
+<dialog class="modal" id="resize-dialog" aria-labelledby="resize-title">
+  <form method="dialog" class="fields">
+    <h2 id="resize-title">{{ t('resize') }}</h2>
+    <div class="two">
+      <label><span>{{ t('width') }}</span><input type="number" name="width" min="1" max="16000" required></label>
+      <label><span>{{ t('height') }}</span><input type="number" name="height" min="1" max="16000" required></label>
+    </div>
+    <label class="check"><input type="checkbox" name="proportions" checked><span>{{ t('proportions') }}</span></label>
+    <div class="buttons end">
+      <button type="button" class="ghost" data-close>{{ t('cancel') }}</button>
+      <button type="submit" class="primary" value="yes">{{ t('resize') }}</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="modal" id="ask" aria-labelledby="ask-title">
+  <form method="dialog" class="fields">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <div class="buttons end">
+      <button type="button" class="ghost" data-close>{{ t('cancel') }}</button>
+      <button type="submit" class="primary" value="yes" id="ask-yes"></button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

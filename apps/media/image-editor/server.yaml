@@ -1,0 +1,38 @@
+# Installed by lo9i from this repository (Plugins in the web app, /plugins in the terminal app). The format is
+# in lo9i's core/mcp/install.py. {data} is a folder for its data that updates leave alone, {bin} the scripts of
+# its own environment (built from its uv.lock), {socket} where the web page listens.
+name: image-editor
+# Shown in the Plugins page; raise it with every change worth updating to.
+version: 0.1.0
+# The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}.
+format: 2
+description: Crop, resize, rotate, convert, compress, annotate and blur images, take their background away, or edit them by hand on a page
+# Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
+icon: image
+command: "{bin}/image-editor-mcp"
+env:
+  IMAGE_EDITOR_DIR: "{data}"
+# Trusted: its tools only add images and versions to its own library, never changing the file they were given, so
+# cropping a photo sent in Telegram doesn't wait for an approval.
+trusted: true
+
+# The page lo9i shows as Image editor in its web app. It gets the env above and listens on {socket};
+# lo9i signs the user in and serves it under /image-editor/ (X-Forwarded-Prefix).
+page:
+  command: "{bin}/image-editor-web"
+  args: [--socket, "{socket}"]
+  # What it gives with a question from its Ask card is only the open image's path and size, so the question runs as one
+  # in Chat (lo9i's docs/ask-card.md).
+  own_data: true
+
+# The model that takes a background away, downloaded the first time it's used (src/image_editor/background.py), so
+# lo9i's disk use counts it and cleans it when the user asks (its docs/plugin-downloads.md); it's downloaded again when
+# needed.
+downloads:
+  default: "{data}/models"
+  files: ['u2net\.onnx']
+
+# Its description in Spanish, for the apps shown in Spanish.
+translations:
+  es:
+    description: "Recorta, redimensiona, gira, convierte, comprime, anota y difumina imágenes, quítales el fondo o edítalas a mano en una página"

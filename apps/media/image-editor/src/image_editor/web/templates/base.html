@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="{{ t.lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# Links are relative to where lo9i serves this (X-Forwarded-Prefix, see app.py). #}
+  <base href="{{ request.scope.root_path }}/">
+  <title>{{ t('title') }}</title>
+  <script src="{{ asset('theme.js') }}"></script>
+  <link rel="stylesheet" href="{{ asset('app.css') }}">
+  <script id="words" type="application/json">{{ t.texts | tojson }}</script>
+  <script src="{{ asset('canvas.js') }}" defer></script>
+  {# lo9i's own, at its root and not versioned: lo9i serves it to every page (its docs/ask-card.md). #}
+  <script src="/_lo9i/ask-card.js" defer></script>
+  <script src="{{ asset('page.js') }}" defer></script>
+</head>
+{# No brand of its own: lo9i's sidebar names the page. #}
+<body>
+  <main>
+    <div id="toast" class="banner" role="status" hidden></div>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

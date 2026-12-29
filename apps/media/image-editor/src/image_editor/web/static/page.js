@@ -1,0 +1,379 @@
+// The page: the library, opening and saving an image, and what the toolbar does with the canvas (canvas.js).
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const words = JSON.parse($("words").textContent);
+  const lang = document.documentElement.lang;
+  const say = (key, values = {}) => words[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
+  const EVERY_MS = 4000;
+
+  let library = { stamp: null, images: [] };
+  // The open image as the server has it (library.py's details), and which of its versions is on the canvas.
+  let open = null;
+  let version = null;
+  let saving = false;
+
+  // --- Words ---
+
+  function toast(text, bad = false) {
+    const el = $("toast");
+    el.className = bad ? "banner" : "notice";
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => (el.hidden = true), 4000);
+  }
+
+  const weight = (bytes) => {
+    const [amount, unit] = bytes < 1e6 ? [Math.max(1, bytes / 1e3), "kilobyte"] : [bytes / 1e6, "megabyte"];
+    const digits = unit === "kilobyte" ? 0 : 1;
+    return new Intl.NumberFormat(lang, { style: "unit", unit, maximumFractionDigits: digits }).format(amount);
+  };
+  const when = (iso) => {
+    const date = new Date(iso);
+    const today = date.toDateString() === new Date().toDateString();
+    return new Intl.DateTimeFormat(lang, today ? { timeStyle: "short" } : { dateStyle: "medium" }).format(date);
+  };
+
+  function ask(title, text, yes) {
+    $("ask-title").textContent = title;
+    $("ask-text").textContent = text;
+    $("ask-yes").textContent = yes;
+    return answered($("ask"));
+  }
+  function answered(dialog) {
+    dialog.returnValue = "";
+    dialog.showModal();
+    return new Promise((done) => dialog.addEventListener("close", () => done(dialog.returnValue === "yes"), { once: true }));
+  }
+  for (const dialog of document.querySelectorAll("dialog")) {
+    dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("mousedown", (e) => e.target === dialog && dialog.close());
+  }
+
+  // --- The server ---
+
+  async function request(url, options = {}) {
+    let answer;
+    try {
+      answer = await fetch(url, { ...options, headers: { "X-Image-Editor-Language": lang } });
+    } catch {
+      throw new Error(words.error);
+    }
+    const body = await answer.json().catch(() => ({}));
+    if (!answer.ok) throw new Error(body.error ?? words.error);
+    return body;
+  }
+  const send = (url, blob, name) => {
+    const body = new FormData();
+    body.append("file", blob, name);
+    return request(url, { method: "POST", body });
+  };
+  // For what the user asked for: what went wrong is told.
+  const doing = (work) => (...args) => work(...args).catch((e) => toast(e.message, true));
+
+  // --- The library ---
+
+  async function readLibrary() {
+    const read = await request("library");
+    if (read.stamp === library.stamp) return false;
+    library = read;
+    drawLibrary();
+    return true;
+  }
+
+  function drawLibrary() {
+    $("no-images").hidden = library.images.length > 0;
+    $("library").querySelector("table").hidden = library.images.length === 0;
+    $("images").replaceChildren(
+      ...library.images.map((image) => {
+        const row = $("row").content.firstElementChild.cloneNode(true);
+        row.classList.toggle("selected", image.id === open?.id);
+        row.querySelector(".thumb").src = `images/${image.id}/thumb?v=${image.version}`;
+        row.querySelector(".row-button").textContent = image.name;
+        row.querySelector(".changed").textContent = when(image.updated_at);
+        row.querySelector(".pixels").textContent = `${image.width} × ${image.height}`;
+        row.querySelector(".weight").textContent = weight(image.bytes);
+        row.querySelector(".remove").addEventListener("click", (e) => {
+          e.stopPropagation();
+          doing(remove)(image);
+        });
+        row.addEventListener("click", () => image.id !== open?.id && doing(pick)(image.id));
+        return row;
+      }),
+    );
+  }
+
+  async function remove(image) {
+    if (!(await ask(words.remove_title, say("remove_ask", { name: image.name }), words.remove))) return;
+    await request(`images/${image.id}`, { method: "DELETE" });
+    if (open?.id === image.id) close();
+    toast(words.removed);
+    await readLibrary();
+  }
+
+  async function upload(file) {
+    if (!file || !(await leaving())) return;
+    const added = await send("images", file, file.name || "image.png");
+    await show(added);
+    await readLibrary();
+  }
+
+  // --- The open image ---
+
+  const leaving = async () => !editor.dirty || ask(words.discard_title, words.discard_ask, words.discard);
+
+  async function pick(id) {
+    if (await leaving()) await show(await request(`images/${id}/details`));
+  }
+
+  // Only the last image asked for is shown, when another is picked while one loads.
+  let asked = 0;
+  async function show(details, number = details.version) {
+    const turn = ++asked;
+    const image = new Image();
+    image.src = `images/${details.id}/file?v=${number}`;
+    try {
+      await image.decode();
+    } catch {
+      throw new Error(words.error);
+    }
+    if (turn !== asked) return;
+    [open, version] = [details, number];
+    for (const id of ["opened", "workspace"]) $(id).hidden = false;
+    $("nothing").hidden = true;
+    editor.load(image);
+    drawOpen();
+    place(details.page_path);
+  }
+
+  function close() {
+    asked++;
+    open = version = null;
+    for (const id of ["opened", "workspace"]) $(id).hidden = true;
+    $("nothing").hidden = false;
+    drawState();
+    place("");
+  }
+
+  // The page's address, so reading it again opens the same image. The app's theme and language stay in it.
+  function place(path) {
+    history.replaceState(null, "", new URL(path + location.search, document.baseURI));
+    drawLibrary();
+    card?.about(open?.name ?? words.title);
+  }
+
+  function drawOpen() {
+    $("name").textContent = open.name;
+    $("version").replaceChildren(
+      ...open.versions
+        .map((v) => new Option(`${say("version_n", { n: v.number })} · ${words[`by_${v.made_by}`] ?? v.made_by}`, v.number))
+        .reverse(),
+    );
+    $("version").value = version;
+    drawState();
+  }
+
+  const shown = () => open.versions.find((v) => v.number === version);
+
+  async function save() {
+    editor.cancel();
+    if (!open || saving || !editor.dirty) return;
+    saving = true;
+    drawState();
+    const [image, step] = [open, editor.step];
+    try {
+      const blob = await new Promise((done) => step.toBlob(done, "image/png"));
+      if (!blob) throw new Error(words.error_too_large);
+      const saved = await send(`images/${image.id}/versions?base=${version}`, blob, "image.png");
+      toast(say("saved", { n: saved.version }));
+      if (open?.id === saved.id) {
+        [open, version] = [saved, saved.version];
+        editor.saved(step);
+        drawOpen();
+      }
+      await readLibrary();
+    } finally {
+      saving = false;
+      drawState();
+    }
+  }
+
+  // The file as it's saved, or, with changes, what the canvas shows, in the same format when the browser writes it.
+  async function download() {
+    editor.cancel();
+    const link = document.createElement("a");
+    link.download = "";
+    if (editor.dirty) {
+      const format = shown().format;
+      const type = format === "PNG" ? "image/png" : `image/${format.toLowerCase()}`;
+      const blob = await new Promise((done) => editor.canvas.toBlob(done, type, 0.92));
+      if (!blob) throw new Error(words.error_too_large);
+      link.download = `${open.name}.${blob.type.split("/")[1].replace("jpeg", "jpg")}`;
+      link.href = URL.createObjectURL(blob);
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    } else link.href = `images/${open.id}/file?v=${version}&download=true`;
+    link.click();
+  }
+
+  // --- The toolbar ---
+
+  const editor = new Editor(
+    { picture: $("picture"), overlay: $("overlay"), paper: $("paper"), stage: $("stage"), typing: $("typing") },
+    () => drawState(),
+  );
+  const tools = [...document.querySelectorAll("[data-tool]")];
+  const action = (name) => document.querySelector(`[data-action=${name}]`);
+
+  function drawState() {
+    const dirty = Boolean(open) && editor.dirty;
+    $("save").disabled = !dirty || saving;
+    $("unsaved").hidden = !dirty;
+    if (!open) return;
+    for (const button of tools) button.setAttribute("aria-pressed", String(button.dataset.tool === editor.tool));
+    action("undo").disabled = !editor.canUndo;
+    action("redo").disabled = !editor.canRedo;
+    // The region to crop, once picked, has its buttons where the color and the width are, which hiding a part or
+    // cropping don't use: the toolbar keeps its height.
+    $("options").hidden = ["blur", "pixelate", "crop"].includes(editor.tool);
+    $("cropping").hidden = !editor.selected;
+    const file = shown();
+    const size = `${editor.width} × ${editor.height} px`;
+    $("facts").textContent = dirty ? size : [size, file.format, weight(file.bytes)].join(" · ");
+    // One slider: the text's size while writing, the line's width otherwise.
+    const writing = editor.tool === "text";
+    const side = Math.max(editor.width, editor.height);
+    $("stroke-label").textContent = writing ? words.font_size : words.stroke;
+    $("stroke").min = writing ? 8 : 1;
+    $("stroke").max = writing ? Math.max(120, Math.round(side / 4)) : Math.max(40, Math.round(side / 20));
+    $("stroke").value = writing ? editor.fontSize : editor.stroke;
+    $("stroke-value").textContent = `${$("stroke").value} px`;
+  }
+
+  for (const button of tools) button.addEventListener("click", () => (editor.tool = button.dataset.tool));
+  const actions = {
+    rotate_left: () => editor.rotate(false),
+    rotate_right: () => editor.rotate(true),
+    flip_h: () => editor.flip(true),
+    flip_v: () => editor.flip(false),
+    resize: () => resize(),
+    undo: () => editor.undo(),
+    redo: () => editor.redo(),
+  };
+  for (const [name, run] of Object.entries(actions)) action(name).addEventListener("click", run);
+
+  $("color").addEventListener("input", (e) => {
+    editor.color = e.target.value;
+  });
+  $("stroke").addEventListener("input", (e) => {
+    editor[editor.tool === "text" ? "fontSize" : "stroke"] = Number(e.target.value);
+    $("stroke-value").textContent = `${e.target.value} px`;
+  });
+  $("crop-apply").addEventListener("click", () => editor.crop());
+  $("crop-cancel").addEventListener("click", () => editor.cancel());
+
+  async function resize() {
+    editor.cancel();
+    const { width, height, proportions } = $("resize-dialog").querySelector("form").elements;
+    [width.value, height.value] = [editor.width, editor.height];
+    const follow = (from, to, ratio) => () => {
+      if (proportions.checked && from.value > 0) to.value = Math.max(1, Math.round(from.value * ratio));
+    };
+    width.oninput = follow(width, height, editor.height / editor.width);
+    height.oninput = follow(height, width, editor.width / editor.height);
+    proportions.onchange = width.oninput;
+    if (await answered($("resize-dialog"))) editor.resize(Number(width.value), Number(height.value));
+  }
+
+  // --- The rest of the page ---
+
+  $("save").addEventListener("click", doing(save));
+  $("download").addEventListener("click", doing(download));
+  $("upload").addEventListener("click", () => $("file").click());
+  $("file").addEventListener("change", (e) => {
+    doing(upload)(e.target.files[0]);
+    e.target.value = "";
+  });
+  $("version").addEventListener(
+    "change",
+    doing(async (e) => {
+      const number = Number(e.target.value);
+      if (await leaving()) await show(open, number);
+      else $("version").value = version;
+    }),
+  );
+
+  const dropping = (on) => $("editor").classList.toggle("is-over", on);
+  addEventListener("dragover", (e) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    dropping(true);
+  });
+  addEventListener("dragleave", (e) => e.relatedTarget === null && dropping(false));
+  addEventListener("drop", (e) => {
+    dropping(false);
+    if (!e.dataTransfer?.files.length) return;
+    e.preventDefault();
+    doing(upload)(e.dataTransfer.files[0]);
+  });
+  addEventListener("paste", (e) => {
+    const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+    if (file) doing(upload)(file);
+  });
+
+  addEventListener("keydown", (e) => {
+    if (!open || document.querySelector("dialog[open]")) return;
+    const key = e.key.toLowerCase();
+    if ((e.metaKey || e.ctrlKey) && key === "s") doing(save)();
+    else if (e.target.matches("input[type=text]")) return;
+    else if ((e.metaKey || e.ctrlKey) && key === "z") e.shiftKey ? editor.redo() : editor.undo();
+    else if (e.key === "Escape") editor.cancel();
+    else if (e.key === "Enter" && editor.selected && !e.target.matches("button, select")) editor.crop();
+    else return;
+    e.preventDefault();
+  });
+  addEventListener("beforeunload", (e) => open && editor.dirty && e.preventDefault());
+
+  // lo9i's Ask card (its docs/ask-card.md): questions about the open image go to the assistant with where it is. Only
+  // its path and size, never its name, which whoever sent the file gave it (server.yaml's own_data).
+  const card = window.lo9i?.offerAsk?.({
+    about: words.title,
+    getContext: () => {
+      if (!open) return "The Image editor page has no image open.";
+      const file = shown();
+      const path = open.path.replace(/[^/]+$/, file.file);
+      const said = [
+        `Open on the Image editor page: image ${open.id} of the library (${open.page_path}), version ${version} of ${open.versions.length}.`,
+        `Its file: ${path}, ${file.width}x${file.height} pixels, ${file.format}.`,
+      ];
+      if (editor.dirty) said.push(`It has changes drawn on the page that aren't saved, so they aren't in that file; it's now ${editor.width}x${editor.height} pixels.`);
+      return said.join("\n");
+    },
+  });
+
+  // What the assistant changes shows by itself: the library, and the open image when it had no changes of its own and
+  // showed its latest version.
+  async function look() {
+    if (document.hidden || saving || !(await readLibrary()) || !open) return;
+    const id = open.id;
+    const now = library.images.find((image) => image.id === id);
+    if (!now) return editor.dirty ? undefined : close();
+    if (now.version === open.version) return;
+    const wasLatest = version === open.version;
+    const details = await request(`images/${id}/details`);
+    if (open?.id !== id || saving) return;
+    if (wasLatest && !editor.dirty && !editor.selected && $("typing").hidden) return show(details);
+    open = details;
+    drawOpen();
+  }
+
+  (async () => {
+    const id = Number($("screen").dataset.open);
+    await doing(readLibrary)();
+    if (id) await doing(pick)(id);
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, EVERY_MS));
+      // One that fails (lo9i restarting) is asked again the next time.
+      await look().catch(() => {});
+    }
+  })();
+})();
