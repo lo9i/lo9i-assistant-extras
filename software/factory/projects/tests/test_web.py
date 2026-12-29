@@ -62,6 +62,16 @@ def test_the_table_shows_each_project_with_its_git_state(client, db, repo, tmp_p
     assert 'ondblclick="openProject(this)"' in rows[0] and 'onclick="pick(this)"' in rows[0]
 
 
+def test_a_long_branch_is_cut_in_the_table_and_whole_when_pointed_at(client, repo):
+    branch = "32861-kate-taskmaster-aws-image-chart"
+    run(repo, "checkout", "-qb", branch)
+    client.post("/new", data={"name": "App", "path": str(repo)})
+    row = re.search(r"<tr class=.*?</tr>", client.get("/").text, re.S).group(0)
+    assert f'<span class="mono small branch" title="{branch}">{branch}</span>' in row
+    css = client.get("/static/app.css").text
+    assert re.search(r"\.data-table \.branch \{[^}]*max-width: 160px;[^}]*text-overflow: ellipsis", css)
+
+
 def test_the_ask_card_knows_the_picked_project(client, repo):
     empty = client.get("/").text
     assert 'src="/_lo9i/ask-card.js"' in empty and "static/ask.js?v=" in empty and "data-project=" not in empty

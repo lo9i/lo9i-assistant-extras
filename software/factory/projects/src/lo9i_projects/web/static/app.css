@@ -384,6 +384,14 @@ a.row-button { text-decoration: none; }
 .data-table td.commit { max-width: 22rem; }
 .data-table td.commit .message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .data-table td.nowrap { white-space: nowrap; }
+/* A project's branch, cut to fit (whole when pointed at). */
+.data-table .branch { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+/* Beside the details on a middling screen, the long columns give way so the table never scrolls sideways. */
+@media (min-width: 901px) and (max-width: 1350px) {
+  .data-table td.folder { max-width: 14vw; }
+  .data-table td.commit { max-width: 18vw; }
+  .data-table .branch { max-width: min(160px, 13vw); }
+}
 .ahead-behind { margin-left: 6px; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 .details .commit-message { overflow-wrap: anywhere; }
 /* A project's page (details.html): the way back above its name, and the tickets' table (_tickets.html). */

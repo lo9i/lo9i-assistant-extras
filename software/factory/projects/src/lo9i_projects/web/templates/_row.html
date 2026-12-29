@@ -12,7 +12,7 @@
   <td class="folder text-label hide-narrow"><span class="mono">{{ p.path | home }}</span></td>
   {% if g %}
   <td class="nowrap">
-    <span class="mono small">{{ g.branch or t('detached') }}</span>
+    <span class="mono small branch" title="{{ g.branch or t('detached') }}">{{ g.branch or t('detached') }}</span>
     {% if g.ahead %}<span class="ahead-behind muted" title="{{ t('ahead', n=g.ahead, upstream=g.upstream) }}">↑{{ g.ahead }}</span>{% endif %}
     {% if g.behind %}<span class="ahead-behind warn" title="{{ t('behind', n=g.behind, upstream=g.upstream) }}">↓{{ g.behind }}</span>{% endif %}
   </td>
