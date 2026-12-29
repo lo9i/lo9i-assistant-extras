@@ -61,6 +61,14 @@ TEXTS = {
         "cost": "Cost",
         "currency": "Currency",
         "itinerary": "Itinerary",
+        "calendar": "Calendar",
+        "calendar_night": "Night there",
+        "calendar_nothing": "Nothing planned.",
+        "mark_flight": "Flight",
+        "mark_ride": "Transport",
+        "mark_checkin": "Check-in opens",
+        "mark_hotel": "Night in a hotel",
+        "mark_plan": "Plans",
         "add_item": "Add item",
         "no_items": "Nothing planned yet.",
         "item_title": "What",
@@ -527,6 +535,14 @@ TEXTS = {
         "cost": "Costo",
         "currency": "Moneda",
         "itinerary": "Itinerario",
+        "calendar": "Calendario",
+        "calendar_night": "Noche ahí",
+        "calendar_nothing": "Nada planeado.",
+        "mark_flight": "Vuelo",
+        "mark_ride": "Traslado",
+        "mark_checkin": "Abre el check-in",
+        "mark_hotel": "Noche de hotel",
+        "mark_plan": "Planes",
         "add_item": "Agregar actividad",
         "no_items": "Todavía no hay nada planeado.",
         "item_title": "Qué",
@@ -945,6 +961,10 @@ MONTHS = {
     "en": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(),
     "es": "ene feb mar abr may jun jul ago sep oct nov dic".split(),
 }
+MONTH_NAMES = {
+    "en": "January February March April May June July August September October November December".split(),
+    "es": "Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre".split(),
+}
 WEEKDAYS = {"en": "Mon Tue Wed Thu Fri Sat Sun".split(), "es": "lun mar mié jue vie sáb dom".split()}
 
 
@@ -1070,6 +1090,20 @@ class Words:
         day, _, time = local.partition("T")
         text = self.day(day, weekday=True)
         return f"{text if year else text.rsplit(' ', 1)[0]} {time}".strip()
+
+    def month(self, month: str) -> str:
+        """2027-01 -> "January 2027"."""
+        return f"{MONTH_NAMES[self.lang][int(month[5:]) - 1]} {month[:4]}"
+
+    def weekdays(self) -> list[str]:
+        """From Monday."""
+        return WEEKDAYS[self.lang]
+
+    def on_day(self, entry: dict) -> str:
+        """What an entry of the calendar (view.calendar) is, beside its title."""
+        named = {"place": "", "activity": f"type_{entry['kind']}", "night": "calendar_night", "opens": "mark_checkin"}
+        key = named.get(entry["event"], entry["event"])
+        return " · ".join(filter(None, (self(key) if key else "", entry["detail"])))
 
     def lands_on(self, flight: dict) -> str:
         """The day a flight arrives, when it isn't the one it leaves."""

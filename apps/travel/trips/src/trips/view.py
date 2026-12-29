@@ -26,12 +26,16 @@ from . import (
     weather,
 )
 from .online import OnlineError
-from .words import language
+from .words import Words, language
 
 log = logging.getLogger(__name__)
 
 # How long before a trip what's read for it starts being kept fresh by itself; opening it reads it anyway.
 AHEAD = timedelta(days=30)
+# What a day of the calendar is marked with, in this order.
+MARKS = ("flight", "ride", "checkin", "hotel", "plan")
+# A check-in that opens longer before the trip than this isn't worth its months.
+CHECKIN_AHEAD = timedelta(days=45)
 
 
 def get(conn: sqlite3.Connection, id: str, lang: str | None = None) -> tuple[dict, dict]:
@@ -67,6 +71,91 @@ def get(conn: sqlite3.Connection, id: str, lang: str | None = None) -> tuple[dic
     if trip["phase"] == "past":
         trip["summary"] = summary(trip)
     return trip, found
+
+
+def calendar(trip: dict, days: list[dict], today: date | None = None) -> list[dict]:
+    """The months the trip is in, each with its `days` from Monday on, for the page's calendar and the PDF's. `days`: the
+    trip day by day (app.py's _timeline). Each has its `entries`, with the `mark` each is shown by: flight, ride, checkin
+    (when a flight's opens), hotel (a night in one) or plan. A month's first and last weeks have their neighbors' days
+    (`out`), but those of a month that's there too. A check-in that opens before all of them brings its month."""
+    today = today or date.today()
+    known = {d["date"]: d for d in days}
+    on: dict[str, list[dict]] = {d["date"]: [_dated(e) for e in d["entries"]] for d in days}
+
+    def add(day: str, mark: str | None, event: str, b: dict, time: str | None = None) -> None:
+        on.setdefault(day, []).append({"mark": mark, "event": event, "kind": b["type"], "time": time, "title": Words.flight(b),
+                                       "detail": "", "key": f"bookings/{b['id']}"})  # fmt: skip
+
+    opens = []
+    for b in trip["bookings"]:
+        start, end = b["start_date"], b["end_date"]
+        if b["type"] == "hotel" and start and end:
+            for n in range((date.fromisoformat(end) - date.fromisoformat(start)).days):
+                day = (date.fromisoformat(start) + timedelta(days=n)).isoformat()
+                if n:
+                    add(day, "hotel", "night", b)
+        elif b["type"] in ("flight", *service.BY_LAND) and start and end and end != start:
+            add(end, "flight" if b["type"] == "flight" else "ride", "arrival", b, b["end_time"])
+        if b["type"] == "flight" and b["checkin"]["state"] != "departed" and b["checkin"]["opens_at"]:
+            day, _, time = b["checkin"]["opens_at"].partition("T")
+            add(day, "checkin", "opens", b, time)
+            opens.append(day)
+    first = min(filter(None, (trip["start_date"], *known)), default=None)
+    if first is None:
+        return []
+    last = max(filter(None, (trip["end_date"], *known)))
+    months = _months(first, last)
+    # Seen already when it's in the first week.
+    before = [day for day in opens if day < _monday(date.fromisoformat(f"{first[:7]}-01")).isoformat()]
+    if before and date.fromisoformat(first) - date.fromisoformat(min(before)) <= CHECKIN_AHEAD:
+        months = _months(min(before), last)
+
+    def cell(day: date, month: str) -> dict | None:
+        iso = day.isoformat()
+        if iso[:7] != month and iso[:7] in months:
+            return None
+        # What has no time goes first, but a hotel's, as in the itinerary: one gets there after the rest.
+        late = {"check_in": "~", "night": "~~"}
+        entries = sorted(on.get(iso, []), key=lambda e: e["time"] or late.get(e["event"], ""))
+        of = known.get(iso, {})
+        return {
+            "date": iso, "day": day.day, "out": iso[:7] != month, "today": day == today, "number": of.get("number"),
+            "trip": first <= iso <= last, "color": of.get("color"), "entries": entries,
+            "marks": [m for m in MARKS if any(e["mark"] == m for e in entries)],
+        }  # fmt: skip
+
+    out = []
+    for month in months:
+        start = date.fromisoformat(f"{month}-01")
+        end = (start + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+        monday = _monday(start)
+        weeks = ((end - monday).days // 7) + 1
+        out.append({"month": month, "days": [cell(monday + timedelta(days=n), month) for n in range(7 * weeks)]})
+    return out
+
+
+def _dated(entry: dict) -> dict:
+    """An entry of the itinerary as the calendar has it: without its notes."""
+    kind, event = entry["kind"], entry["event"]
+    mark = {"place": "plan", "activity": "plan", "check_in": "hotel", "check_out": None}.get(event, "ride")
+    return {
+        "mark": "flight" if kind == "flight" else mark,
+        "event": event,
+        "kind": kind,
+        "time": entry["time"],
+        "title": entry["title"],
+        "detail": entry["detail"] or "",
+        "key": f"{entry['part']}/{entry['id']}",
+    }
+
+
+def _monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def _months(first: str, last: str) -> list[str]:
+    start, end = (int(d[:4]) * 12 + int(d[5:7]) - 1 for d in (first, last))
+    return [f"{n // 12:04d}-{n % 12 + 1:02d}" for n in range(start, end + 1)]
 
 
 def summary(trip: dict) -> dict:

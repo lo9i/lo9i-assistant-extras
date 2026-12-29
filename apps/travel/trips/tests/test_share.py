@@ -389,7 +389,7 @@ def test_the_page_and_the_pdf_are_made_of_the_same_parts(conn, chile, tiles, mon
     drawn = [text for text in in_pdf if text and not text.startswith(("Page ", "Chile · "))]
     assert len(drawn) > 30 and [text for text in drawn if f">{text}<" not in wide] == []
     titles = re.findall(r"<h2[^>]*>(.*?)</h2>", page)
-    assert titles == ["Transport", "Itinerary", "Bookings", "Good to know", "Packing list"]
+    assert titles == ["Transport", "Itinerary", "Bookings", "Calendar", "Good to know", "Packing list"]
     for said in ("Departure", "Flight time", "Arrival", "SECRET-code", "1 USD = 912.50 CLP", "220 V · 50 Hz", "Type L"):
         assert said in wide, said
 

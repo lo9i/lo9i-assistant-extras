@@ -41,7 +41,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from . import about, airports, country, pdf_map, photos, plugs, rates
+from . import about, airports, country, pdf_map, photos, plugs, rates, view
 from .online import OnlineError
 from .service import ACTIVITIES, BY_LAND, RIDES
 from .words import Words
@@ -59,6 +59,8 @@ PAGE_W, PAGE_H = A4
 MARGIN, FOOT = 16 * mm, 17 * mm
 WIDTH = PAGE_W - 2 * MARGIN
 PASS, STUB = 57 * mm, 47 * mm
+# A trip of more months than these has no calendar: it'd take a page.
+MOST_MONTHS = 4
 # On a phone (webpage.py) what's drawn is this wide, and a pass has its stub under it.
 NARROW, SLIP = 90 * mm, 21 * mm
 THUMB = (27 * mm, 19 * mm)
@@ -144,6 +146,7 @@ def seen(trip: dict, days: list[dict], public: bool = False) -> dict:
             key: {k: told[k] for k in ("description", "summary", "hours", "type")} for key, told in trip["about"].items()
         },
         "packing": [{k: p[k] for k in ("item", "done")} for p in trip["packing"]],
+        "calendar": view.calendar(trip, days),
     }  # fmt: skip
     if public:
         out["entry"] = []
@@ -209,6 +212,8 @@ def story(trip: dict, found: dict, t: Words, pictures: dict[str, dict] | None = 
     if any(d["entries"] for d in trip["days"]):
         out += _itinerary(trip, t, pictures)
     out += _stays(trip, t)
+    if 0 < len(trip["calendar"]) <= MOST_MONTHS:
+        out += _section(t("calendar"), [_Calendar(trip["calendar"], t)])
     out += _useful(trip, t, facts)
     if trip["packing"]:
         out += _section(t("packing"), _packing(trip["packing"]))
@@ -975,6 +980,116 @@ class _Weather(_Drawing):
     def _middle(self, x: float, y: float, text: str, font: str, size: float, color: Any, most: float) -> None:
         wide = min(most, pdfmetrics.stringWidth(plain(text), font, size))
         self.write(x - wide / 2, y, text, font, size, color, most=most)
+
+
+class _Calendar(_Drawing):
+    """The trip's months, two side by side, each day with its color and small marks; where a month would be alone, beside
+    it, what has a day and time to remember."""
+
+    HEAD, DAY, GAP, LINE_UP, MARKS_UP = 9.5 * mm, 7.6 * mm, 6 * mm, 5 * mm, 5.5 * mm
+    COLORS = {"flight": BLUE, "ride": ORANGE, "checkin": GREEN, "hotel": PURPLE}
+    KEPT = ("opens", "departure", "arrival", "check_in", "check_out", "pick_up", "return")
+
+    def __init__(self, months: list[dict], t: Words) -> None:
+        self.months, self.t = months, t
+        days = [d for m in months for d in m["days"] if d]
+        self.used = [mark for mark in view.MARKS if any(mark in d["marks"] for d in days)]
+        self.dates = [(d, e) for d in days for e in d["entries"] if e["event"] in self.KEPT]
+        super().__init__(0)
+        self.height = self._high()
+
+    def narrow(self) -> "_Calendar":
+        other = self._narrowed(0)
+        other.height = other._high()
+        return other
+
+    def _rows(self) -> list[list[dict | None]]:
+        """The months in each row; None is where the dates go."""
+        if self.tight:
+            return [[m] for m in self.months] + ([[None]] if self.dates else [])
+        parts = [*self.months, *([None] if len(self.months) % 2 else [])]
+        return [parts[n : n + 2] for n in range(0, len(parts), 2)]
+
+    def _tall(self, row: list[dict | None]) -> float:
+        month = [self.HEAD + len(m["days"]) // 7 * self.DAY for m in row if m]
+        return max(month) if month else len(self.dates) * self.LINE_UP
+
+    def _high(self) -> float:
+        rows = self._rows()
+        return sum(map(self._tall, rows)) + (len(rows) - 1) * self.GAP / 2 + self.MARKS_UP
+
+    def draw(self) -> None:
+        top = self.height
+        rows = self._rows()
+        each = self.width if self.tight else (self.width - self.GAP) / 2
+        for row in rows:
+            for n, month in enumerate(row):
+                if month:
+                    self._month(month, n * (each + self.GAP), top, each)
+                else:
+                    self._dates(
+                        n * (each + self.GAP), top - (0 if self.tight else self.HEAD), each, top - self._tall(row)
+                    )
+            top -= self._tall(row) + self.GAP / 2
+        x = 0.0
+        for mark in self.used:
+            self._mark(mark, x + 4, 3.2, INK)
+            x += 11 + self.write(x + 11, 1, self.t(f"mark_{mark}"), size=6.8, color=MUTED) + 9
+
+    def _month(self, month: dict, x: float, top: float, wide: float) -> None:
+        c, each = self.canv, wide / 7
+        self.write(x, top - 3.4 * mm, self.t.month(month["month"]), SEMI, 9)
+        for n, name in enumerate(self.t.weekdays()):
+            self.write(x + n * each + 3, top - 8 * mm, name, size=6.5, color=FAINT)
+        for n, day in enumerate(month["days"]):
+            if not day:
+                continue
+            left, low = x + n % 7 * each, top - self.HEAD - (n // 7 + 1) * self.DAY
+            color = DAYS[day["color"] % len(DAYS)] if day["color"] is not None else MUTED
+            if day["trip"]:
+                c.setStrokeColor(color)
+                c.setLineWidth(0.9)
+                c.roundRect(left + 0.8, low + 0.8, each - 1.6, self.DAY - 1.6, 3, stroke=1, fill=0)
+            tone = color if day["trip"] else FAINT if day["out"] else MUTED
+            self.write(left + 3.5, low + self.DAY - 8.6, str(day["day"]), BOLD if day["trip"] else REGULAR, 7, tone)
+            for k, mark in enumerate(day["marks"][:4]):
+                self._mark(mark, left + 7 + k * 7.6, low + 6.2, color)
+
+    def _dates(self, x: float, top: float, wide: float, low: float) -> None:
+        for n, (day, e) in enumerate(self.dates):
+            y = top - (n + 1) * self.LINE_UP + 1.6 * mm
+            if y < low:
+                break
+            color = DAYS[day["color"] % len(DAYS)] if day["color"] is not None else INK
+            self._mark(e["mark"] or "hotel", x + 4, y + 2.4, color)
+            when = self.t.moment(f"{day['date']}T{e['time'] or ''}")
+            self.write(x + 11, y, when, SEMI, 7.2, color, most=23 * mm)
+            said = " · ".join(filter(None, (self.t.on_day(e | {"detail": ""}), e["title"])))
+            most = wide - 11 - 23.5 * mm
+            # A little smaller before it's cut.
+            size = max(6, min(7.2, 7.2 * most / pdfmetrics.stringWidth(plain(said), REGULAR, 7.2)))
+            self.write(x + 11 + 23.5 * mm, y, said, size=size, color=MUTED, most=most + 0.1)
+
+    def _mark(self, mark: str, x: float, y: float, plan: Any) -> None:
+        """Its middle there, 7 points wide; `plan`: the color of a day's plans."""
+        c, color = self.canv, self.COLORS.get(mark, plan)
+        c.saveState()
+        c.translate(x, y)
+        if mark == "flight":
+            _plane(c, 0, 0, 7.5, color)
+        elif mark == "checkin":
+            c.setStrokeColor(color)
+            c.setLineWidth(1.3)
+            c.lines([(-2.7, 0, -0.8, -2), (-0.8, -2, 2.9, 2.2)])
+        else:
+            c.scale(0.4, 0.4)
+            if mark == "ride":
+                _bus(c, 0, 0, color)
+            elif mark == "hotel":
+                _bed(c, 0, 0, color)
+            else:
+                pdf_map._pin(c, 0, -8.4, color)
+        c.restoreState()
 
 
 class _Tick(_Drawing):

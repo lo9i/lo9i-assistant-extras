@@ -67,7 +67,10 @@
   // The day picked under the map: its date, "none" for what's saved without one, or null for all.
   let day = null;
   const dayOf = (point) => (point.kind === "place" || point.kind === "spot" ? (point.day ?? "none") : null);
-  const isAway = (point) => day !== null && dayOf(point) !== null && dayOf(point) !== day;
+  // The one the pointer is on in the calendar, shown until it leaves.
+  let glanced = null;
+  const isAway = (point) => (glanced ?? day) !== null && dayOf(point) !== null && dayOf(point) !== (glanced ?? day);
+  const hasDay = (data, date) => data.points.some((p) => dayOf(p) === date) || data.routes.some((r) => r.day === date);
   // What's on the map by its key (places.py's trip_map): `show` goes there and says what it is, `light` marks it.
   const on = new Map();
   function look(data) {
@@ -77,7 +80,11 @@
     tabs.hidden = !(there.length && data.routes.length);
     const view = asked ?? (there.some((p) => NAMED.includes(p.kind)) ? "there" : "all");
     for (const tab of tabs.children) tab.classList.toggle("active", tab.dataset.view === view);
-    if (day !== null) data.points.filter((p) => dayOf(p) === day).forEach((p) => bounds.extend([p.lat, p.lon]));
+    if (day !== null) {
+      data.points.filter((p) => dayOf(p) === day).forEach((p) => bounds.extend([p.lat, p.lon]));
+      // A day with only a flight is its way.
+      if (!bounds.isValid()) data.routes.forEach((r, n) => r.day === day && data.paths[n].forEach((at) => bounds.extend(at)));
+    }
     else if (view === "all" || tabs.hidden) data.bounds.forEach((point) => bounds.extend(point));
     else there.forEach((p) => bounds.extend([p.lat, p.lon]));
     // Not animated: Leaflet fails when the map is removed halfway, as picking another trip does.
@@ -97,6 +104,7 @@
     data.paths = [];
     names = [];
     dots = [];
+    ways = [];
     for (const route of data.routes) {
       // It goes on from where the flight before left its airport.
       const path = flightPath({ ...route.from, lon: ends.get(route.from.code)?.at(-1)[1] ?? route.from.lon }, route.to);
@@ -111,6 +119,7 @@
       });
       data.bounds.push(...path);
       data.paths.push(path);
+      ways.push({ route, line });
       end(route.from.code, path[0]);
       end(route.to.code, path.at(-1));
     }
@@ -120,7 +129,10 @@
     }
     data.bounds.push(...dots.map((dot) => dot.at));
     nameDays(data);
-    pickDay(data, data.points.some((p) => dayOf(p) === day) ? day : null);
+    now = data;
+    const told = toldDay;
+    pickDay(data, hasDay(data, day) ? day : null);
+    if (day === null) tellDay(told);
     mark();
   }
 
@@ -143,10 +155,51 @@
   function pickDay(data, picked) {
     day = picked;
     map.closePopup();
-    for (const { point, pin } of dots) pin.getElement().classList.toggle("is-away", isAway(point));
+    glanced = null;
     for (const chip of document.getElementById("map-days").children) chip.setAttribute("aria-pressed", String(chip.dataset.day === (day ?? "")));
     look(data);
+    paintDay(data);
+    tellDay(day === "none" ? null : day);
+  }
+
+  // Only the day's places, and its flight thicker.
+  function paintDay(data) {
+    for (const { point, pin } of dots) pin.getElement().classList.toggle("is-away", isAway(point));
+    for (const { route, line } of ways) line.getElement()?.classList.toggle("is-day", route.day === (glanced ?? day));
     placeNames(data.paths);
+  }
+
+  // The calendar (_timeline.html): the day picked, there or under the map, is marked and says what's on it. One with
+  // nothing on the map (when a check-in opens) only says it.
+  let now = null;
+  let toldDay = null;
+  function tellDay(date) {
+    toldDay = date;
+    for (const cell of document.querySelectorAll("[data-on]")) cell.setAttribute("aria-pressed", String(cell.dataset.on === date));
+    for (const about of document.querySelectorAll("[data-about-day]")) about.hidden = about.dataset.aboutDay !== date;
+  }
+
+  // What's on the day the pointer is on, beside it, and its places on the map, which stays where it is.
+  let pointed = null;
+  function glance(cell) {
+    const date = cell?.dataset.on ?? null;
+    if (date === pointed) return;
+    pointed = date;
+    const tip = document.getElementById("day-tip");
+    if (tip) tip.hidden = !cell || date === toldDay;
+    if (tip && !tip.hidden) {
+      const about = document.querySelector(`[data-about-day="${date}"]`).cloneNode(true);
+      about.hidden = false;
+      about.removeAttribute("data-about-day");
+      tip.replaceChildren(about);
+      const [box, at] = [tip.parentElement.getBoundingClientRect(), cell.getBoundingClientRect()];
+      const left = at.left - box.left + at.width / 2 - tip.offsetWidth / 2;
+      tip.style.left = `${Math.max(8, Math.min(left, box.width - tip.offsetWidth - 8))}px`;
+      tip.style.top = `${at.bottom - box.top + 6}px`;
+    }
+    if (!map || !now) return;
+    glanced = date && hasDay(now, date) ? date : null;
+    paintDay(now);
   }
 
   // Lucide's map-pin (_macros.html's 'place'), filled, for the saved and planned places: its tip is the exact place, and
@@ -186,6 +239,8 @@
   // is always there; a place's isn't where it'd cover another. Again at every zoom, since what's near changes.
   let names = [];
   let dots = [];
+  // Each flight's line.
+  let ways = [];
   function placeNames(paths) {
     const spot = (at, up = 0) => map.latLngToContainerPoint(at).subtract([0, up]);
     const size = map.getSize();
@@ -255,12 +310,23 @@
   }
 
   document.body.addEventListener("click", (e) => {
+    const cell = e.target.closest?.("[data-on]");
+    if (cell) {
+      // Again on the one picked, all of them.
+      const date = cell.dataset.on === toldDay ? null : cell.dataset.on;
+      if (map && now) pickDay(now, date && hasDay(now, date) ? date : null);
+      tellDay(date);
+      document.getElementById("day-tip").hidden = true;
+      return;
+    }
     const key = e.target.closest?.("[data-locate]")?.dataset.locate;
     if (!on.has(key)) return;
     document.getElementById("map").scrollIntoView({ block: "nearest" });
     on.get(key).show();
   });
+  const points = matchMedia("(hover: hover)");
   document.body.addEventListener("mouseover", (e) => {
+    if (points.matches) glance(e.target.closest?.("[data-on]"));
     if (!e.target.closest?.("#map")) lightAll(e.target.closest?.("[data-key]")?.dataset.key || null);
   });
 
@@ -271,7 +337,8 @@
     if (!box || box.dataset.drawn) return;
     box.dataset.drawn = "1";
     map?.remove();
-    map = null;
+    map = now = pointed = glanced = null;
+    tellDay(null);
     on.clear();
     lit = null;
     mark();
@@ -379,6 +446,7 @@
     cards.forEach((card) => htmx.process(card));
     nameCountries();
     mark();
+    tellDay(toldDay);
   }
 
   // Countries by their name in the page's language, sorted by it where they're picked from.

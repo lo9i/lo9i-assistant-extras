@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,7 +9,7 @@ from helpers import CALENDARS
 from trips import calendar_sync, db, packing, places, service, suggestions, view
 from trips.online import OnlineError
 from trips.service import ValidationError
-from trips.web.app import create_app, parse_amount
+from trips.web.app import _timeline, create_app, parse_amount
 from trips.words import TEXTS, Words
 
 
@@ -100,7 +100,7 @@ def test_the_itinerary_is_by_day_with_the_bookings_in_it(client, trip):
     client.post("/trips/madrid/itinerary/new", data={"title": "Late", "date": "2027-05-01", "time": "23:00"})
     client.post("/trips/madrid/itinerary/new", data={"title": "Early", "date": "2027-05-01", "time": "08:00"})
     text = client.post("/trips/madrid/bookings/new", data=FLIGHT).text
-    days = text[text.index('id="itinerary"') : text.index('id="rides"')]
+    days = text[text.index('id="itinerary"') : text.index('id="calendar"')]
     assert days.count("Sat 1 May") == 2  # The day, and its button's label.
     assert days.index("Early") < days.index("EZE → MAD") < days.index("Late")
 
@@ -378,7 +378,7 @@ def test_what_moves_them_and_what_they_go_to_are_in_two_cards(client, conn, trip
     points = {p["title"]: p for p in client.get("/trips/madrid/map").json()["points"]}
     assert (points["Prado"]["kind"], points["Prado"]["day"]) == ("place", "2027-05-03")
     assert points["Alsa"]["kind"] == "bus"
-    days = page[page.index('id="itinerary"') : page.index('id="rides"')]
+    days = page[page.index('id="itinerary"') : page.index('id="calendar"')]
     assert "Museum · Paseo del Prado" in days and "Alsa Madrid Sur → Toledo" in days
     form = client.get("/trips/madrid/bookings/new?type=museum").text
     assert 'data-type="museum"' in form and '<option value="museum" selected>' in form
@@ -448,10 +448,57 @@ def test_every_card_is_the_grids_own_with_a_header_to_move_it_by(client, trip):
     parts = page[page.index('id="parts"') : page.index("<dialog")]
     cards = re.findall(r'<section class="card[^>]* data-card="(\w+)" data-columns="(full|half)">\s*<header', parts)
     assert [card for card, _ in cards] == [
-        "map", "todos", "itinerary", "rides", "bookings", "spots", "budget", "packing", "travelers",
+        "map", "todos", "itinerary", "calendar", "rides", "bookings", "spots", "budget", "packing", "travelers",
     ]  # fmt: skip
     # None is inside another, or in a column of its own.
     for at in re.finditer(r'<section class="card', parts):
         before = parts[: at.start()]
         assert before.count("<section") == before.count("</section>") and before.count("<div") == before.count("</div>")
     assert "/_lo9i/cards.js" in page
+
+
+def test_the_calendar_has_each_day_with_its_color_and_what_is_on_it(client, conn, monkeypatch):
+    service.add_trip(conn, name="Lima", start_date="2027-01-30", end_date="2027-02-02")
+    empty = {"confirmation_code": "SECRET", "cost": None, "currency": None, "notes": "SECRET"}
+    flight = {"type": "flight", "provider": "Sky", "from_airport": "EZE", "to_airport": "LIM", "start_date": "2027-01-30",
+              "start_time": "23:00", "end_date": "2027-01-31", "end_time": "02:00"}  # fmt: skip
+    service.add_part(conn, "bookings", "lima", **empty | flight)
+    hotel = {"type": "hotel", "provider": "Inn", "start_date": "2027-01-31", "start_time": None, "end_date": "2027-02-02",
+             "end_time": None}  # fmt: skip
+    service.add_part(conn, "bookings", "lima", **empty | hotel)
+    client.post(
+        "/trips/lima/itinerary/new", data={"title": "Larco", "date": "2027-02-01", "time": "10:00", "notes": "SECRET"}
+    )
+    trip, _ = view.get(conn, "lima")
+    months = view.calendar(trip, _timeline(trip), date(2027, 1, 29))
+    assert [m["month"] for m in months] == ["2027-01", "2027-02"] and all(len(m["days"]) % 7 == 0 for m in months)
+    assert "SECRET" not in json.dumps(months)
+    days = [d for m in months for d in m["days"] if d]
+    # No day is there twice, though both months have a week of the other's.
+    on = {d["date"]: d for d in days}
+    assert len(on) == len(days)
+    assert [d["date"] for d in days if d["trip"]] == ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02"]
+    assert len({on[d]["color"] for d in on if on[d]["trip"]}) == 4 and on["2027-01-29"]["color"] is None
+    marks = {day: d["marks"] for day, d in on.items() if d["marks"]}
+    assert marks == {
+        "2027-01-28": ["checkin"], "2027-01-30": ["flight"], "2027-01-31": ["flight", "hotel"], "2027-02-01": ["hotel", "plan"],
+    }  # fmt: skip
+    assert [e["event"] for e in on["2027-02-02"]["entries"]] == ["check_out"]
+    assert [d["date"] for d in days if d["today"]] == ["2027-01-29"]
+    page = client.get("/trips/lima").text
+    for day in on:
+        assert page.count(f'data-on="{day}"') == page.count(f'data-about-day="{day}"') <= 1
+    assert page.count("data-on=") == 5 and "Check-in opens" in page and "January 2027" in page
+    # The flight's line has its day, for the calendar to show it.
+    assert [r["day"] for r in client.get("/trips/lima/map").json()["routes"]] == ["2027-01-30"]
+
+
+def test_the_calendar_brings_the_month_a_check_in_opens_in(client, conn):
+    service.add_trip(conn, name="Lima", start_date="2027-03-01", end_date="2027-03-02")
+    client.post("/trips/lima/bookings/new", data=FLIGHT | {"start_date": "2027-03-01"})
+    trip, _ = view.get(conn, "lima")
+    # 1 March is a Monday: the days before it are in no week of its month.
+    assert [m["month"] for m in view.calendar(trip, _timeline(trip))] == ["2027-02", "2027-03"]
+    service.add_trip(conn, name="No dates")
+    trip, _ = view.get(conn, "no-dates")
+    assert view.calendar(trip, _timeline(trip)) == [] and 'id="calendar"' not in client.get("/trips/no-dates").text

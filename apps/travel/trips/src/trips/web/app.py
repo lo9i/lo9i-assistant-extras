@@ -255,6 +255,8 @@ def _map(t: Words, trip: dict, found: dict) -> dict:
     `days`, with the color of each, which a planned place says by its `day`."""
     day_of = {f"itinerary/{i['id']}": i["date"] for i in trip["itinerary"]}
     day_of |= {f"bookings/{b['id']}": b["start_date"] for b in trip["bookings"] if b["type"] in service.ACTIVITIES}
+    # A flight's line has its day too, for the calendar to show it.
+    day_of |= {f"bookings/{b['id']}": b["start_date"] for b in trip["bookings"] if b["type"] == "flight"}
     days = [{"date": d["date"], "label": t.moment(d["date"]), "color": d["color"]} for d in _timeline(trip)]
     lines: dict[str, list[str]] = {}
     for s in trip["stays"]:
@@ -348,6 +350,7 @@ def _page(request: Request, conn: sqlite3.Connection, trip_id: str | None) -> HT
         ctx |= {
             "trip": trip,
             "days": days,
+            "calendar": view.calendar(trip, days),
             "day_colors": {d["date"]: d["color"] for d in days},
             "map": _map(t, trip, found),
             "stay_weather": [_stay_weather(t, trip, s) for s in trip["stays"]],

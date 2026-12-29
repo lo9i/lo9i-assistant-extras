@@ -525,6 +525,42 @@ select.day-of { width: auto; flex: 0 1 120px; min-width: 0; min-height: 28px; pa
 .pack .done span { color: var(--color-text-faint); text-decoration: line-through; }
 .pack .icon-button { opacity: 0; }
 .pack li:hover .icon-button, .pack .icon-button:focus-visible { opacity: 1; }
+/* The calendar: a day of the trip has its color, and small marks of what's on it. */
+#calendar:hover { z-index: 3; }
+.months { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 14px 18px; }
+.month h3 { margin: 0 0 4px; font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-muted); }
+.month-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.weekday { font-size: 10px; text-align: center; color: var(--color-text-faint); }
+.month-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; min-width: 0; height: 34px; margin: 0; padding: 3px 0 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; font-size: var(--font-size-xs); font-weight: 500; line-height: 14px; font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+.month-day.is-out:not(.is-today) { opacity: 0.55; }
+.month-day.is-trip { opacity: 1; background: color-mix(in srgb, var(--day, var(--color-accent)) 17%, transparent); color: var(--day, var(--color-text-primary)); font-weight: 700; }
+button.month-day { opacity: 1; }
+button.month-day:hover { background: color-mix(in srgb, var(--day, var(--color-text-primary)) 28%, transparent); }
+.month-day[aria-pressed="true"] { border-color: var(--day, var(--color-text-primary)); background: color-mix(in srgb, var(--day, var(--color-text-primary)) 30%, transparent); }
+.month-day.is-today > span:first-child { min-width: 18px; padding: 0 4px; border-radius: var(--radius-full); background: var(--color-text-primary); color: var(--color-bg-page); text-align: center; }
+.marks { display: flex; gap: 2px; }
+.marks .icon { width: 11px; height: 11px; stroke-width: 2.4; }
+#calendar i { display: inline-flex; flex: none; color: var(--mark); }
+.mark-flight { --mark: var(--upcoming); }
+.mark-ride { --mark: var(--kind-rental); }
+.mark-checkin { --mark: var(--color-accent); }
+.mark-hotel { --mark: var(--kind-hotel); }
+.mark-plan { --mark: var(--day, var(--color-text-primary)); }
+.month-marks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.month-marks span { display: inline-flex; align-items: center; gap: 4px; }
+.month-marks .icon, .on-day .icon { width: 13px; height: 13px; }
+#on-day:not(:has(> :not([hidden]))) { display: none; }
+.on-day { display: flex; flex-direction: column; gap: 3px; font-size: var(--font-size-xs); }
+.on-day[hidden] { display: none; }
+#on-day .on-day { padding-left: 10px; border-left: 3px solid var(--day, var(--color-border)); border-radius: 2px; }
+.on-day > p:first-child strong { color: var(--day, var(--color-text-primary)); }
+.on-day .line { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 6px; overflow-wrap: anywhere; }
+.on-day .line i { padding-top: 2px; }
+.on-day .line.lit { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); border-radius: 4px; }
+#day-tip { position: absolute; z-index: 5; width: max-content; max-width: min(290px, calc(100% - 16px)); padding: 8px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg-page); pointer-events: none; }
+#day-tip[hidden] { display: none; }
+.route-line.is-day { stroke-width: 4; }
+
 @media (hover: none) { .pack .icon-button { opacity: 0.6; } }
 #packing form input { min-height: 32px; padding: 5px 10px; }
 .entry-notes { list-style: none; margin: 0; padding: 0; }

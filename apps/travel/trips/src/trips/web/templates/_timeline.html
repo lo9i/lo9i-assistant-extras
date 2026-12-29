@@ -32,3 +32,43 @@
   </section>
   {% else %}<p class="text-caption">{{ t('no_items') }}</p>{% endfor %}
 </section>
+{# Its months (view.calendar): a day pointed at says what's on it, and one picked leaves only its places on the map (map.js). #}
+{% if calendar %}
+{% set icons = {'flight': 'flight', 'ride': 'bus', 'checkin': 'check', 'hotel': 'hotel', 'plan': 'place'} %}
+<section class="card part-card" id="calendar" data-card="calendar" data-columns="half">
+  <header><h2 class="text-heading">{{ t('calendar') }}</h2></header>
+  <div class="months">
+    {% for month in calendar %}
+    <div class="month">
+      <h3>{{ t.month(month.month) }}</h3>
+      <div class="month-days">
+        {% for name in t.weekdays() %}<span class="weekday">{{ name }}</span>{% endfor %}
+        {% for d in month.days %}
+        {% if not d %}<span></span>
+        {% else %}
+        {% set look = 'month-day' ~ (' is-trip' if d.trip) ~ (' on-day-' ~ d.color if d.color is not none) ~ (' is-out' if d.out) ~ (' is-today' if d.today) %}
+        {% if d.trip or d.entries %}
+        <button type="button" class="{{ look }}" data-on="{{ d.date }}" aria-pressed="false" aria-label="{{ [t.moment(d.date), t('today') if d.today] | select | join(', ') }}{% for mark in d.marks %}, {{ t('mark_' ~ mark) }}{% endfor %}"><span>{{ d.day }}</span><span class="marks">{% for mark in d.marks %}<i class="mark-{{ mark }}">{{ m.icon(icons[mark]) }}</i>{% endfor %}</span></button>
+        {% else %}<span class="{{ look }}"{% if d.today %} title="{{ t('today') }}"{% endif %}><span>{{ d.day }}</span></span>{% endif %}
+        {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% set shown = calendar | map(attribute='days') | sum(start=[]) | select | list %}
+  {% set used = shown | map(attribute='marks') | sum(start=[]) | list %}
+  <p class="month-marks text-caption">{% for mark, icon in icons.items() if mark in used %}<span><i class="mark-{{ mark }}">{{ m.icon(icon) }}</i>{{ t('mark_' ~ mark) }}</span>{% endfor %}</p>
+  <div id="on-day" aria-live="polite">
+    {% for d in shown if d.trip or d.entries %}
+    <div class="on-day{{ ' on-day-' ~ d.color if d.color is not none }}" data-about-day="{{ d.date }}" hidden>
+      <p><strong>{{ t.moment(d.date) }}</strong>{% if d.number %} <span class="text-caption">{{ t('day_n', n=d.number | string) }}</span>{% endif %}</p>
+      {% for e in d.entries %}
+      <p class="line" data-key="{{ e.key }}"><i class="mark-{{ e.mark or 'hotel' }}">{{ m.icon(icons[e.mark or 'hotel']) }}</i><span>{% if e.time %}<span class="num">{{ e.time }}</span> {% endif %}{{ e.title }}{% if t.on_day(e) %} <span class="text-caption">{{ t.on_day(e) }}</span>{% endif %}</span></p>
+      {% else %}<p class="text-caption">{{ t('calendar_nothing') }}</p>{% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  <div id="day-tip" role="tooltip" hidden></div>
+</section>
+{% endif %}
