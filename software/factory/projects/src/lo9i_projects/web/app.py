@@ -26,10 +26,9 @@ the other still listed. Below them, its GitHub repository's open pull requests. 
 app to work on it: it asks the user in its own dialog, with the ticket's title and first lines, and briefs Claude
 Code with the ticket as background.
 
-The details card also has the project's files, a folder read as it's opened (files.py says what's shown): a click on
-one opens it in an editor (CodeMirror, static/editor.js; codemirror/ says how it's built) in the place of what's to
-the card's left until it's closed. Open in VS Code, beside the project's name, is a vscode:// link the browser hands
-to VS Code on the computer it runs on.
+The details card also has Files, which asks lo9i's web app to show the project's folder in its own folder panel, a tree
+and an editor drawn over this page (a lo9i:open-folder message, base.html; lo9i's docs/page-folder.md), and Open in VS
+Code, a vscode:// link the browser hands to VS Code on the computer it runs on.
 
 A project can be linked to its GitHub repository (read from a github.com remote when empty) and its Jira project;
 the details link to the repository's issues and, when the Jira site is known, the Jira project. The Jira plugin's site
@@ -49,13 +48,13 @@ from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import quote, urlencode, urlsplit
 
-from fastapi import Body, Depends, FastAPI, Form, Request
+from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
-from .. import files, folders, git, store, tickets
+from .. import folders, git, store, tickets
 from .texts import Words, language
 
 HERE = Path(__file__).parent
@@ -141,7 +140,6 @@ def get_conn() -> Iterator[sqlite3.Connection]:
 
 Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
 Text = Annotated[str, Form()]
-Field = Annotated[str, Body()]
 
 
 def _words(request: Request) -> Words:
@@ -388,24 +386,6 @@ def _feedback_route(app: FastAPI) -> None:
         return JSONResponse({"text": text[:TICKET_TEXT_MAX]})
 
 
-def _file_routes(app: FastAPI) -> None:
-    @app.get("/files", response_class=HTMLResponse)
-    def folder(request: Request, conn: Conn, p: str, path: str = "") -> HTMLResponse:
-        """A folder of the project's, one level (its own without `path`): read each time it's opened."""
-        project = store.get(conn, p)
-        return _render(request, "_files.html", project=project, entries=files.entries(project["path"], path))
-
-    @app.get("/file")
-    def read_file(conn: Conn, p: str, path: str) -> Response:
-        return JSONResponse(files.read(store.get(conn, p)["path"], path))
-
-    # JSON, not a form: a form's text comes with its line endings changed.
-    @app.post("/file")
-    def write_file(conn: Conn, p: Field, path: Field, text: Field, version: Field) -> Response:
-        """Saves a file read as `version`; 409, with nothing saved, when it changed since."""
-        return JSONResponse({"version": files.write(store.get(conn, p)["path"], path, text, version)})
-
-
 def _routes(app: FastAPI) -> None:
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, conn: Conn, p: str = "") -> HTMLResponse:
@@ -611,11 +591,6 @@ def create_app() -> FastAPI:
             return Response(_words(request)("gone"), status_code=404, media_type="text/plain")
         return Response(str(exc), status_code=400, media_type="text/plain")
 
-    # A file that can't be shown or saved: why, as plain text (static/editor.js).
-    @app.exception_handler(files.FileError)
-    async def file_error(request: Request, exc: files.FileError) -> Response:
-        return Response(_words(request)(exc.key), status_code=exc.status, media_type="text/plain")
-
     # The app's language comes in the first address only (?lang=es); kept for the requests after it.
     @app.middleware("http")
     async def keep_language(request: Request, call_next: Any) -> Response:
@@ -631,7 +606,6 @@ def create_app() -> FastAPI:
     _routes(app)
     _detail_routes(app)
     _feedback_route(app)
-    _file_routes(app)
     return app
 
 

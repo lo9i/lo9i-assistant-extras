@@ -19,7 +19,6 @@
   </div>
 </header>
 <section class="screen">
-  {% include "_editor.html" %}
   <div class="stack">
     {% set loaded = False %}{% include "_tickets.html" %}
     {% if project.github_repo %}{% with scope = 'mine' %}{% include "_prs.html" %}{% endwith %}{% endif %}

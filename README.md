@@ -228,8 +228,8 @@ newer version later.
   edits and removes them (removing one only forgets it; its files stay), and reads a project's git state: its branch,
   how far ahead or behind its upstream, uncommitted changes and the last commit. "Work on <project>" shows that state
   and hands the coding to Claude Code in the project's folder, in a conversation of its own. Its tools and a skill. On
-  its **Projects** page, a project's details have its files, to edit in a small code editor
-  ([CodeMirror](https://codemirror.net), MIT, included), and a button that opens its folder in VS Code.
+  its **Projects** page, a project's details have buttons that show its files in lo9i's own folder panel, to browse and edit,
+  and open its folder in VS Code.
 - **browser** (`web/browser/browser`): a browser of the assistant's own, with a profile apart from yours that keeps
   what you sign in to, so it reads pages only your account sees (your YouTube home, a site's account page), scheduled
   jobs too. It runs without a window; to sign in to a site, ask the assistant to show its window, sign in there and

@@ -12,7 +12,6 @@
   {# lo9i's own, at its root and not versioned: lo9i serves it to every page (its docs/ask-card.md). #}
   <script src="/_lo9i/ask-card.js" defer></script>
   <script src="{{ asset('ask.js') }}" defer></script>
-  <script src="{{ asset('editor.js') }}" defer></script>
 </head>
 {# No brand of its own: lo9i's sidebar names the page. #}
 <body>
@@ -20,8 +19,7 @@
     <div id="toast" class="banner" hidden></div>
     {% block content %}{% endblock %}
   </main>
-  {# Where Open in VS Code's vscode:// link goes: the browser asks to open it over the page, which stays as it is. In the
-     page's own frame it would ask to leave unsaved changes (static/editor.js), though nothing is left. #}
+  {# Where Open in VS Code's vscode:// link goes: the browser asks to open it over the page, which stays as it is. #}
   <iframe name="vscode" hidden></iframe>
   <script>
     function toast(text) {
@@ -38,6 +36,12 @@
     function workOn(button) {
       if (window.parent === window) return toast({{ t('work_outside') | tojson }});
       window.parent.postMessage({ type: "lo9i:hand-to-agent", command: "claude", folder: button.dataset.folder }, "*");
+    }
+    // Files: lo9i's web app, this page's frame, shows the project's folder in its folder panel, over this page (lo9i's
+    // docs/page-folder.md).
+    function openFiles(button) {
+      if (window.parent === window) return toast({{ t('files_outside') | tojson }});
+      window.parent.postMessage({ type: "lo9i:open-folder", folder: button.dataset.folder }, "*");
     }
     // A ticket of a project's page (_tickets.html): its text is read through lo9i, then lo9i's web app is asked to work
     // on it (lo9i's clients/web lib/pages.ts, HAND_TO_AGENT with a ticket). The web app asks the user in its own

@@ -6,6 +6,7 @@
 <section class="details card" id="detail" data-project="{{ p.name }}">
   <header>
     <h2 class="text-heading">{{ p.name }}</h2>
+    <button class="small" data-folder="{{ p.path }}" title="{{ t('files_hint') }}" onclick="openFiles(this)">{{ t('files') }}</button>
     <a class="button small" href="{{ vscode_link(p.path) }}" target="vscode" title="{{ t('vscode_hint') }}">{{ t('vscode') }}</a>
   </header>
   {% if p.description %}<p class="text-label">{{ p.description }}</p>{% endif %}
@@ -73,19 +74,6 @@
       </div>
     </div>
   </div>
-  {% endif %}
-  {# Its files (_files.html): open on its own page, folded on Projects, whose card has the actions too. #}
-  {% set root = {"p": p.name, "path": ""} | tojson %}
-  {% if details_page %}
-  <div class="part">
-    <h3 class="micro-label">{{ t('files') }}</h3>
-    <ul class="files" hx-get="files" hx-vals='{{ root }}' hx-trigger="load"></ul>
-  </div>
-  {% else %}
-  <details class="part" hx-get="files" hx-vals='{{ root }}' hx-trigger="toggle[target.open]" hx-target="find ul">
-    <summary class="micro-label">{{ t('files') }}</summary>
-    <ul class="files"></ul>
-  </details>
   {% endif %}
 </section>
 {% else %}

@@ -6,7 +6,7 @@ from conftest import run
 from fastapi.testclient import TestClient
 
 from lo9i_projects import store, tickets
-from lo9i_projects.web.app import LANG_COOKIE, breakable, create_app, home_relative, jira_site
+from lo9i_projects.web.app import LANG_COOKIE, breakable, create_app, home_relative, jira_site, vscode_link
 from lo9i_projects.web.texts import Words
 
 
@@ -186,6 +186,23 @@ def test_the_forms_have_a_label_per_field_in_order_in_both_languages(client, hom
         text = client.get(path).text
         for english in ("Change", "Cancel", "Save", "Description", "Folder", "Name", "Choose", "optional", "Remove"):
             assert not re.search(rf">\s*\(?{english}\b", text), (path, english)
+
+
+def test_the_language_lasts_without_cookies_which_lo9i_doesnt_pass_on(client):
+    client.get("/", params={"lang": "es"})
+    client.cookies.clear()
+    assert '<html lang="es">' in client.get("/").text
+
+
+def test_the_details_open_the_files_in_lo9i_and_the_folder_in_vs_code(client, repo):
+    client.post("/new", data={"name": "App", "path": str(repo)})
+    folder = str(repo.resolve())
+    for place, params in (("/", {}), ("/details", {"p": "App"})):
+        page = client.get(place, params=params).text
+        assert re.search(rf'<button[^>]*data-folder="{re.escape(folder)}"[^>]*onclick="openFiles\(this\)">Files<', page)
+        assert '{ type: "lo9i:open-folder", folder: button.dataset.folder }' in page
+        assert f'href="{vscode_link(folder)}" target="vscode"' in page and '<iframe name="vscode" hidden>' in page
+    assert vscode_link("/Users/me/my app#1") == "vscode://file/Users/me/my%20app%231"
 
 
 def test_removing_only_forgets_the_project(client, db, repo):

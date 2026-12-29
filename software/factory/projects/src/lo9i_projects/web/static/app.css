@@ -31,12 +31,6 @@
   --color-action-primary: #ffffff;
   --color-action-on-primary: #0a0a0a;
   --color-tint: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
-  /* The editor's (codemirror/entry.js). */
-  --code-keyword: #c4a7ff;
-  --code-string: #8fd6a4;
-  --code-number: #f2b880;
-  --code-name: #8cc8ff;
-  --code-type: #7fdbd4;
   --surface-glass-bg: rgba(26, 25, 27, 0.58);
   --surface-glass-border: rgba(255, 255, 255, 0.08);
   --surface-modal-bg: rgba(26, 25, 27, 0.85);
@@ -58,11 +52,6 @@
   --color-warn: #ca8a04;
   --color-danger: #dc2626;
   --color-action-primary: #0f172a;
-  --code-keyword: #7c3aed;
-  --code-string: #15803d;
-  --code-number: #b45309;
-  --code-name: #1d4ed8;
-  --code-type: #0f766e;
   --color-action-on-primary: #ffffff;
   --surface-glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0) 100%), color-mix(in srgb, var(--color-bg-card) 68%, transparent);
   --surface-glass-border: var(--color-border);
@@ -487,26 +476,5 @@ dialog.modal::backdrop { background: color-mix(in srgb, #000 45%, transparent); 
   .field-rows label { margin-top: 8px; }
 }
 
-/* A project's files, in its details (_files.html): a row each, a folder's own under it. */
+/* The project's name, then Files and Open in VS Code beside it. */
 .details > header:has(.button) { justify-content: flex-start; }
-summary { cursor: pointer; }
-ul.files { list-style: none; margin: 0; padding: 0; min-width: 0; font-size: var(--font-size-xs); }
-ul.files ul.files { margin-left: 5px; padding-left: 9px; border-left: 1px solid var(--color-divider); }
-.files summary, .files .file { display: block; width: 100%; padding: 3px 6px; border-radius: 6px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.files summary::before { content: "›"; display: inline-block; width: 12px; color: var(--color-text-faint); transition: transform 0.12s ease; }
-.files details[open] > summary::before { transform: rotate(90deg); }
-.files summary::-webkit-details-marker { display: none; }
-.files .file { border: 0; background: none; padding-left: 18px; font: inherit; text-align: left; color: var(--color-text-muted); }
-.files summary:hover, .files .file:hover { background: var(--color-tint); color: var(--color-text-primary); }
-.files .file[aria-current] { background: color-mix(in srgb, var(--color-text-primary) 8%, transparent); color: var(--color-text-primary); }
-.files > li.text-caption { padding: 3px 6px; }
-
-/* The editor (_editor.html): the height of the screen, in the place of the other cards while a file's open. */
-.screen:has(> #editor:not([hidden])) > :is(.stack, .table-card:not(#editor)) { display: none; }
-#editor { height: 100%; }
-#editor .toolbar { flex-wrap: nowrap; padding: 10px 16px; min-height: 0; }
-#editor .toolbar h2 { min-width: 0; font-size: var(--font-size-xs); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#editor .toolbar .buttons { flex: none; }
-#editor .note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 16px; background: color-mix(in srgb, var(--color-warn) 9%, transparent); }
-#editor .code { flex: 1; min-height: 0; margin: 0; }
-@media (max-width: 900px) { #editor { height: 80dvh; } }
