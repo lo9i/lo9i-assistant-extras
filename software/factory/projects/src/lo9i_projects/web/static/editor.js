@@ -83,7 +83,8 @@ const editor = (() => {
         const why = document.createElement("p");
         why.className = "empty pad";
         why.textContent = found;
-        return show({ project, path }, why);
+        show({ project, path }, why);
+        return card.scrollIntoView({ block: "nearest" });
       }
       show({ project, path, version: found.version });
       open.view = createEditor({
@@ -97,6 +98,8 @@ const editor = (() => {
         onSave: save,
       });
       open.view.focus();
+      // Stacked on a narrow page the editor sits above the tree the file was clicked in: bring it into sight.
+      card.scrollIntoView({ block: "nearest" });
     } catch {
       if (turn === asked) toast(words.error);
     }
