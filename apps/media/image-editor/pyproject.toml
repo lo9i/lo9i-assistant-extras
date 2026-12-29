@@ -23,6 +23,8 @@ image-editor-web = "image_editor.web.app:main"
 
 [dependency-groups]
 dev = [
+    # The page's own tests (tests/test_page.py), in the Chromium it has on this computer.
+    "playwright>=1.64",
     "pytest>=8",
     "pyyaml>=6",
 ]

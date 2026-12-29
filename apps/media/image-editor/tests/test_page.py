@@ -1,0 +1,256 @@
+"""The page's scripts in a real browser: selecting, and what's done with a selection. Skipped without Playwright's
+Chromium (uv run playwright install chromium)."""
+
+import io
+import socket
+import threading
+import time
+
+import pytest
+import uvicorn
+from conftest import encoded, picture
+from PIL import Image
+from playwright.sync_api import Error, sync_playwright
+
+from image_editor import db, library
+from image_editor.web.app import create_app
+
+BLUE, WHITE, NOTHING = (0, 0, 255, 255), (255, 255, 255, 255), (0, 0, 0, 0)
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch()
+        except Error as e:
+            pytest.skip(f"no Chromium: {e.message.splitlines()[0]}")
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def address():
+    sock = socket.create_server(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(create_app(), log_level="warning"))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.01)
+    yield f"http://127.0.0.1:{sock.getsockname()[1]}"
+    server.should_exit = True
+    thread.join(5)
+
+
+class Page:
+    """The page with an image open, whose places are in the image's own pixels."""
+
+    def __init__(self, page):
+        self.page = page
+        self.key = page.keyboard.press
+
+    def do(self, name):
+        self.page.click(f"[data-action={name}]")
+
+    def drag(self, start, end, drop=True):
+        box = self.page.locator("#picture").bounding_box()
+        scale = box["width"] / self.size[0]
+        (x, y), (to_x, to_y) = ((box["x"] + px * scale, box["y"] + py * scale) for px, py in (start, end))
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+        self.page.mouse.move((x + to_x) / 2, (y + to_y) / 2)
+        self.page.mouse.move(to_x, to_y)
+        if drop:
+            self.page.mouse.up()
+
+    @property
+    def size(self):
+        return tuple(self.page.evaluate("[document.getElementById('picture').width, document.getElementById('picture').height]"))
+
+    def at(self, x, y):
+        read = "([x, y]) => [...document.getElementById('picture').getContext('2d').getImageData(x, y, 1, 1).data]"
+        return tuple(self.page.evaluate(read, [x, y]))
+
+    @property
+    def selection(self):
+        """Its left, top, width and height, or None."""
+        box = self.page.locator("#marquee").bounding_box()
+        if box is None:
+            return None
+        whole = self.page.locator("#picture").bounding_box()
+        scale = whole["width"] / self.size[0]
+        edges = (box["x"] - whole["x"], box["y"] - whole["y"], box["width"], box["height"])
+        return tuple(round(edge / scale) for edge in edges)
+
+
+@pytest.fixture
+def opened(browser, address, conn):
+    """Opens a picture, 200x100 with its top left quarter blue, in a format."""
+    context = browser.new_context(viewport={"width": 1300, "height": 800})
+    failed = []
+
+    def open_as(format="PNG") -> Page:
+        item = library.add(conn, encoded(picture(), format), "a")
+        page = context.new_page()
+        page.on("pageerror", lambda e: failed.append(str(e)))
+        page.goto(f"{address}/{item.page_path}")
+        page.wait_for_selector("#workspace", state="visible")
+        page.click("[data-tool=select]")
+        return Page(page)
+
+    yield open_as
+    context.close()
+    assert failed == []
+
+
+def test_a_selection_is_drawn_resized_and_taken_off(opened):
+    on = opened()
+    assert not on.page.is_visible("[data-action=crop]")
+    on.drag((20, 10), (80, 40))
+    assert on.selection == (20, 10, 60, 30) and on.page.is_visible("[data-action=crop]")
+    on.drag((80, 40), (120, 70))
+    on.drag((20, 40), (10, 40))
+    assert on.selection == (10, 10, 110, 60)
+    # Nothing was changed by it.
+    assert on.page.is_disabled("#save")
+    on.key("Escape")
+    assert on.selection is None
+    on.drag((20, 10), (80, 40))
+    on.drag((150, 80), (150, 80))
+    assert on.selection is None
+
+
+@pytest.mark.parametrize(("format", "hole"), [("PNG", NOTHING), ("WEBP", NOTHING), ("BMP", WHITE)])
+def test_moving_leaves_a_hole_and_each_drop_is_a_step(opened, format, hole):
+    on = opened(format)
+    on.drag((20, 10), (60, 40))
+    on.drag((40, 25), (140, 75))
+    assert on.selection == (120, 60, 40, 30)
+    assert on.at(40, 25) == hole
+    assert on.at(140, 75)[2] > 250 and on.at(140, 75)[0] < 10
+    # Moved again, what it was dropped on is as it was.
+    on.drag((140, 75), (140, 25))
+    assert on.at(140, 75) == WHITE or format == "WEBP"
+    assert on.at(140, 25)[0] < 10
+    on.key("ControlOrMeta+z")
+    assert on.at(140, 75)[0] < 10 and on.selection is None
+    on.key("ControlOrMeta+z")
+    assert on.at(40, 25)[2] > 250 and on.page.is_disabled("#save")
+    on.key("ControlOrMeta+Shift+z")
+    assert on.at(40, 25) == hole
+
+
+def test_escape_takes_back_a_move_on_its_way(opened):
+    on = opened()
+    on.drag((20, 10), (60, 40))
+    on.drag((40, 25), (140, 75), drop=False)
+    assert on.at(40, 25) == NOTHING
+    on.key("Escape")
+    on.page.mouse.up()
+    assert on.at(40, 25) == BLUE and on.selection is None and on.page.is_disabled("#save")
+
+
+def test_cropping_to_the_selection(opened):
+    on = opened()
+    on.drag((50, 20), (150, 80))
+    on.do("crop")
+    assert on.size == (100, 60) and on.selection is None
+    assert (on.at(10, 10), on.at(90, 50)) == (BLUE, WHITE)
+    on.do("undo")
+    assert on.size == (200, 100)
+
+
+def test_turning_only_the_selection(opened):
+    on = opened()
+    on.drag((80, 40), (140, 60))
+    on.do("rotate_right")
+    assert on.size == (200, 100) and on.selection == (100, 20, 20, 60)
+    # Its blue corner went to its top right.
+    assert (on.at(118, 22), on.at(102, 22), on.at(85, 45), on.at(10, 10)) == (BLUE, WHITE, NOTHING, BLUE)
+    on.do("undo")
+    on.key("ControlOrMeta+a")
+    on.do("flip_h")
+    assert on.at(190, 10) == BLUE and on.at(10, 10) == WHITE
+    # Without one, the whole image.
+    on.key("Escape")
+    on.do("rotate_right")
+    assert on.size == (100, 200)
+
+
+def test_copying_cutting_deleting_and_pasting(opened):
+    on = opened()
+    on.drag((10, 10), (50, 40))
+    on.key("ControlOrMeta+c")
+    assert on.page.is_disabled("#save")
+    on.key("ControlOrMeta+v")
+    # In the middle, selected, to be moved.
+    assert on.selection == (80, 35, 40, 30) and on.at(115, 60) == BLUE and on.at(20, 20) == BLUE
+    on.drag((100, 50), (170, 80))
+    assert on.at(170, 80) == BLUE and on.at(115, 60) == WHITE
+    on.key("Delete")
+    assert on.at(170, 80) == WHITE and on.selection is None
+    on.drag((10, 10), (50, 40))
+    on.key("ControlOrMeta+x")
+    assert on.at(20, 20) == NOTHING
+    on.do("paste")
+    assert on.at(115, 60) == BLUE
+    on.key("Escape")
+    on.key("ControlOrMeta+a")
+    on.key("Backspace")
+    assert on.at(150, 80) == NOTHING
+    on.key("ControlOrMeta+z")
+    assert on.at(150, 80) == WHITE
+
+
+def test_pasted_pixels_are_scaled_by_their_handles(opened):
+    on = opened()
+    on.drag((10, 10), (50, 40))
+    on.do("copy")
+    on.do("paste")
+    on.drag((120, 65), (160, 95))
+    assert on.selection == (80, 35, 80, 60) and on.at(155, 90) == BLUE
+    on.do("undo")
+    assert on.at(155, 90) == WHITE
+
+
+def test_an_image_from_another_app_is_pasted_on_the_open_one(opened):
+    on = opened()
+    on.drag((10, 10), (50, 40))
+    on.do("copy")
+    red = list(encoded(Image.new("RGB", (400, 400), "red")))
+    # What the browser gives when another app copied last.
+    on.page.evaluate(
+        """(bytes) => {
+          const data = new DataTransfer();
+          data.items.add(new File([new Uint8Array(bytes)], "image.png", { type: "image/png" }));
+          document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true }));
+        }""",
+        red,
+    )
+    on.page.wait_for_selector("#marquee")
+    on.page.wait_for_function("document.getElementById('save').disabled === false")
+    # It fits in the image.
+    assert on.selection == (50, 0, 100, 100) and on.at(100, 50) == (255, 0, 0, 255)
+
+
+def test_a_moved_selection_is_saved(opened, conn):
+    on = opened()
+    on.drag((20, 10), (60, 40))
+    on.drag((40, 25), (140, 75))
+    on.page.click("#save")
+    on.page.wait_for_selector("#toast")
+    version = library.get(db.connect(), 1).latest
+    saved = Image.open(io.BytesIO(version.path.read_bytes()))
+    assert (version.number, version.format) == (2, "PNG")
+    assert (saved.getpixel((40, 25)), saved.getpixel((140, 75))) == (NOTHING, BLUE)
+
+
+def test_on_a_phone_the_toolbar_keeps_its_height(opened):
+    on = opened()
+    on.page.set_viewport_size({"width": 390, "height": 800})
+    on.page.wait_for_timeout(100)
+    tools = on.page.locator(".tools")
+    before = tools.bounding_box()["height"]
+    on.drag((20, 10), (150, 80))
+    assert on.page.is_visible("[data-action=crop]") and tools.bounding_box()["height"] == before
+    assert on.page.evaluate("document.documentElement.scrollWidth") <= 390

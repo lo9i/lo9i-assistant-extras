@@ -60,8 +60,8 @@ newer version later.
   draw circles, rectangles, arrows and text on them, blur or pixelate a part, and take the background away. Send the
   assistant an image and ask; the result comes back in the conversation and is kept in a library, a version for each
   edit, without changing your file. An **Image editor** page in the web app, in English and Spanish, has that library
-  and an editor to do it by hand (pencil, shapes, text, eraser, blur, crop, undo), with lo9i's Ask card to ask about the
-  open image, and a skill. The background is taken away on your computer by
+  and an editor to do it by hand (select to crop, move, copy and paste; pencil, shapes, text, eraser, blur, undo), with
+  lo9i's Ask card to ask about the open image, and a skill. The background is taken away on your computer by
   [U²-Net](https://github.com/xuebinqin/U-2-Net) (Apache-2.0), downloaded the first time (176 MB, counted in lo9i's Disk
   use); that tool doesn't work on Macs with an Intel processor. Its text is drawn in [Inter](https://rsms.me/inter/)
   (OFL, included).
@@ -227,7 +227,9 @@ newer version later.
   `origin` when you don't give one), a description and the host it deploys to. The assistant adds, lists, finds,
   edits and removes them (removing one only forgets it; its files stay), and reads a project's git state: its branch,
   how far ahead or behind its upstream, uncommitted changes and the last commit. "Work on <project>" shows that state
-  and hands the coding to Claude Code in the project's folder, in a conversation of its own. Its tools and a skill.
+  and hands the coding to Claude Code in the project's folder, in a conversation of its own. Its tools and a skill. On
+  its **Projects** page, a project's details have its files, to edit in a small code editor
+  ([CodeMirror](https://codemirror.net), MIT, included), and a button that opens its folder in VS Code.
 - **browser** (`web/browser/browser`): a browser of the assistant's own, with a profile apart from yours that keeps
   what you sign in to, so it reads pages only your account sees (your YouTube home, a site's account page), scheduled
   jobs too. It runs without a window; to sign in to a site, ask the assistant to show its window, sign in there and

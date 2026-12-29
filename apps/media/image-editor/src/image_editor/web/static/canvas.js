@@ -1,9 +1,9 @@
 // The editor's canvas: the open image, drawn on by hand. One canvas has the image, in its own pixels; another over it
 // shows what's being dragged until it's let go. What each step leaves is kept, to undo it.
 //
-//   const editor = new Editor({ picture, overlay, paper, stage, typing }, onchange);
+//   const editor = new Editor({ picture, overlay, marquee, paper, stage, typing }, onchange);
 //   editor.load(image);          an <img> or another canvas
-//   editor.tool = "arrow";       pencil, line, arrow, rectangle, ellipse, text, eraser, blur, pixelate, crop
+//   editor.tool = "arrow";       select, pencil, line, arrow, rectangle, ellipse, text, eraser, blur, pixelate
 //   editor.color, editor.stroke, editor.fontSize
 class Editor {
   // How many steps can be undone, and how many pixels they may take together (4 bytes each).
@@ -25,15 +25,22 @@ class Editor {
   color = "#0a84ff";
   stroke = 4;
   fontSize = 32;
+  // What's left where the selection was taken from; null leaves it transparent.
+  background = null;
 
   constructor(parts, onchange) {
     this.#parts = parts;
     this.#onchange = onchange;
-    const { overlay, stage, typing } = parts;
+    const { overlay, marquee, stage, typing } = parts;
     overlay.addEventListener("pointerdown", (e) => this.#down(e));
-    overlay.addEventListener("pointermove", (e) => this.#move(e));
-    overlay.addEventListener("pointerup", (e) => this.#up(e));
-    overlay.addEventListener("pointercancel", () => this.cancel());
+    marquee.addEventListener("pointerdown", (e) => this.#grab(e));
+    for (const each of [overlay, marquee]) {
+      each.addEventListener("pointermove", (e) => this.#move(e));
+      each.addEventListener("pointerup", (e) => this.#up(e));
+      each.addEventListener("pointercancel", () => this.cancel());
+    }
+    // Around the image, a click takes the selection off too.
+    stage.addEventListener("pointerdown", (e) => e.target === stage && this.cancel());
     typing.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.isComposing) this.write();
       else if (e.key === "Escape") this.#stopTyping();
@@ -156,33 +163,45 @@ class Editor {
     const scale = Math.min(1, wide / this.width, high / this.height);
     paper.style.width = `${Math.max(1, this.width * scale)}px`;
     paper.style.height = `${Math.max(1, this.height * scale)}px`;
+    this.#mark();
   }
 
   // --- The whole image ---
 
+  // The selection, when there's one, or the whole image.
   rotate(right) {
-    this.#turn(this.height, this.width, (ctx) => {
-      ctx.translate(right ? this.height : 0, right ? 0 : this.width);
+    this.#turn(true, (ctx, width, height) => {
+      ctx.translate(right ? height : 0, right ? 0 : width);
       ctx.rotate(right ? Math.PI / 2 : -Math.PI / 2);
     });
   }
 
   flip(horizontal) {
-    this.#turn(this.width, this.height, (ctx) => {
-      ctx.translate(horizontal ? this.width : 0, horizontal ? 0 : this.height);
+    this.#turn(false, (ctx, width, height) => {
+      ctx.translate(horizontal ? width : 0, horizontal ? 0 : height);
       ctx.scale(horizontal ? -1 : 1, horizontal ? 1 : -1);
     });
   }
 
-  #turn(width, height, transform) {
-    this.cancel();
-    const turned = document.createElement("canvas");
-    turned.width = width;
-    turned.height = height;
+  #turn(sideways, transform) {
+    this.write();
+    const area = this.#selection;
+    if (area) this.#lift();
+    const source = area?.pixels ?? this.canvas;
+    const turned = Editor.#blank(sideways ? source.height : source.width, sideways ? source.width : source.height);
     const ctx = turned.getContext("2d");
-    transform(ctx);
-    ctx.drawImage(this.canvas, 0, 0);
-    this.#replace(turned);
+    transform(ctx, source.width, source.height);
+    ctx.drawImage(source, 0, 0);
+    if (area) {
+      area.pixels = turned;
+      // Around its own middle.
+      if (sideways) {
+        const { x, y, width, height } = area;
+        Object.assign(area, { x: Math.round(x + (width - height) / 2), y: Math.round(y + (height - width) / 2), width: height, height: width });
+        this.#reachable(area);
+      }
+      this.#place();
+    } else this.#replace(turned);
     this.#keep();
   }
 
@@ -197,34 +216,185 @@ class Editor {
     this.#keep();
   }
 
-  // The region picked with the crop tool.
+  // Whatever is half done: a drag, the text being typed (which is written), the selection (which stays where it is).
+  cancel() {
+    this.write();
+    const drag = this.#drag;
+    this.#drag = null;
+    if (drag?.painting || drag?.grip) this.#show(this.step);
+    this.#clear();
+    this.#select(null);
+  }
+
+  #show(source) {
+    const ctx = this.canvas.getContext("2d");
+    ctx.clearRect(0, 0, this.width, this.height);
+    ctx.drawImage(source, 0, 0);
+    return ctx;
+  }
+
+  static #blank(width, height) {
+    return Object.assign(document.createElement("canvas"), { width, height });
+  }
+
+  #part({ x, y, width, height }) {
+    const part = Editor.#blank(width, height);
+    part.getContext("2d").drawImage(this.canvas, -x, -y);
+    return part;
+  }
+
+  // --- The selection ---
+  //
+  // Where it is, in the image's pixels: { x, y, width, height }. Once it's moved, turned or pasted it also has its own
+  // `pixels`, and `under`, the image without them: each drop draws both again and is a step, so moving it again leaves
+  // what it was dropped on as it was, and making it larger doesn't blur what was made smaller.
+
+  selectAll() {
+    this.tool = "select";
+    this.#select({ x: 0, y: 0, width: this.width, height: this.height });
+  }
+
+  #select(area) {
+    const had = this.#selection;
+    this.#selection = area;
+    this.#mark();
+    if (had || area) this.#onchange();
+  }
+
+  // Its edge and handles, over the image and as thick at any size of it (editor.html's #marquee).
+  #mark() {
+    const { marquee, overlay } = this.#parts;
+    const area = this.#selection;
+    marquee.hidden = !area;
+    if (!area) return;
+    const percent = (value, of) => `${(value / of) * 100}%`;
+    marquee.style.left = percent(area.x, this.width);
+    marquee.style.top = percent(area.y, this.height);
+    marquee.style.width = percent(area.width, this.width);
+    marquee.style.height = percent(area.height, this.height);
+    // A small one keeps room between its handles to be moved.
+    marquee.classList.toggle("is-small", (Math.min(area.width, area.height) * overlay.clientWidth) / this.width < 48);
+  }
+
+  // Takes its pixels off the image.
+  #lift() {
+    const area = this.#selection;
+    if (area.pixels) return;
+    area.pixels = this.#part(area);
+    area.under = Editor.copy(this.canvas);
+    this.#empty(area.under, area);
+  }
+
+  // What's left where pixels were taken: nothing, or the background's color.
+  #empty(canvas, { x, y, width, height }) {
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(x, y, width, height);
+    if (!this.background) return;
+    ctx.fillStyle = this.background;
+    ctx.fillRect(x, y, width, height);
+  }
+
+  #place() {
+    const { pixels, under, x, y, width, height } = this.#selection;
+    const ctx = this.#show(under);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(pixels, x, y, width, height);
+    this.#mark();
+  }
+
+  // Never moved all the way out of the image, where it couldn't be picked again.
+  #reachable(area) {
+    const least = Math.ceil((16 * this.width) / this.#parts.overlay.clientWidth);
+    const within = (at, long, most) => Math.min(Math.max(at, Math.min(least, long) - long), most - Math.min(least, long, most));
+    area.x = within(area.x, area.width, this.width);
+    area.y = within(area.y, area.height, this.height);
+  }
+
+  #grab(e) {
+    if (e.button !== 0 || this.#drag || !this.#selection) return;
+    e.preventDefault();
+    this.#parts.marquee.setPointerCapture(e.pointerId);
+    const { x, y, width, height } = this.#selection;
+    this.#drag = { grip: e.target.dataset.grip ?? "move", from: this.#point(e), start: { x, y, width, height }, pointer: e.pointerId };
+  }
+
+  // Moved, or resized by a handle (n, se...): what's picked, or, once it has pixels of its own, their size.
+  #pull({ grip, from, start }, point, shift) {
+    const area = this.#selection;
+    const [dx, dy] = [Math.round(point.x - from.x), Math.round(point.y - from.y)];
+    if (grip === "move") {
+      if (!area.pixels && !dx && !dy) return;
+      this.#lift();
+      Object.assign(area, { x: start.x + dx, y: start.y + dy });
+      this.#reachable(area);
+      return this.#place();
+    }
+    let [left, top, right, bottom] = [start.x, start.y, start.x + start.width, start.y + start.height];
+    if (grip.includes("w")) left = Math.min(left + dx, right - 1);
+    if (grip.includes("e")) right = Math.max(right + dx, left + 1);
+    if (grip.includes("n")) top = Math.min(top + dy, bottom - 1);
+    if (grip.includes("s")) bottom = Math.max(bottom + dy, top + 1);
+    if (!area.pixels) {
+      [left, top] = [Math.max(left, 0), Math.max(top, 0)];
+      [right, bottom] = [Math.min(right, this.width), Math.min(bottom, this.height)];
+    } else if (shift && grip.length === 2) {
+      // In proportion, from the corner across.
+      const by = Math.max((right - left) / start.width, (bottom - top) / start.height);
+      const [width, height] = [Math.max(1, Math.round(start.width * by)), Math.max(1, Math.round(start.height * by))];
+      if (grip.includes("w")) left = right - width;
+      else right = left + width;
+      if (grip.includes("n")) top = bottom - height;
+      else bottom = top + height;
+    }
+    Object.assign(area, { x: left, y: top, width: right - left, height: bottom - top });
+    if (!area.pixels) return this.#mark();
+    this.#reachable(area);
+    this.#place();
+  }
+
+  #drop({ start }) {
+    const area = this.#selection;
+    if (area.pixels && ["x", "y", "width", "height"].some((key) => area[key] !== start[key])) this.#keep();
+  }
+
+  // The image becomes what's selected of it.
   crop() {
     const area = this.#selection;
     if (!area) return;
+    const part = this.#part(this.#area({ from: area, to: { x: area.x + area.width, y: area.y + area.height } }));
     this.cancel();
-    const part = document.createElement("canvas");
-    part.width = area.width;
-    part.height = area.height;
-    part.getContext("2d").drawImage(this.canvas, -area.x, -area.y);
     this.#replace(part);
     this.#keep();
   }
 
-  // Whatever is half done: a drag, the text being typed (which is written), the region to crop.
-  cancel() {
-    this.write();
-    const painting = this.#drag?.painting;
-    this.#drag = null;
-    if (painting) {
-      const ctx = this.canvas.getContext("2d");
-      ctx.clearRect(0, 0, this.width, this.height);
-      ctx.drawImage(this.step, 0, 0);
-    }
-    this.#clear();
-    if (this.#selection) {
-      this.#selection = null;
-      this.#onchange();
-    }
+  // A canvas with what's selected, as it shows; null without a selection.
+  copy() {
+    const area = this.#selection;
+    if (!area) return null;
+    return area.pixels ? Editor.copy(area.pixels, area.width, area.height) : this.#part(area);
+  }
+
+  // Empties what's selected; pixels that were moved or pasted are taken away, and what they were over stays.
+  remove() {
+    if (!this.#selection) return;
+    this.#lift();
+    const { under } = this.#selection;
+    this.cancel();
+    this.#show(under);
+    this.#keep();
+  }
+
+  // An <img>, a canvas or an ImageBitmap, in the middle, selected to be moved. One larger than the image comes in
+  // smaller, and its handles make it larger without losing anything.
+  paste(image) {
+    this.tool = "select";
+    const pixels = Editor.copy(image);
+    const scale = Math.min(1, this.width / pixels.width, this.height / pixels.height);
+    const [width, height] = [Math.max(1, Math.round(pixels.width * scale)), Math.max(1, Math.round(pixels.height * scale))];
+    const [x, y] = [Math.round((this.width - width) / 2), Math.round((this.height - height) / 2)];
+    this.#selection = { x, y, width, height, pixels, under: Editor.copy(this.canvas) };
+    this.#place();
+    this.#keep();
   }
 
   // --- Drawing ---
@@ -266,7 +436,13 @@ class Editor {
       }
       return;
     }
+    if (drag.grip) return this.#pull(drag, this.#point(e), e.shiftKey);
     drag.to = this.#held(drag.from, this.#point(e), e.shiftKey);
+    if (this.#tool === "select") {
+      const area = this.#area(drag);
+      this.#selection = area.width && area.height ? area : null;
+      return this.#mark();
+    }
     const ctx = this.#clear();
     if (this.#isRegion()) this.#showRegion(ctx, this.#area(drag));
     else this.#shape(ctx, drag.from, drag.to);
@@ -277,6 +453,8 @@ class Editor {
     if (!drag || e.pointerId !== drag.pointer) return;
     this.#drag = null;
     if (drag.painting) return this.#keep();
+    if (drag.grip) return this.#drop(drag);
+    if (this.#tool === "select") return this.#onchange();
     this.#clear();
     // A click, not a drag.
     if (Math.hypot(drag.to.x - drag.from.x, drag.to.y - drag.from.y) < 1) return;
@@ -286,17 +464,12 @@ class Editor {
     }
     const area = this.#area(drag);
     if (area.width < 1 || area.height < 1) return;
-    if (this.#tool === "crop") {
-      this.#selection = area;
-      this.#showRegion(this.#clear(), area);
-      return this.#onchange();
-    }
     this.#hide(area, this.#tool === "blur");
     this.#keep();
   }
 
   #isRegion() {
-    return ["blur", "pixelate", "crop"].includes(this.#tool);
+    return this.#tool === "blur" || this.#tool === "pixelate";
   }
 
   // With Shift, a square or a circle, and lines at every 45 degrees.
@@ -379,15 +552,10 @@ class Editor {
     ctx.fill();
   }
 
-  // The region being picked: the rest darker, and its edge in light and dark, to show on any image.
+  // The region being picked: its edge in light and dark, to show on any image.
   #showRegion(ctx, { x, y, width, height }) {
     const thin = Math.max(1, this.width / this.#parts.overlay.clientWidth);
     ctx.save();
-    if (this.#tool === "crop") {
-      ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
-      ctx.fillRect(0, 0, this.width, this.height);
-      ctx.clearRect(x, y, width, height);
-    }
     ctx.lineWidth = thin;
     ctx.strokeStyle = "#000000";
     ctx.strokeRect(x, y, width, height);
@@ -401,11 +569,7 @@ class Editor {
   // blur filter, which Safari lacks.
   #hide({ x, y, width, height }, blur) {
     const reach = Math.max(4, Math.min(width, height) * Editor.HIDDEN);
-    const part = document.createElement("canvas");
-    part.width = width;
-    part.height = height;
-    part.getContext("2d").drawImage(this.canvas, -x, -y);
-    let small = part;
+    let small = this.#part({ x, y, width, height });
     const [least, lowest] = [Math.max(1, Math.round(width / reach)), Math.max(1, Math.round(height / reach))];
     while (small.width > least || small.height > lowest)
       small = Editor.copy(small, Math.max(least, Math.ceil(small.width / 2)), Math.max(lowest, Math.ceil(small.height / 2)));

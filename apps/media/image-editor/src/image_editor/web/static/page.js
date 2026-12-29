@@ -170,6 +170,8 @@
         .reverse(),
     );
     $("version").value = version;
+    // As Paint leaves it: white, unless the file can have nothing there.
+    editor.background = ["PNG", "WEBP"].includes(shown().format) ? null : "#ffffff";
     drawState();
   }
 
@@ -215,10 +217,65 @@
     link.click();
   }
 
+  // --- Copying and pasting ---
+
+  // What was copied here last. The computer's clipboard gets a mark that says so, and the picture too where the
+  // browser lets a framed page write one (lo9i's frame gives no permission for it), so pasting tells what was copied
+  // last: this, or an image from another app.
+  const MARK = "application/x-lo9i-image-editor";
+  let clipboard = null;
+
+  function copy() {
+    const canvas = editor.copy();
+    if (!canvas) return;
+    const copied = (clipboard = { canvas, mark: crypto.randomUUID?.() ?? `${Date.now()}`, marked: false });
+    // The mark is given to the browser's own copy, which needs something selected to happen everywhere.
+    const field = Object.assign(document.createElement("textarea"), { value: " " });
+    const focused = document.activeElement;
+    document.body.append(field);
+    field.select();
+    field.addEventListener("copy", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.clipboardData.setData(MARK, copied.mark);
+      copied.marked = true;
+    });
+    document.execCommand("copy");
+    field.remove();
+    focused?.focus?.({ preventScroll: true });
+    try {
+      const picture = new Promise((done, failed) => canvas.toBlob((blob) => (blob ? done(blob) : failed()), "image/png"));
+      navigator.clipboard.write([new ClipboardItem({ "image/png": picture })]).catch(() => {});
+    } catch {
+      // Not in this browser: it's still pasted here.
+    }
+    drawState();
+  }
+
+  function cut() {
+    copy();
+    editor.remove();
+  }
+
+  // On the open image, to be moved; without one, it's added to the library.
+  async function paste(e) {
+    if (document.querySelector("dialog[open]") || e.target.matches?.("input[type=text]")) return;
+    const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+    const own = clipboard && (!clipboard.marked || e.clipboardData?.getData(MARK) === clipboard.mark);
+    if (!open) return file && upload(file);
+    if (own) return editor.paste(clipboard.canvas);
+    if (!file) return;
+    const image = open;
+    const picture = await createImageBitmap(file).catch(() => null);
+    if (!picture) throw new Error(words.error_unreadable);
+    if (open === image) editor.paste(picture);
+    picture.close();
+  }
+
   // --- The toolbar ---
 
   const editor = new Editor(
-    { picture: $("picture"), overlay: $("overlay"), paper: $("paper"), stage: $("stage"), typing: $("typing") },
+    { picture: $("picture"), overlay: $("overlay"), marquee: $("marquee"), paper: $("paper"), stage: $("stage"), typing: $("typing") },
     () => drawState(),
   );
   const tools = [...document.querySelectorAll("[data-tool]")];
@@ -232,10 +289,13 @@
     for (const button of tools) button.setAttribute("aria-pressed", String(button.dataset.tool === editor.tool));
     action("undo").disabled = !editor.canUndo;
     action("redo").disabled = !editor.canRedo;
-    // The region to crop, once picked, has its buttons where the color and the width are, which hiding a part or
-    // cropping don't use: the toolbar keeps its height.
-    $("options").hidden = ["blur", "pixelate", "crop"].includes(editor.tool);
-    $("cropping").hidden = !editor.selected;
+    // What can be done with a selection is where the color and the width are, which selecting doesn't use. Its room is
+    // kept until there's one, so the toolbar keeps its height and the image its place.
+    const selecting = editor.tool === "select";
+    $("options").hidden = selecting || ["blur", "pixelate"].includes(editor.tool);
+    $("selecting").hidden = !selecting;
+    $("selecting").classList.toggle("is-idle", !editor.selected);
+    action("paste").hidden = !clipboard;
     const file = shown();
     const size = `${editor.width} × ${editor.height} px`;
     $("facts").textContent = dirty ? size : [size, file.format, weight(file.bytes)].join(" · ");
@@ -258,6 +318,11 @@
     resize: () => resize(),
     undo: () => editor.undo(),
     redo: () => editor.redo(),
+    crop: () => editor.crop(),
+    copy: () => copy(),
+    cut: () => cut(),
+    paste: () => editor.paste(clipboard.canvas),
+    delete: () => editor.remove(),
   };
   for (const [name, run] of Object.entries(actions)) action(name).addEventListener("click", run);
 
@@ -268,8 +333,6 @@
     editor[editor.tool === "text" ? "fontSize" : "stroke"] = Number(e.target.value);
     $("stroke-value").textContent = `${e.target.value} px`;
   });
-  $("crop-apply").addEventListener("click", () => editor.crop());
-  $("crop-cancel").addEventListener("click", () => editor.cancel());
 
   async function resize() {
     editor.cancel();
@@ -315,19 +378,21 @@
     e.preventDefault();
     doing(upload)(e.dataTransfer.files[0]);
   });
-  addEventListener("paste", (e) => {
-    const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
-    if (file) doing(upload)(file);
-  });
+  addEventListener("paste", doing(paste));
 
   addEventListener("keydown", (e) => {
     if (!open || document.querySelector("dialog[open]")) return;
     const key = e.key.toLowerCase();
-    if ((e.metaKey || e.ctrlKey) && key === "s") doing(save)();
+    const command = e.metaKey || e.ctrlKey;
+    if (command && key === "s") doing(save)();
     else if (e.target.matches("input[type=text]")) return;
-    else if ((e.metaKey || e.ctrlKey) && key === "z") e.shiftKey ? editor.redo() : editor.undo();
+    else if (command && key === "z") e.shiftKey ? editor.redo() : editor.undo();
     else if (e.key === "Escape") editor.cancel();
-    else if (e.key === "Enter" && editor.selected && !e.target.matches("button, select")) editor.crop();
+    else if (command && key === "a") editor.selectAll();
+    else if (!editor.selected) return;
+    else if (command && key === "c") copy();
+    else if (command && key === "x") cut();
+    else if (e.key === "Delete" || e.key === "Backspace") editor.remove();
     else return;
     e.preventDefault();
   });
