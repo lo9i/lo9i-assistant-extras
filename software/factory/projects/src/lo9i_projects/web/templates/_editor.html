@@ -1,0 +1,26 @@
+{# The editor of a project's file (static/editor.js), in the place of the cards beside the details while one's open
+   (app.css). What it asks (unsaved changes, a file changed on disk) goes in its note. `find` are CodeMirror's words for
+   its search. #}
+{% set find = {
+  "Find": t('find'), "Replace": t('find_replace'), "next": t('find_next'), "previous": t('find_previous'),
+  "all": t('find_all'), "match case": t('find_case'), "regexp": t('find_regexp'), "by word": t('find_word'),
+  "replace": t('find_replace_one'), "replace all": t('find_replace_all'), "close": t('close'),
+  "Go to line": t('find_line'), "go": t('find_go'), "current match": t('find_current'), "on line": t('find_on_line'),
+  "replaced match on line $": t('find_replaced'), "replaced $ matches": t('find_replaced_all'),
+} %}
+{% set words = {
+  "error": t('error'), "keep": t('keep_editing'), "discard": t('discard'), "unsaved": t('unsaved'),
+  "reload": t('reload_file'), "find": find,
+} %}
+<section class="table-card card" id="editor" hidden data-bundle="{{ asset('codemirror.js') }}" data-words='{{ words | tojson }}'>
+  <header class="toolbar">
+    <h2 class="mono"></h2>
+    <div class="buttons">
+      <button class="ghost small" name="find">{{ t('find') }}</button>
+      <button class="ghost small" name="close">{{ t('close') }}</button>
+      <button class="primary small" name="save" disabled>{{ t('save') }}</button>
+    </div>
+  </header>
+  <div class="note" role="alert" hidden><span class="text-label"></span><div class="buttons"></div></div>
+  <div class="code"></div>
+</section>

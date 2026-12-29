@@ -12,6 +12,7 @@
   {# lo9i's own, at its root and not versioned: lo9i serves it to every page (its docs/ask-card.md). #}
   <script src="/_lo9i/ask-card.js" defer></script>
   <script src="{{ asset('ask.js') }}" defer></script>
+  <script src="{{ asset('editor.js') }}" defer></script>
 </head>
 {# No brand of its own: lo9i's sidebar names the page. #}
 <body>
@@ -19,6 +20,9 @@
     <div id="toast" class="banner" hidden></div>
     {% block content %}{% endblock %}
   </main>
+  {# Where Open in VS Code's vscode:// link goes: the browser asks to open it over the page, which stays as it is. In the
+     page's own frame it would ask to leave unsaved changes (static/editor.js), though nothing is left. #}
+  <iframe name="vscode" hidden></iframe>
   <script>
     function toast(text) {
       const el = document.getElementById("toast");

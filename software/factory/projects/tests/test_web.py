@@ -533,7 +533,7 @@ def test_tickets_that_cant_be_read_say_why_and_an_unlinked_project_says_how(clie
     assert "Instala y activa el plugin de Jira" in card
     client.post("/edit", data={"original": "App", "name": "App", "path": str(repo), "remote": "/x"})
     unlinked = client.get("/details", params={"p": "App"}).text
-    assert "Enlaza este proyecto" in unlinked and "hx-trigger" not in unlinked
+    assert "Enlaza este proyecto" in unlinked and 'hx-get="details/tickets"' not in unlinked
 
 
 def test_a_tickets_text_is_read_only_for_the_projects_own(client, repo, monkeypatch):
