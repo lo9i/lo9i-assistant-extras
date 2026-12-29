@@ -207,3 +207,7 @@ def test_a_pull_requests_feedback_as_the_briefs_text(lo9i):
         "Comment by ana:\nAdd a test"
     )
     assert calls[0]["body"]["arguments"] == {"ref": "me/app#31"}
+    answers["pr_feedback"] = _answer({"branch": "fix-login", "base": "main", "conflicts": True})
+    assert tickets.pr_feedback("me/app#31", ENV) == (
+        "Branch: fix-login (into main)\n\nConflicts: it has merge conflicts with main, so it can't be merged"
+    )

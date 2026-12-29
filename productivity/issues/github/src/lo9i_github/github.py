@@ -71,7 +71,7 @@ _FEEDBACK = """
 query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
-      title url headRefName baseRefName reviewDecision
+      id title url headRefName baseRefName reviewDecision mergeable
       latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
       reviews(last: 30) { nodes { body author { __typename login } } }
       comments(last: 20) { nodes { body author { __typename login } } }
@@ -233,13 +233,15 @@ class GitHub:
         return {r["id"]: _failed(r) for r in data.get("nodes") or [] if r}
 
     async def feedback(self, ref: str) -> dict:
-        """What there is to address in a pull request, in one request: who asked for changes, the review comments not
-        resolved, what people wrote besides, and the failed checks."""
+        """What there is to address in a pull request, in one request (and up to two more while GitHub works out its
+        conflicts): whether it has conflicts with its base, who asked for changes, the review comments not resolved,
+        what people wrote besides, and the failed checks."""
         owner, repo, number = parse_ref(ref)
         data = await self._graphql(_FEEDBACK, owner=owner, repo=repo, number=number)
         pr = (data.get("repository") or {}).get("pullRequest")
         if not pr:
             raise NotFoundError(f"GitHub found no pull request at {_ref(owner, repo, number)}.")
+        await self._settle_mergeable([pr])
         threads = [t for t in (pr.get("reviewThreads") or {}).get("nodes") or [] if t and not t.get("isResolved")]
         opinions = (pr.get("latestOpinionatedReviews") or {}).get("nodes") or []
         return {
@@ -248,6 +250,7 @@ class GitHub:
             "link": pr.get("url") or "",
             "branch": pr.get("headRefName") or "",
             "base": pr.get("baseRefName") or "",
+            "conflicts": _CONFLICTS.get(pr.get("mergeable") or ""),
             "review": _decision(pr),
             "changes_requested_by": [_login(r.get("author")) for r in opinions if r["state"] == "CHANGES_REQUESTED"],
             "review_comments": [_thread(t) for t in threads],

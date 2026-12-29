@@ -22,7 +22,7 @@ An issue or pull request is `owner/repo#123`, or its github.com link.
   comments; don't paste them whole unless asked. For a PR, say its review decision, failing or pending checks by name,
   and whether it can be merged.
 - **What's left to address in a PR**: `pr_feedback` gives its unresolved review comments with file and line, who asked for
-  changes and the failed checks.
+  changes, the failed checks and whether it has conflicts with its base.
 - **Anything else** (a repository's open bugs, issues mentioning something, someone else's PRs): `search` with a GitHub
   search query, which must hold `is:issue` or `is:pr`, such as `is:issue is:open repo:owner/repo label:bug` or
   `is:pr is:open author:octocat`.

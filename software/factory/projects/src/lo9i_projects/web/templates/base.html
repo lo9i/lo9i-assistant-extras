@@ -61,8 +61,8 @@
         delete row.dataset.busy;
       }
     }
-    // Address, on a pull request with something to address (_prs.html): as workOnTicket, with its review comments and
-    // failing checks as the text. The web app is told of the press first, so it starts at once, without asking, in the
+    // Address, on a pull request with something to address (_prs.html): as workOnTicket, with its review comments,
+    // failing checks and conflicts as the text. The web app is told of the press first, so it starts at once, without asking, in the
     // conversation that already works on it, else in a new one.
     async function addressPr(button) {
       if (window.parent === window) return toast({{ t('work_outside') | tojson }});

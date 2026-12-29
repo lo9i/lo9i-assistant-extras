@@ -243,6 +243,13 @@ async def test_open_pull_requests_github_gives_nothing_for_say_why(client, fake)
         await client.open_prs(REPO)
 
 
+async def test_a_pull_requests_feedback_says_its_conflicts_once_github_knows(client, fake, monkeypatch):
+    monkeypatch.setattr(github, "_MERGEABLE_WAITS", (0, 0))
+    fake.feedback = {"id": "P2", "baseRefName": "main", "mergeable": "UNKNOWN"}
+    fake.mergeables = [{"P2": "CONFLICTING"}]
+    assert (await client.feedback(f"{REPO}#2"))["conflicts"] is True and len(fake.requests) == 2
+
+
 async def test_a_pull_requests_feedback_in_one_request(client, fake):
     ana, bot = {"__typename": "User", "login": "ana"}, {"__typename": "Bot", "login": "rabbit"}
     folded = "<picture><img src='b.svg'></picture> Defer it.<!-- id --><details>a<details>b</details>c</details>"

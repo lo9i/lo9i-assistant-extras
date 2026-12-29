@@ -97,8 +97,14 @@ class PullRequest:
 
     @property
     def to_address(self) -> bool:
-        """Whether something waits for its author: changes asked for, review comments not resolved, failing checks."""
-        return self.review == "changes requested" or self.checks == "failing" or self.unresolved_comments > 0
+        """Whether something waits for its author: changes asked for, review comments not resolved, failing checks,
+        conflicts with its base."""
+        return bool(
+            self.review == "changes requested"
+            or self.checks == "failing"
+            or self.unresolved_comments > 0
+            or self.conflicts
+        )
 
 
 def trackers(project: Mapping[str, Any]) -> list[str]:
@@ -206,10 +212,12 @@ def open_prs(project: Mapping[str, Any], mine: bool = False, env: Mapping[str, s
 
 
 def pr_feedback(ref: str, env: Mapping[str, str] | None = None) -> str:
-    """What there is to address in a pull request, as the text of the agent's brief: its branch, failed checks and
-    comments, the shortest first. Raises TicketsError."""
+    """What there is to address in a pull request, as the text of the agent's brief: its branch, conflicts, failed
+    checks and comments, the shortest first. What to do about them is in the brief lo9i writes. Raises TicketsError."""
     found = _one(_call(GITHUB, "pr_feedback", {"ref": ref}, env))
     parts = [f"Branch: {found.get('branch')} (into {found.get('base')})"]
+    if found.get("conflicts"):
+        parts.append(f"Conflicts: it has merge conflicts with {found.get('base')}, so it can't be merged")
     if by := found.get("changes_requested_by"):
         parts.append(f"Changes requested by: {', '.join(by)}")
     if checks := found.get("failed_checks"):

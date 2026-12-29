@@ -709,6 +709,8 @@ def test_a_pull_request_with_conflicts_says_so_in_red(client, repo, monkeypatch)
     assert re.search(r'pill pill--danger" title="[^"]*dev[^"]*">Conflicts<', conflicting)
     # Nothing while GitHub doesn't know.
     assert "Conflicts" not in clean and "Conflicts" not in unknown
+    # They're to address too, with nothing else wrong.
+    assert [">Address<" in row for row in (conflicting, clean, unknown)] == [True, False, False]
 
 
 def test_the_main_branch_is_edited_in_the_form_and_shown_in_the_card(client, db, repo):

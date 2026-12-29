@@ -87,9 +87,9 @@ async def open_prs(repo: str, mine: bool = False, limit: int = 20) -> list[dict]
 
 @mcp.tool(annotations=READ_ONLY)
 async def pr_feedback(ref: str) -> dict:
-    """What there is to address in a pull request (owner/repo#123, or its link): who asked for changes, the review
-    comments not resolved with their file and line, what people wrote besides, the failed checks with their links, and
-    its branch."""
+    """What there is to address in a pull request (owner/repo#123, or its link): `conflicts` (whether it has any with
+    its base; null when GitHub doesn't know yet), who asked for changes, the review comments not resolved with their
+    file and line, what people wrote besides, the failed checks with their links, and its branch."""
     return await _run(lambda g: g.feedback(ref))
 
 
