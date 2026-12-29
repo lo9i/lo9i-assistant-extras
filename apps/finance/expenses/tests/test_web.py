@@ -107,7 +107,7 @@ def test_every_page_renders(client):
     for url in ("/", "/?f_scope=all&f_status=paid", "/assets", "/reports", "/categories"):
         r = client.get(url)
         assert r.status_code == 200, url
-        assert "<nav>" in r.text
+        assert "<nav" in r.text
     # htmx gets only the section.
     assert "<nav>" not in client.get("/assets", headers=HX).text
 
@@ -312,7 +312,7 @@ def test_reports_page(client):
     client.post("/bills", headers=HX, data={"amount": "250", "due_date": today.isoformat(), "category": "tax"})
 
     html = client.get("/reports").text
-    assert '<a href="reports" class="on">Reports</a>' in html
+    assert '<a href="reports" class="active">Reports</a>' in html
     assert '<a href="reports" class="">Reports</a>' in client.get("/assets").text
     ids = re.findall(r'<div class="zone" id="spent-([\d-]+)"', html)
     assert len(ids) == 12 and ids == sorted(ids) and ids[-1] == f"{today:%Y-%m}"
@@ -378,8 +378,8 @@ def test_every_card_is_its_grids_own_with_a_header(client):
 
     def cards(path: str) -> tuple[list[tuple[str, str]], list[str]]:
         html = client.get(path).text
-        assert '<script src="/_lo9i/cards.js" defer>' in html and "static/cards.js?v=" in html
-        grids = re.findall(r'id="([\w-]+)" data-layout="(\w+)"', html)
+        assert '<script src="/_lo9i/cards.js" defer>' in html and "static/focused.js?v=" in html
+        grids = re.findall(r'id="([\w-]+)" data-cards="(\w+)"', html)
         found = re.findall(r'<article class="card[^>]*data-card="([\w-]+)"[^>]*>\s*<header', html)
         assert len(found) == html.count("<article")
         return grids, found

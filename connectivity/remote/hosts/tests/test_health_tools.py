@@ -224,6 +224,7 @@ async def test_the_ask_card_gets_the_picked_hosts_health(page):
 def test_the_hosts_page_and_the_terminal_offer_the_ask_card(page):
     client, _ = page
     hosts = client.get("/").text
-    assert "/_lo9i/ask-card.js" in hosts and "ask.js" in hosts and "data-details=" in hosts
+    assert "/_lo9i/ask-card.js" in hosts and "ask.js" in hosts and "editor.js" in hosts and "data-details=" in hosts
     terminal = client.get("/hosts/pi").text
-    assert "/_lo9i/ask-card.js" in terminal and "ask.js" in terminal and 'id="terminal" data-host="pi"' in terminal
+    assert "/_lo9i/ask-card.js" in terminal and "ask.js" in terminal and "editor.js" in terminal
+    assert 'id="terminal" data-host="pi"' in terminal

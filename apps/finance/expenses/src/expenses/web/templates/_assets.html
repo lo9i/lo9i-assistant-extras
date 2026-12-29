@@ -4,8 +4,8 @@
   {# Re-rendered after an add, which closes it. #}
   <dialog id="add-asset-dialog" class="card popup" onclick="if (event.target === this) this.close()">{% include "_add_asset.html" %}</dialog>
 
-  {# A card per asset with its obligations, which the user moves and resizes (cards.js). #}
-  <div class="cards asset-cards" id="asset-cards" data-layout="assets">
+  {# A card per asset with its obligations, which the user moves and resizes (lo9i's /_lo9i/cards.js). #}
+  <div class="cards asset-cards" id="asset-cards" data-cards="assets">
   {% for g in groups %}
   <article class="card group" data-card="{{ g.key[:64] }}">
     {% if g.asset %}

@@ -7,8 +7,8 @@
     <div class="text-xs muted">{{ 'Movie' if f.kind == 'movie' else 'TV' }}{% if f.year %} · {{ f.year }}{% endif %}</div>
   </div>
   {% set id = added.get((f.kind, f.tmdb_id)) %}
-  {% if id %}<a class="btn sm" href="titles/{{ id }}">Open</a>
-  {% else %}<button class="btn sm" hx-post="titles" hx-vals='{"tmdb_id": {{ f.tmdb_id }}, "kind": {{ f.kind | tojson }}}'>Add</button>{% endif %}
+  {% if id %}<a class="btn btn--sm btn--neutral" href="titles/{{ id }}">Open</a>
+  {% else %}<button class="btn btn--sm btn--neutral" hx-post="titles" hx-vals='{"tmdb_id": {{ f.tmdb_id }}, "kind": {{ f.kind | tojson }}}'>Add</button>{% endif %}
 </div>
 {% else %}
 {% if not error %}<p>No matches for "{{ q }}".</p>{% endif %}

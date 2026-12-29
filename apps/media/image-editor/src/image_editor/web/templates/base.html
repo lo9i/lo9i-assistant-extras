@@ -6,7 +6,8 @@
   {# Links are relative to where lo9i serves this (X-Forwarded-Prefix, see app.py). #}
   <base href="{{ request.scope.root_path }}/">
   <title>{{ t('title') }}</title>
-  <script src="{{ asset('theme.js') }}"></script>
+  <script src="/_lo9i/theme.js"></script>
+  <link rel="stylesheet" href="/_lo9i/page.css">
   <link rel="stylesheet" href="{{ asset('app.css') }}">
   <script id="words" type="application/json">{{ t.texts | tojson }}</script>
   <script src="{{ asset('canvas.js') }}" defer></script>
@@ -15,7 +16,7 @@
   <script src="{{ asset('page.js') }}" defer></script>
 </head>
 {# No brand of its own: lo9i's sidebar names the page. #}
-<body>
+<body class="plain">
   <main>
     <div id="toast" class="banner" role="status" hidden></div>
     {% block content %}{% endblock %}

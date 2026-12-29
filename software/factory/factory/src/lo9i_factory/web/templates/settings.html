@@ -59,7 +59,7 @@
       <label><span class="label">Tasks at once</span><input class="input" type="number" min="1" name="max_parallel" value="{{ s.max_parallel }}"></label>
       <label><span class="label">Full tests after a build if under (min)</span><input class="input" type="number" min="0" step="0.5" name="full_test_minutes" value="{{ s.full_test_minutes }}"></label>
     </div>
-    <div class="actions"><button class="btn primary">Save</button></div>
+    <div class="actions"><button class="btn btn--primary">Save</button></div>
   </form>
 
   <section class="panel">
@@ -71,15 +71,15 @@
       <span class="mono text-sm" title="{{ path }}">{{ path }}</span>
       <input class="input mono sm" name="test_command" value="{{ r.test_command }}" placeholder="test command">
       <input class="input mono sm" name="base_branch" value="{{ r.base_branch }}" placeholder="base branch">
-      <button class="btn xs">Save</button>
-      <button class="btn xs quiet" name="remove" value="1">Remove</button>
+      <button class="btn btn--xs btn--neutral">Save</button>
+      <button class="btn btn--xs btn--quiet" name="remove" value="1">Remove</button>
     </form>
     {% endfor %}
     <form class="repo-row" hx-post="settings/repos">
       <input class="input mono sm" name="path" placeholder="/Users/you/code/project" required>
       <input class="input mono sm" name="test_command" placeholder="test command, like make test">
       <input class="input mono sm" name="base_branch" placeholder="base branch">
-      <button class="btn xs">Add</button>
+      <button class="btn btn--xs btn--neutral">Add</button>
     </form>
   </section>
 
@@ -92,8 +92,8 @@
       <form hx-post="settings/prompts/{{ role }}">
         <textarea class="input mono text-sm" name="prompt" rows="10">{{ s.prompts[role] }}</textarea>
         <div class="actions">
-          <button class="btn sm primary">Save</button>
-          {% if 'prompts.' ~ role in s.changed %}<button class="btn sm" name="reset" value="1">Reset to default</button>{% endif %}
+          <button class="btn btn--sm btn--primary">Save</button>
+          {% if 'prompts.' ~ role in s.changed %}<button class="btn btn--sm btn--neutral" name="reset" value="1">Reset to default</button>{% endif %}
         </div>
       </form>
     </details>

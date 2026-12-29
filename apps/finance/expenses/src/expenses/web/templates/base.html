@@ -6,22 +6,23 @@
   {# Links are relative to where lo9i serves this (X-Forwarded-Prefix, see app.py). #}
   <base href="{{ request.scope.root_path }}/">
   <title>{% block title %}Expenses{% endblock %}</title>
-  <script src="{{ asset('theme.js') }}"></script>
+  <script src="/_lo9i/theme.js"></script>
+  <link rel="stylesheet" href="/_lo9i/page.css">
   <link rel="stylesheet" href="{{ asset('app.css') }}">
   <script src="{{ asset('htmx.min.js') }}"></script>
   {# lo9i's own, at its root: the cards laid out as its Home's (its docs/page-cards.md). #}
   <script src="/_lo9i/cards.js" defer></script>
-  <script src="{{ asset('cards.js') }}" defer></script>
+  <script src="{{ asset('focused.js') }}" defer></script>
 </head>
 {# No brand of its own: lo9i's sidebar names the page. The top bar has the tabs, as the app's pages do, and the page's own buttons at its right. #}
-<body>
+<body class="plain">
   <header class="topbar">
-    <nav>
-      <a href="./" class="{{ 'on' if nav == 'month' }}">Bills</a>
-      <a href="assets" class="{{ 'on' if nav == 'assets' }}">Assets</a>
-      <a href="reports" class="{{ 'on' if nav == 'reports' }}">Reports</a>
-      <a href="categories" class="{{ 'on' if nav == 'categories' }}">Categories</a>
-      <a href="settings" class="{{ 'on' if nav == 'settings' }}">Settings</a>
+    <nav class="tabs">
+      <a href="./" class="{{ 'active' if nav == 'month' }}">Bills</a>
+      <a href="assets" class="{{ 'active' if nav == 'assets' }}">Assets</a>
+      <a href="reports" class="{{ 'active' if nav == 'reports' }}">Reports</a>
+      <a href="categories" class="{{ 'active' if nav == 'categories' }}">Categories</a>
+      <a href="settings" class="{{ 'active' if nav == 'settings' }}">Settings</a>
     </nav>
     {% block topbar_actions %}{% endblock %}
   </header>

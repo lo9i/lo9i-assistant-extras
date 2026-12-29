@@ -1,6 +1,7 @@
 // The Files panel beside a host's terminal (terminal.html, app.py's files routes): this Mac on the left, the host on
 // the right, each a folder at a time. A folder's row opens it; a file's row, or any row's box, picks it (⌘/ctrl and
-// shift pick more). Copy sends what's picked to the folder the other side shows. New folder and rename are typed in
+// shift pick more). A file on this Mac opens in lo9i's editor (editor.js) with a double click or its button; a host's
+// can't, since lo9i's editor reads only this Mac's folders. Copy sends what's picked to the folder the other side shows. New folder and rename are typed in
 // the list itself, and delete asks in the pane, so nothing opens over the page. Names only ever go in as text.
 (() => {
   const panel = document.getElementById("files");
@@ -28,6 +29,7 @@
     up: "M12 19V5M5 12l7-7 7 7",
     refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
     folderPlus: "M12 10v6M9 13h6M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+    edit: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
     rename: "M12 20h9M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z",
     trash: "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2",
     folder: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
@@ -103,6 +105,7 @@
         onblur: () => this.showCrumbs(),
       });
       this.copyButton = el("button", { class: "btn btn--sm btn--primary copy-btn", type: "button", disabled: true, onclick: () => copy(this) }, copyLabel);
+      this.editButton = side === "local" ? iconButton("edit", "Open in lo9i's editor", () => this.edit()) : null;
       this.renameButton = iconButton("rename", "Rename", () => this.startRename());
       this.deleteButton = iconButton("trash", "Delete", () => this.askDelete());
       this.list = el("div", { class: "file-list", role: "listbox", "aria-multiselectable": "true", "aria-label": label, tabindex: "0" });
@@ -115,7 +118,7 @@
             el("span", { class: "pane-tools" },
               iconButton("refresh", "Refresh", () => this.open(this.path)),
               iconButton("folderPlus", "New folder", () => this.startNewFolder()),
-              this.renameButton, this.deleteButton)),
+              this.editButton, this.renameButton, this.deleteButton)),
           el("div", { class: "pane-path" }, iconButton("up", "Up a folder", () => this.up()), this.crumbs, this.pathInput)),
         el("div", { class: "file-head micro-label" }, el("span"), el("span", { text: "Name" }), el("span", { class: "right", text: "Size" }), el("span", { class: "right", text: "Modified" })),
         this.list, this.ask,
@@ -190,7 +193,12 @@
           if (e.target === box || e.metaKey || e.ctrlKey) this.toggle(entry.path, index);
           else if (e.shiftKey && this.last !== null) this.range(index);
           else if (entry.folder) this.open(entry.path);
-          else { this.picked.clear(); this.toggle(entry.path, index); }
+          else {
+            this.picked.clear();
+            this.toggle(entry.path, index);
+            // The second click of a double one: the first drew the rows again, so the browser sends no dblclick.
+            if (e.detail === 2) this.edit();
+          }
         });
         this.list.append(row);
       });
@@ -200,8 +208,24 @@
         ? `${this.picked.size} picked`
         : `${folders} folder${folders === 1 ? "" : "s"}, ${files} file${files === 1 ? "" : "s"}`;
       this.copyButton.disabled = !this.picked.size || busy;
+      if (this.editButton) this.editButton.disabled = !this.editable();
       this.renameButton.disabled = this.picked.size !== 1;
       this.deleteButton.disabled = !this.picked.size;
+    }
+
+    // The one file picked on this Mac, if it's just one.
+    editable() {
+      const [path] = this.picked.size === 1 ? this.picked : [];
+      const entry = this.entries.find((e) => e.path === path);
+      return this.side === "local" && entry && !entry.folder ? entry : null;
+    }
+
+    edit() {
+      const entry = this.editable();
+      if (!entry) return;
+      window.openInLo9i(this.path, entry.name);
+      // Its size and date, once the user is back.
+      addEventListener("focus", () => this.open(this.path), { once: true });
     }
 
     toggle(path, index) {

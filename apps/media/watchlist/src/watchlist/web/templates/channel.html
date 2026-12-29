@@ -9,8 +9,8 @@
       <p class="sub">{% if c.handle %}{{ c.handle }} · {% endif %}{{ plural(videos | length, 'latest upload') }}, read from YouTube.</p>
     </div>
     <div class="actions" style="margin-top: 0">
-      <a class="btn sm" href="{{ c.url }}" target="_blank" rel="noreferrer" hx-boost="false">Open on YouTube</a>
-      <button class="btn sm quiet" hx-post="channels/{{ c.id }}/delete" hx-vals='{"back": "1"}' hx-confirm="Stop following {{ c.name }}?">Unfollow</button>
+      <a class="btn btn--sm btn--neutral" href="{{ c.url }}" target="_blank" rel="noreferrer" hx-boost="false">Open on YouTube</a>
+      <button class="btn btn--sm btn--quiet" hx-post="channels/{{ c.id }}/delete" hx-vals='{"back": "1"}' hx-confirm="Stop following {{ c.name }}?">Unfollow</button>
     </div>
   </div>
 

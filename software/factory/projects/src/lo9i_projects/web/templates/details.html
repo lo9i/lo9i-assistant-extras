@@ -18,7 +18,7 @@
     <button class="primary" data-folder="{{ project.path }}" title="{{ t('work_hint', folder=project.path | home) }}" onclick="workOn(this)">{{ t('work') }}</button>
   </div>
 </header>
-<section class="screen">
+<section class="split">
   <div class="stack">
     {% set loaded = False %}{% include "_tickets.html" %}
     {% if project.github_repo %}{% with scope = 'mine' %}{% include "_prs.html" %}{% endwith %}{% endif %}

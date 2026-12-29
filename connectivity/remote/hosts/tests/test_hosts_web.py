@@ -109,12 +109,3 @@ def test_hosts_that_cant_be_read_say_why_in_plain_words(client, monkeypatch):
     assert "lo9i didn&#39;t give the hosts plugin its key" in page.text and "Traceback" not in page.text
     partial = client.get("/hosts/pi/details", headers={"HX-Request": "true"})
     assert partial.status_code == 503 and partial.text.startswith("lo9i didn't give the hosts plugin its key")
-
-
-def test_the_pages_notes_are_never_red_text():
-    from pathlib import Path
-
-    css = (Path(__file__).parent.parent / "src" / "hosts" / "web" / "static" / "app.css").read_text()
-    toast = css[css.index(".toast {") :]
-    toast = toast[: toast.index("}")]
-    assert "danger" not in toast and "color: var(--color-text-primary)" in toast

@@ -7,7 +7,8 @@
   <link rel="icon" href="data:,">
   <!-- Relative links: lo9i serves this under /wifi-radar/ (its daemon/pages.py). ?v= is the plugin's version (app.py),
        so an update's files replace what the browser kept. -->
-  <script src="static/theme.js?v=__VERSION__"></script>
+  <script src="/_lo9i/theme.js"></script>
+  <link rel="stylesheet" href="/_lo9i/page.css">
   <link rel="stylesheet" href="static/app.css?v=__VERSION__">
   <script src="static/app.js?v=__VERSION__" defer></script>
   <script src="static/stability.js?v=__VERSION__" defer></script>
@@ -17,7 +18,6 @@
   <script src="static/ask.js?v=__VERSION__" defer></script>
   <!-- lo9i's too: the cards laid out as its Home's (its docs/page-cards.md). -->
   <script src="/_lo9i/cards.js" defer></script>
-  <script src="static/cards.js?v=__VERSION__" defer></script>
 </head>
 <!-- No header of its own: lo9i's sidebar names the page, and it has a top bar, as the app's pages do. Text with
      data-t is written by app.js in the app's language. -->
@@ -40,9 +40,10 @@
       <button class="btn btn--neutral btn--sm" id="retry" type="button" data-t="checkAgain">Check again</button>
     </section>
 
-    <!-- The cards, which the user moves and resizes (cards.js). In this order lo9i puts the lists on the left and the
+    <!-- The cards, which the user moves and resizes (lo9i's cards.js, loaded after the
+         scripts that write their titles, since it puts its grip in them). In this order lo9i puts the lists on the left and the
          charts on the right. -->
-    <div class="layout" id="content">
+    <div class="layout" id="content" data-cards="radar">
       <section class="card surface--glass list-card" data-card="networks" data-columns="2" aria-labelledby="networks-title">
         <header class="card-head">
           <h2 class="card-title" id="networks-title" data-t="networks">Networks around</h2>

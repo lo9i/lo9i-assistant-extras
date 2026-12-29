@@ -44,8 +44,8 @@
       <form class="approval" hx-post="tasks/{{ task.id }}/approvals/{{ a.id }}">
         <div><span class="badge">{{ a.tool }}</span> <code class="mono text-sm">{{ a.detail }}</code></div>
         <input class="input sm" name="reason" placeholder="Why, if you deny it (optional)">
-        <button class="btn sm primary" name="allow" value="yes">Allow</button>
-        <button class="btn sm" name="allow" value="no">Deny</button>
+        <button class="btn btn--sm btn--primary" name="allow" value="yes">Allow</button>
+        <button class="btn btn--sm btn--neutral" name="allow" value="no">Deny</button>
       </form>
       {% endfor %}
     </section>
@@ -71,8 +71,8 @@
       <form class="decide" hx-post="tasks/{{ task.id }}/approve">
         <textarea class="input" name="comment" rows="2" placeholder="A comment: optional to approve, what to change to reject"></textarea>
         <div class="actions">
-          <button class="btn primary">Approve</button>
-          <button type="button" class="btn" hx-post="tasks/{{ task.id }}/reject" hx-include="closest form">Reject: do it again</button>
+          <button class="btn btn--primary">Approve</button>
+          <button type="button" class="btn btn--neutral" hx-post="tasks/{{ task.id }}/reject" hx-include="closest form">Reject: do it again</button>
         </div>
       </form>
     </section>
@@ -82,7 +82,7 @@
     <section class="panel">
       <div class="panel-head">
         <h2>The change</h2>
-        {% if info.editor %}<a class="btn xs" href="{{ info.editor }}">Open in editor</a>{% endif %}
+        {% if info.editor %}<a class="btn btn--xs btn--neutral" href="{{ info.editor }}">Open in editor</a>{% endif %}
       </div>
       {% if info.changes %}
       <ul class="files mono text-xs">

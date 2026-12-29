@@ -1,307 +1,18 @@
-/* The assistant's web app look (lo9i's clients/web/src/app.css, its dark and light themes, as the hosts plugin has it):
-   its colors, sizes and parts, written out here, since the page is its own origin and can't load the
-   app's styles. The page has no background of its own, so the app's shows through its frame. */
-
-:root {
-  --font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-size-xs: 0.75rem;
-  --font-size-sm: 0.85rem;
-  --font-size-md: 1rem;
-  --font-size-lg: 1.25rem;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-full: 9999px;
-
-  --color-bg-card: rgba(23, 22, 24, 0.68);
-  --color-bg-card-hover: rgba(31, 30, 33, 0.82);
-  --color-border: rgba(255, 255, 255, 0.14);
-  --color-divider: color-mix(in srgb, var(--color-border) 55%, transparent);
-  --color-text-primary: #ffffff;
-  --color-text-muted: #b6b9c0;
-  --color-text-faint: #84878f;
-  --color-accent: #30d158;
-  --color-success: #63d42e;
-  --color-warn: #ffce1f;
-  --color-danger: #ff5f5f;
-  --color-action-primary: #ffffff;
-  --color-action-on-primary: #0a0a0a;
-  --color-tint: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
-  --surface-glass-bg: rgba(26, 25, 27, 0.58);
-  --surface-glass-border: rgba(255, 255, 255, 0.08);
-  --surface-modal-bg: rgba(26, 25, 27, 0.85);
-  color-scheme: dark;
-}
-
-/* The app's light theme (its :root[data-theme="light"]), when the app says so (static/theme.js). */
-:root[data-theme="light"] {
-  --color-bg-card: rgba(255, 255, 255, 0.92);
-  --color-bg-card-hover: rgba(255, 255, 255, 0.98);
-  --color-border: rgba(15, 23, 42, 0.1);
-  --color-text-primary: #0f172a;
-  --color-text-muted: #475569;
-  --color-text-faint: #94a3b8;
-  --color-accent: #16a34a;
-  --color-success: #16a34a;
-  --color-warn: #ca8a04;
-  --color-danger: #dc2626;
-  --color-action-primary: #0f172a;
-  --color-action-on-primary: #ffffff;
-  --surface-glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0) 100%), color-mix(in srgb, var(--color-bg-card) 68%, transparent);
-  --surface-glass-border: var(--color-border);
-  --surface-modal-bg: rgba(255, 255, 255, 0.92);
-  color-scheme: light;
-}
-
-
-* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
-[hidden] { display: none !important; }
-
-html, body { margin: 0; min-height: 100%; background: transparent; }
-body {
-  color: var(--color-text-primary);
-  font-family: var(--font-family);
-  font-size: var(--font-size-sm);
-  line-height: 1.5;
-}
-a { color: var(--color-accent); }
+/* What's only this page's. Its look (colors, buttons, fields, cards, tables) is lo9i's, from /_lo9i/page.css: use that
+   before adding a rule here (lo9i's docs/page-assets.md). */
 
 main { max-width: 1600px; margin: 0 auto; padding: 0 16px 16px; }
 
-/* The top bar, as the app's (TopBar.svelte), with the app's segmented tabs. */
-
-.topbar { display: flex; align-items: center; min-height: 48px; padding: 0 16px; max-width: 1600px; margin: 0 auto; }
-.topbar nav { display: inline-flex; flex-wrap: wrap; gap: 4px; width: fit-content; padding: 3px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--color-text-primary) 5%, transparent); }
-.topbar nav a { border-radius: var(--radius-sm); padding: 6px 10px; font-size: var(--font-size-xs); font-weight: 500; color: var(--color-text-muted); text-decoration: none; transition: background 0.12s ease, color 0.12s ease; }
-.topbar nav a:hover { color: var(--color-text-primary); }
-.topbar nav a.on { background: var(--color-bg-card); color: var(--color-text-primary); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
-
-section > * + * { margin-top: 12px; }
-
-/* Surfaces: the app's glass. */
-
-.card, .tile {
-  background: var(--surface-glass-bg);
-  border: 1px solid var(--surface-glass-border);
-  border-radius: var(--radius-lg);
-  backdrop-filter: blur(20px) saturate(160%) brightness(1.05);
-  -webkit-backdrop-filter: blur(20px) saturate(160%) brightness(1.05);
-}
-.card { padding: 12px 16px; }
-
-details > summary { cursor: pointer; font-weight: 600; list-style: none; }
-details > summary::-webkit-details-marker { display: none; }
-details[open] > summary { margin-bottom: 12px; }
-details.sub { margin-top: 10px; }
-details.sub > summary { font-weight: 500; color: var(--color-text-muted); font-size: var(--font-size-sm); }
-details > summary:hover { color: var(--color-text-primary); }
-
-.filters { display: flex; flex-wrap: wrap; gap: 8px; }
-.filters select { flex: 1 1 140px; }
-
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.tile { padding: 12px 16px; display: flex; flex-direction: column; min-width: 0; }
-.tile span { color: var(--color-text-muted); font-size: var(--font-size-xs); }
-.tile strong { font-size: var(--font-size-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-.list { display: flex; flex-direction: column; }
-.card.list, .group .list { padding: 0; }
-.list > h3 { margin: 12px 0 0; font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint); }
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--color-divider);
-}
-.card .row { padding: 10px 16px; }
-.group .row { padding: 10px 0; }
-.row:last-child { border-bottom: 0; }
-.row .main { flex: 1 1 200px; min-width: 0; }
-.row.paid .title, .row.paid .amount { color: var(--color-text-muted); }
-.row.focused { background: var(--color-bg-hover-ghost, rgb(127 127 127 / 0.12)); box-shadow: inset 3px 0 0 var(--color-accent, currentColor); }
-.row.editing { display: block; background: var(--surface-modal-bg); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 12px 16px; margin: 6px 0; }
-.title { font-weight: 600; }
-.amount { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
-.est { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--color-warn); }
-.actions { display: flex; gap: 6px; align-items: center; }
-
-/* The Bills page: a card per asset with its bills, in columns where they fit (each card right under the one above
-   it, however tall its neighbours are), one column on a phone. */
-.cards { columns: 380px; column-gap: 12px; }
-.bill-card { padding: 0; min-width: 0; overflow: hidden; break-inside: avoid; margin-bottom: 12px; }
-.card-head { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--color-divider); }
-.card-head .main { flex: 1; min-width: 0; }
-.card-head .title { font-size: var(--font-size-md); line-height: 1.3; }
-.card-total { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
-.card-total strong { font-size: var(--font-size-md); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bill-card.quiet .card-head { border-bottom: 0; padding-bottom: 0; }
-.bill-card.quiet .card-head .title { color: var(--color-text-muted); }
-.bill-card .empty { padding: 8px 16px 12px; }
-.bill-card .month + .month { border-top: 1px solid var(--color-divider); }
-.bill-card .month > h3 { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 12px 16px 2px; font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint); font-variant-numeric: tabular-nums; }
-/* This month's bills: the app's accent on their heading and a faint wash of it behind them. */
-.bill-card .month.now { background: color-mix(in srgb, var(--color-accent) 6%, transparent); box-shadow: inset 3px 0 0 var(--color-accent); }
-.bill-card .month.now > h3 { color: var(--color-accent); }
-
-/* A bill: its name and amount, then when it's due and what to do with it. */
-.row.bill { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; }
-.row.bill .title { min-width: 0; overflow-wrap: anywhere; }
-.row.bill .amount { text-align: right; }
-.row.bill .actions { justify-content: flex-end; }
-.bill-card .row.editing { margin: 8px; }
-.status-dot { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; vertical-align: middle; background: var(--tone, var(--color-text-faint)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone, var(--color-text-faint)) 18%, transparent); }
-.status-dot.pending { --tone: var(--color-warn); }
-.status-dot.paid { --tone: var(--color-success); }
-/* An unpaid bill that's overdue, due today or due within a week: a tag by its name; the first two also
-   get an amber edge. */
-.due-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: var(--radius-full); font-size: 11px; font-weight: 600; vertical-align: 1px; white-space: nowrap; color: var(--color-warn); background: color-mix(in srgb, var(--color-warn) 14%, transparent); }
-.due-overdue .due-tag, .due-today .due-tag { color: #18181b; background: var(--color-warn); }
-.row.due-overdue, .row.due-today { box-shadow: inset 3px 0 0 var(--color-warn); background: color-mix(in srgb, var(--color-warn) 7%, transparent); }
-
-.group { padding: 12px 16px; }
-.group-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; padding-bottom: 8px; border-bottom: 1px solid var(--color-divider); }
-.group-head .main { flex: 1 1 200px; }
-.group-head.editing { display: block; }
-
-/* A short label, as the app's pill. */
-.tag {
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-  padding: 2px 10px;
-  border-radius: var(--radius-full);
-  margin-left: 4px;
-  white-space: nowrap;
-}
-
-.muted { color: var(--color-text-muted); }
-.small { font-size: var(--font-size-xs); }
-.ok { color: var(--color-success); }
-.warn { color: var(--color-warn); }
-.empty { color: var(--color-text-muted); padding: 10px 0; margin: 0; }
-
-.stack > * + * { margin-top: 12px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
-.grid .wide { grid-column: 1 / -1; }
-label { display: flex; flex-direction: column; gap: 6px; font-size: var(--font-size-xs); font-weight: 500; color: var(--color-text-muted); }
-.hint { font-weight: 400; color: var(--color-text-faint); }
-
-/* Inputs and buttons, as the app's .input and .btn. */
-
-input, select, textarea, button { font: inherit; color: inherit; }
-input, select, textarea {
-  width: 100%;
-  min-height: 38px;
-  background: var(--color-tint);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 8px 12px;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-sm);
-  font-weight: 400;
-  line-height: 1.25;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
-}
-input::placeholder, textarea::placeholder { color: var(--color-text-faint); }
-input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--color-text-primary) 18%, transparent); }
-input:focus, select:focus, textarea:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--color-accent) 62%, var(--color-border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 14%, transparent);
-  background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
-}
-textarea { resize: vertical; }
-
-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-card-hover);
-  border-radius: var(--radius-sm);
-  padding: 9px 16px;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, filter 0.12s ease;
-}
-button:hover { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
-button:focus-visible { outline: 2px solid color-mix(in srgb, var(--color-text-primary) 40%, transparent); outline-offset: 2px; }
-button.primary { background: var(--color-action-primary); color: var(--color-action-on-primary); border-color: var(--color-action-primary); }
-button.primary:hover { background: var(--color-action-primary); filter: brightness(0.92); }
-button.ghost { background: transparent; border-color: transparent; color: var(--color-text-muted); }
-button.ghost:hover { background: var(--color-bg-card-hover); color: var(--color-text-primary); }
-button.small { padding: 7px 12px; font-size: var(--font-size-xs); }
-button.danger, button.ghost.danger { color: var(--color-danger); }
-button.danger:hover { background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger); }
-button.ok, button.ghost.ok { color: var(--color-success); }
-.buttons { display: flex; gap: 8px; align-items: center; }
 /* ARCA's answer beside Check: a block that wraps as a whole, however long. */
 .check-result { flex: 1; min-width: 0; }
 .check-result p { margin: 0; }
-.spacer { flex: 1; }
-
-form.inline { display: flex; gap: 8px; }
-
-/* Errors and conflicts (a form's error, base.html's toast, a section's banner): the page's text on a
-   surface marked by a coloured edge, not red text. */
-.error, .banner {
-  color: var(--color-text-primary);
-  border: 1px solid color-mix(in srgb, var(--color-danger) 30%, var(--color-border));
-  border-left: 3px solid var(--color-danger);
-}
-.error {
-  margin: 0;
-  padding: 8px 12px;
-  font-size: var(--font-size-xs);
-  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
-  border-radius: var(--radius-sm);
-}
-.banner {
-  background: var(--surface-modal-bg);
-  border-radius: var(--radius-md);
-  padding: 12px 16px;
-  margin: 0 0 12px;
-}
-
-@media (max-width: 680px) {
-  .topbar { min-height: 44px; }
-}
-@media (max-width: 520px) {
-  .tiles { grid-template-columns: 1fr; gap: 6px; }
-  .tile { flex-direction: row; justify-content: space-between; align-items: baseline; padding: 8px 12px; }
-  .row .actions { width: 100%; justify-content: flex-end; }
-  .row.bill .actions { grid-column: 1 / -1; }
-}
-
-/* --- Billing's own parts --- */
-
-h2 { margin: 0; font-size: var(--font-size-md); font-weight: 600; }
-h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
-.list > h3, .list-card h3 { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint); }
-.list > h3 { margin: 12px 0 2px; }
-.list-card { padding: 12px 0 0; }
-.list-card > h3 { padding: 0 16px 4px; }
 
 /* Forms and settings read in a column, not across a wide screen. */
 .narrow { max-width: 880px; }
-.section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-.section-head p { margin: 4px 0 0; }
 .card.section { padding: 16px 20px 20px; }
 .card.section > header { margin-bottom: 16px; }
 .card.section > header p { margin: 4px 0 0; }
 
-/* Two columns of fields, one on a phone; a field's hint under it. */
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
-.form-grid .wide { grid-column: 1 / -1; }
-label > span:first-child { color: var(--color-text-primary); font-weight: 500; }
-small.hint { font-size: 11px; line-height: 1.35; }
 /* A path with Browse beside it. */
 .pick { display: flex; gap: 8px; align-items: center; }
 .pick input { flex: 1; min-width: 0; }
@@ -313,18 +24,14 @@ small.hint { font-size: 11px; line-height: 1.35; }
 .request textarea.csr { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; line-height: 1.35; }
 
 /* The environment, as two cards to pick from. */
-.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 4px; }
-.choice { flex-direction: row; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); cursor: pointer; background: var(--color-tint); }
+.choices { margin-bottom: 4px; }
+.choice { gap: 10px; }
 .choice:has(input:checked) { border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-border)); background: color-mix(in srgb, var(--color-accent) 8%, transparent); }
 .choice input { width: auto; min-height: 0; margin: 3px 0 0; accent-color: var(--color-accent); }
-.choice span { display: flex; flex-direction: column; gap: 2px; }
-.choice strong { color: var(--color-text-primary); font-size: var(--font-size-sm); }
-.choice small { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 400; }
 .env-block { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-divider); }
 .env-block > p { margin: 8px 0 0; }
 /* Only the certificate of the environment picked above shows, so a file isn't picked for the other one. */
-#arca:has(input[name="environment"][value="homologacion"]:checked) .env-block[data-env="produccion"],
-#arca:has(input[name="environment"][value="produccion"]:checked) .env-block[data-env="homologacion"] { display: none; }
+#arca:has(input[name="environment"][value="homologacion"]:checked) .env-block[data-env="produccion"], #arca:has(input[name="environment"][value="produccion"]:checked) .env-block[data-env="homologacion"] { display: none; }
 .env-title { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .chip { padding: 2px 10px; border-radius: var(--radius-full); font-size: 11px; font-weight: 600; color: var(--color-text-muted); background: color-mix(in srgb, var(--color-text-primary) 8%, transparent); }
 .chip.good { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 14%, transparent); }
@@ -340,53 +47,23 @@ small.hint { font-size: 11px; line-height: 1.35; }
 .steps li.done .step-text strong { color: var(--color-text-muted); }
 .step-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .step-text span { color: var(--color-text-muted); font-size: var(--font-size-xs); }
-.card.blank { padding: 28px 24px; text-align: center; }
-.card.blank p { margin: 0; }
-.card.blank p + p { margin-top: 4px; }
 
 /* Customers. */
-.card.adder > summary { display: block; }
-.card.adder:not([open]) { padding: 0; background: none; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.card.adder .open-only, .card.adder[open] .closed-only { display: none; }
-.card.adder[open] .open-only { display: block; }
-.card.adder[open] > summary { margin-bottom: 16px; }
 .card.customer { padding: 14px 20px 14px; }
 .card.customer .list .row { padding: 10px 0; }
 details.sub > summary { font-size: var(--font-size-xs); color: var(--color-accent); }
 details.sub form { margin-top: 10px; }
 
 /* The month and the environment, above the totals. */
-.month-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
 .month-nav { display: flex; gap: 4px; align-items: center; }
 .month-nav input { width: auto; }
 .env-tag { padding: 4px 12px; border-radius: var(--radius-full); font-size: var(--font-size-xs); font-weight: 600; }
 .env-tag.homologacion { color: var(--color-warn); background: color-mix(in srgb, var(--color-warn) 14%, transparent); }
 .env-tag.produccion { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 14%, transparent); }
-.tiles.two { grid-template-columns: repeat(2, 1fr); }
 
 /* An invoice's state: issued, to issue, rejected, or sent without an answer. */
-.status-dot.authorized { --tone: var(--color-success); }
-.status-dot.not-issued, .status-dot.draft { --tone: var(--color-text-faint); }
-.status-dot.rejected { --tone: var(--color-danger); }
-.status-dot.sent { --tone: var(--color-warn); }
-.row.rejected .due-tag { color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 14%, transparent); }
 .row.bill .error { grid-column: 1 / -1; }
 .row.bill .error ~ .actions { grid-column: 2; }
-.row.cant-prepare .title { color: var(--color-text-muted); }
-
-/* A link that looks like a button: the PDF, a step's action. */
-a.button, span.button {
-  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
-  border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 7px 14px;
-  font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-primary); text-decoration: none;
-  background: var(--color-bg-card-hover);
-}
-a.button:hover { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
-a.button.ghost { border-color: transparent; background: transparent; color: var(--color-text-muted); }
-a.button.ghost:hover { background: var(--color-bg-card-hover); color: var(--color-text-primary); }
-a.button.primary, span.button.primary { background: var(--color-action-primary); color: var(--color-action-on-primary); border-color: var(--color-action-primary); }
-a.button.primary:hover { background: var(--color-action-primary); filter: brightness(0.92); }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* While ARCA answers, a button says so (htmx marks it with htmx-request). */
 button .busy { display: none; }
@@ -394,154 +71,27 @@ button.htmx-request .busy, form.htmx-request > .buttons button .busy { display: 
 button.htmx-request .idle, form.htmx-request > .buttons button .idle { display: none; }
 
 /* Done: the page's text on a surface marked by a green edge, as errors are by a red one. */
-.notice {
-  color: var(--color-text-primary);
-  background: var(--surface-modal-bg);
-  border: 1px solid color-mix(in srgb, var(--color-success) 30%, var(--color-border));
-  border-left: 3px solid var(--color-success);
-  border-radius: var(--radius-md);
-  padding: 12px 16px;
-  margin: 0 0 12px;
-}
+.notice { color: var(--color-text-primary); border: 1px solid color-mix(in srgb, var(--color-success) 30%, var(--color-border)); margin: 0 0 12px; }
 
 @media (max-width: 640px) {
-  .form-grid, .choices, .tiles.two { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: 1fr; }
   .steps li { flex-wrap: wrap; }
   .steps li .button { margin-left: 40px; }
 }
 
-/* base.html's toast: at the bottom of the screen, over the page, whatever is scrolled into view. */
-#toast {
-  position: fixed;
-  left: 50%;
-  bottom: 20px;
-  transform: translateX(-50%);
-  z-index: 20;
-  width: max-content;
-  max-width: min(640px, calc(100vw - 32px));
-  margin: 0;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-}
-
-/* --- lo9i's table-and-detail layout (its Devices page: routes/devices/+page.svelte, and app.css's .data-table and
-   .pill), written out here as the rest of the app's look is. --- */
-
 /* The table takes three quarters of the width, the picked row's detail the rest; each card takes the height of its
    content, up to the screen, and scrolls inside. */
-.screen {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  height: calc(100dvh - 64px);
-}
+.split { --split-height: calc(100dvh - 66px); }
 /* Side by side, so not spaced as a section's parts one under another are. */
-.screen > * + * { margin-top: 0; }
-.table-card {
-  flex: 3 1 0;
-  min-width: 0;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0;
-}
-.column {
-  flex: 1 1 0;
-  min-width: 0;
-  max-height: 100%;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  padding: 14px 24px;
-  min-height: 66px;
-  border-bottom: 1px solid var(--color-divider);
-}
-.toolbar p { margin: 4px 0 0; }
+.toolbar { gap: 12px 16px; padding: 14px 24px; }
 .toolbar .stats { display: flex; gap: 20px; font-size: var(--font-size-xs); color: var(--color-text-muted); }
 .toolbar .stats strong { font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
-.scroll { overflow-y: auto; min-height: 0; }
 .table-card .foot { margin: 0; padding: 12px 24px; border-top: 1px solid var(--color-divider); }
-
-.data-table { width: 100%; border-collapse: collapse; }
-.data-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  text-align: left;
-  padding: 14px 6px;
-  background: color-mix(in srgb, var(--color-bg-card-hover) 70%, transparent);
-  backdrop-filter: blur(20px);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-faint);
-  border-bottom: 1px solid var(--color-border);
-}
-.data-table td {
-  padding: 12px 6px;
-  font-size: var(--font-size-sm);
-  vertical-align: middle;
-  border-bottom: 1px solid var(--color-divider);
-}
-.data-table tr:last-child td { border-bottom: 0; }
-.data-table th:first-child, .data-table td:first-child { padding-left: 24px; }
-.data-table th:last-child, .data-table td:last-child { padding-right: 24px; }
-.data-table tbody tr { cursor: pointer; transition: background 0.12s ease; }
-.data-table tbody tr:hover { background: color-mix(in srgb, var(--color-accent) 7%, transparent); }
-.data-table tr.selected { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
-.data-table tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--color-accent); }
-.data-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.data-table td.empty { cursor: default; text-align: center; padding: 32px 24px; }
-.data-table td .pill { margin-left: 8px; }
-.row-button { border: 0; background: none; padding: 0; font-weight: 600; color: inherit; text-align: left; white-space: normal; }
-.row-button:hover { background: none; }
-.data-table td.status .pill { margin-left: 0; }
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  padding: 2px 10px;
-  border-radius: var(--radius-full);
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-}
-.pill--ok { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 16%, transparent); }
-.pill--warn { color: var(--color-warn); background: color-mix(in srgb, var(--color-warn) 16%, transparent); }
-.pill--danger { color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 16%, transparent); }
-.micro-label { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint); }
+.row-button { font-weight: 600; }
 
 /* The picked row, to the right. */
-.details { flex: none; display: flex; flex-direction: column; gap: 16px; padding: 20px; }
-.details > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.details > header h2 { line-height: 1.3; overflow-wrap: anywhere; }
-.details p { margin: 0; }
-.details > .pill { align-self: flex-start; }
-.details dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; align-items: baseline; }
+.details > header { align-items: flex-start; }
 .details dt { font-size: var(--font-size-xs); color: var(--color-text-muted); }
-.details dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .details dd.total { font-weight: 700; }
-.details .part { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--color-divider); }
 .details .price { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .details .form-grid { grid-template-columns: 1fr; }
-.details .actions { flex-wrap: wrap; }
-.details .actions .button, .details .actions button { flex: 1 1 auto; }
-.details pre.text { margin: 0; white-space: pre-wrap; font: inherit; font-size: var(--font-size-xs); color: var(--color-text-muted); }
-
-/* Stacked on a narrow screen, the page scrolls: each part takes its own height. */
-@media (max-width: 900px) {
-  .screen { flex-direction: column; align-items: stretch; height: auto; }
-  .table-card, .column { flex: none; max-height: none; }
-  .hide-narrow { display: none; }
-}

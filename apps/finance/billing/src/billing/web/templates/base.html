@@ -6,17 +6,18 @@
   {# Links are relative to where lo9i serves this (X-Forwarded-Prefix, see app.py). #}
   <base href="{{ request.scope.root_path }}/">
   <title>{% block title %}Billing{% endblock %}</title>
-  <script src="{{ asset('theme.js') }}"></script>
+  <script src="/_lo9i/theme.js"></script>
+  <link rel="stylesheet" href="/_lo9i/page.css">
   <link rel="stylesheet" href="{{ asset('app.css') }}">
   <script src="{{ asset('htmx.min.js') }}"></script>
 </head>
 {# No brand of its own: lo9i's sidebar names the page. The top bar has the tabs, as the app's pages do. #}
-<body>
+<body class="plain">
   <header class="topbar">
-    <nav>
-      <a href="./" class="{{ 'on' if nav == 'invoices' }}">Invoices</a>
-      <a href="customers" class="{{ 'on' if nav == 'customers' }}">Customers</a>
-      <a href="settings" class="{{ 'on' if nav == 'settings' }}">Settings</a>
+    <nav class="tabs">
+      <a href="./" class="{{ 'active' if nav == 'invoices' }}">Invoices</a>
+      <a href="customers" class="{{ 'active' if nav == 'customers' }}">Customers</a>
+      <a href="settings" class="{{ 'active' if nav == 'settings' }}">Settings</a>
     </nav>
   </header>
   <main>

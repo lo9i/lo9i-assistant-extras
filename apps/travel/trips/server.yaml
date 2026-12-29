@@ -3,9 +3,9 @@
 # its own environment (built from its uv.lock), {socket} where the web page listens.
 name: trips
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.25.0
-# The plugin format (lo9i's core/repositories/formats.py): 11 for changes.
-format: 11
+version: 0.25.1
+# The plugin format (lo9i's core/repositories/formats.py): 11 for changes, 12 for the page assets.
+format: 12
 description: Your trips and vacations on a map, with their itinerary, bookings (flights, buses, trains, rentals, hotels, museums, tours, restaurants) and budget, their weather, packing lists and saved places, and messages on your chat when check-in opens, when to leave for the airport and when a flight changes
 # Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
 icon: luggage

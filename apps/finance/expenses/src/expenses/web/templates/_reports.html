@@ -2,8 +2,8 @@
 {% from "_charts.html" import grouped_chart, line_chart with context %}
 <section id="reports">
   {# The charts, then a card per asset, as on the Assets page: its total, and its obligations' months on expand. The user
-     moves and resizes them (cards.js). #}
-  <div class="cards asset-cards" id="report-cards" data-layout="reports">
+     moves and resizes them (lo9i's /_lo9i/cards.js). #}
+  <div class="cards asset-cards" id="report-cards" data-cards="reports">
   <article class="card chart-card" data-card="monthly" data-columns="full">
     <header class="month-head"><h2>Monthly spending</h2><span class="month-total">{{ total | money }} <span class="small">in 12 months</span></span></header>
     {{ line_chart(line, monthly) }}

@@ -61,7 +61,6 @@ def create_app(socket_path: Path | None = None, screen: bool | None = None) -> S
         page = (
             template.replace("{base}", f"{_prefix(request.headers)}/")
             .replace("{screen}", "true" if windowed else "false")
-            .replace("{theme.js}", asset_url("theme.js"))
             .replace("{live.css}", asset_url("live.css"))
             .replace("{live.js}", asset_url("live.js"))
         )

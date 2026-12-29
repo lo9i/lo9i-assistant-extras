@@ -6,7 +6,8 @@
   {# Links are relative to where lo9i serves this (X-Forwarded-Prefix, see app.py). #}
   <base href="{{ request.scope.root_path }}/">
   <title>{% block title %}{{ t('title') }}{% endblock %}</title>
-  <script src="{{ asset('theme.js') }}"></script>
+  <script src="/_lo9i/theme.js"></script>
+  <link rel="stylesheet" href="/_lo9i/page.css">
   <link rel="stylesheet" href="{{ asset('app.css') }}">
   <script src="{{ asset('htmx.min.js') }}"></script>
   {# lo9i's own, at its root and not versioned: lo9i serves it to every page (its docs/ask-card.md). #}
@@ -14,7 +15,7 @@
   <script src="{{ asset('ask.js') }}" defer></script>
 </head>
 {# No brand of its own: lo9i's sidebar names the page. #}
-<body>
+<body class="plain">
   <main>
     <div id="toast" class="banner" hidden></div>
     {% block content %}{% endblock %}

@@ -10,14 +10,14 @@
       <h1>{{ noun | capitalize }}s</h1>
       <p class="sub">{{ plural(total, noun) }} on the watchlist.</p>
     </div>
-    <button class="btn" onclick="openDialog('add-title')">+ Add {{ noun }}</button>
+    <button class="btn btn--neutral" onclick="openDialog('add-title')">+ Add {{ noun }}</button>
   </div>
 
   {% if total %}
   <div class="tabs">
-    <a href="{{ page }}" class="{{ 'on' if tab not in counts }}">All {{ total }}</a>
+    <a href="{{ page }}" class="{{ 'active' if tab not in counts }}">All {{ total }}</a>
     {% for s, n in counts.items() %}
-    <a href="{{ page }}?status={{ s }}" class="{{ 'on' if tab == s }}">{{ STATUS_LABELS[s] }} {{ n }}</a>
+    <a href="{{ page }}?status={{ s }}" class="{{ 'active' if tab == s }}">{{ STATUS_LABELS[s] }} {{ n }}</a>
     {% endfor %}
   </div>
 

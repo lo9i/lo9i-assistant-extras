@@ -41,14 +41,14 @@
 
         <div class="actions">
           {{ status_select(t) }}
-          {{ watched_button(t, "btn sm primary") }}
-          <a class="btn sm" hx-boost="false" target="_blank" rel="noopener noreferrer"
+          {{ watched_button(t, "btn btn--sm btn--primary") }}
+          <a class="btn btn--sm btn--neutral" hx-boost="false" target="_blank" rel="noopener noreferrer"
              href="{% if t.imdb_id %}https://www.imdb.com/title/{{ t.imdb_id }}/{% else %}https://www.imdb.com/find/?q={{ t.name | urlencode }}{% endif %}">IMDb</a>
-          <a class="btn sm" hx-boost="false" target="_blank" rel="noopener noreferrer"
+          <a class="btn btn--sm btn--neutral" hx-boost="false" target="_blank" rel="noopener noreferrer"
              href="https://www.themoviedb.org/{{ 'movie' if t.kind == 'movie' else 'tv' }}/{{ t.tmdb_id }}">TMDB</a>
-          <button class="btn sm" hx-post="titles/{{ t.id }}/refresh" hx-disabled-elt="this"
+          <button class="btn btn--sm btn--neutral" hx-post="titles/{{ t.id }}/refresh" hx-disabled-elt="this"
                   hx-on::before-request="this.textContent = 'Refreshing…'">Refresh info</button>
-          <button class="btn sm quiet" hx-post="titles/{{ t.id }}/delete" hx-vals='{"back": "1"}'
+          <button class="btn btn--sm btn--quiet" hx-post="titles/{{ t.id }}/delete" hx-vals='{"back": "1"}'
                   hx-confirm="Remove {{ t.name }} from the watchlist?">Remove</button>
         </div>
       </div>
@@ -69,7 +69,7 @@
           {% if t.unwatched %}<span class="success">{{ plural(t.unwatched, 'aired episode') }} to watch</span>
           {% elif t.watched_up_to %}<span class="muted">Caught up</span>{% endif %}
           {% if t.watched_up_to %}
-          <button class="btn xs quiet" hx-post="titles/{{ t.id }}/progress" hx-confirm="Mark {{ t.name }} as not started?">Start over</button>
+          <button class="btn btn--xs btn--quiet" hx-post="titles/{{ t.id }}/progress" hx-confirm="Mark {{ t.name }} as not started?">Start over</button>
           {% endif %}
         </div>
         <p class="text-xs muted" style="margin-top: 0.5rem">Open a season below to mark where you are.</p>

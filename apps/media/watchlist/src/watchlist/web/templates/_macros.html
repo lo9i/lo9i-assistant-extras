@@ -24,7 +24,7 @@
 </select>
 {%- endmacro %}
 
-{% macro watched_button(t, cls="btn xs") -%}
+{% macro watched_button(t, cls="btn btn--xs btn--neutral") -%}
   {%- set code = next_up(t) -%}
   {%- if code and t.status != 'dropped' -%}
   <button class="{{ cls }}" title="Mark {{ code }} as watched" hx-post="titles/{{ t.id }}/next">Watched {{ code }}</button>

@@ -1,4 +1,4 @@
-"""Plugins share no code, so each one carries its own copy of what its lo9i protocol needs (README.md). This
+"""Plugins share no Python code, so each one carries its own copy of what its lo9i protocol needs (README.md). This
 test tells when two copies of the same code differ: a fix made in one copy and not the others, or a protocol
 change that reached only some plugins.
 
@@ -7,11 +7,14 @@ copies have must be the same in all of them, docstrings, comments and layout asi
 have counts as a difference too. A difference that's meant to be there goes in ACCEPTED, with why; an accepted
 difference that's gone fails too, so the list stays true.
 
+What their pages share, lo9i serves (its docs/page-assets.md), so the last tests fail on a page without it or a copy.
+
 Run from the repository's root (the pre-commit hook does): uv run --no-project --with pytest pytest tests
 """
 
 import ast
 import difflib
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -146,28 +149,26 @@ def test_every_accepted_difference_is_still_there():
     assert set(ACCEPTED) <= found, f"These no longer differ; take them out of ACCEPTED: {set(ACCEPTED) - found}"
 
 
-# The pages' script that takes the web app's theme (lo9i's core/mcp/install.py), in each plugin with a page: the
-# same file everywhere, since it isn't Python whose definitions could be compared.
-THEME_SCRIPTS = [
-    "connectivity/remote/hosts/src/hosts/web/static/theme.js",
-    "apps/finance/expenses/src/expenses/web/static/theme.js",
-    "apps/finance/billing/src/billing/web/static/theme.js",
-    "apps/media/image-editor/src/image_editor/web/static/theme.js",
-    "apps/media/watchlist/src/watchlist/web/static/theme.js",
-    "apps/travel/trips/src/trips/web/static/theme.js",
-    "software/factory/factory/src/lo9i_factory/web/static/theme.js",
-    "other/general/wifi-radar/src/lo9i_wifi_radar/web/static/theme.js",
-    "software/factory/projects/src/lo9i_projects/web/static/theme.js",
-]
+# What lo9i serves every page (its docs/page-assets.md), by the name a copy of it in a plugin would have.
+PAGE_ASSETS = {"theme.js", "page.css", "cards.js", "ask-card.js"}
 
 
-def test_every_page_takes_the_web_apps_theme_with_the_same_script():
-    first, *others = [(ROOT / path).read_text() for path in THEME_SCRIPTS]
-    assert all(other == first for other in others), "The pages' theme.js copies differ: make them the same."
-    # A page is a template's base.html, or a static index.html for one drawn by its script.
-    pages = {
-        str(p.relative_to(ROOT)).split("/src/")[0]
-        for pattern in ("*/*/*/src/*/web/templates/base.html", "*/*/*/src/*/web/static/index.html")
-        for p in ROOT.glob(pattern)
-    }
-    assert pages == {path.split("/src/")[0] for path in THEME_SCRIPTS}, "A page without theme.js, or one gone."
+def _pages() -> list[Path]:
+    """Each plugin's page: its templates' base.html, or an index.html for one drawn by its script."""
+    return [p for name in ("base.html", "index.html") for p in ROOT.glob(f"*/*/*/src/**/{name}")]
+
+
+def test_every_page_has_lo9is_look_and_theme_before_its_own_styles():
+    pages = _pages()
+    assert len({p.relative_to(ROOT).parts[:3] for p in pages}) >= 10
+    for page in pages:
+        text = page.read_text()
+        theme, look = (text.find(f"/_lo9i/{name}") for name in ("theme.js", "page.css"))
+        own = re.search(r'href="[^"]*static/\w+\.css', text)
+        assert -1 < theme < look, f"{_short(page)} doesn't load lo9i's theme.js and page.css, in that order"
+        assert own is None or look < own.start(), f"{_short(page)} loads its own styles before lo9i's"
+
+
+def test_no_plugin_carries_its_own_copy_of_what_lo9i_serves():
+    copies = [p for p in ROOT.glob("*/*/*/src/**/*") if p.name in PAGE_ASSETS]
+    assert not copies, f"lo9i serves these at /_lo9i/: {[_short(p) for p in copies]}"

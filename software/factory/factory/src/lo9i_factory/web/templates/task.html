@@ -17,12 +17,12 @@
     </div>
     <div class="actions">
       {% if task.status == 'paused' %}
-      <button class="btn sm primary" hx-post="tasks/{{ task.id }}/resume">Resume</button>
+      <button class="btn btn--sm btn--primary" hx-post="tasks/{{ task.id }}/resume">Resume</button>
       {% endif %}
       {% if task.status not in ('done', 'failed', 'cancelled') %}
-      <button class="btn sm" hx-post="tasks/{{ task.id }}/cancel" hx-confirm="Stop this task? Its history stays.">Cancel</button>
+      <button class="btn btn--sm btn--neutral" hx-post="tasks/{{ task.id }}/cancel" hx-confirm="Stop this task? Its history stays.">Cancel</button>
       {% endif %}
-      <button class="btn sm quiet" hx-post="tasks/{{ task.id }}/delete"
+      <button class="btn btn--sm btn--quiet" hx-post="tasks/{{ task.id }}/delete"
               hx-confirm="Delete this task and its whole debate, for good? Its branch stays in the repository.">Delete</button>
     </div>
   </div>
@@ -39,7 +39,7 @@
   <form class="comment-box" hx-post="tasks/{{ task.id }}/comment">
     <textarea class="input" name="text" rows="3" required
               placeholder="Step into the debate: every member answers before it goes on."></textarea>
-    <button class="btn sm">Comment</button>
+    <button class="btn btn--sm btn--neutral">Comment</button>
   </form>
   {% endif %}
 </main>

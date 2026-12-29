@@ -8,9 +8,10 @@
   {# Links are relative to where lo9i serves this (X-Forwarded-Prefix, see app.py). #}
   <base href="{{ request.scope.root_path }}/">
   <title>{{ t('title') }}</title>
-  <script src="{{ asset('theme.js') }}"></script>
+  <script src="/_lo9i/theme.js"></script>
   {# Leaflet (leafletjs.com, BSD-2-Clause) comes with the plugin; only the map's tiles are OpenStreetMap's. #}
   <link rel="stylesheet" href="{{ asset('leaflet/leaflet.css') }}">
+  <link rel="stylesheet" href="/_lo9i/page.css">
   <link rel="stylesheet" href="{{ asset('app.css') }}">
   <script src="{{ asset('leaflet/leaflet.js') }}"></script>
   <script src="{{ asset('htmx.min.js') }}"></script>
@@ -22,10 +23,9 @@
   <script src="/_lo9i/ask-card.js" defer></script>
   <script src="{{ asset('ask.js') }}" defer></script>
   <script src="/_lo9i/cards.js" defer></script>
-  <script src="{{ asset('cards.js') }}" defer></script>
 </head>
 {# No brand of its own: lo9i's sidebar names the page. #}
-<body hx-headers='{"X-Trips-Language": "{{ t.lang }}"}'>
+<body class="plain" hx-headers='{"X-Trips-Language": "{{ t.lang }}"}'>
   <main>
     <div id="toast" class="banner" hidden></div>
     {% block content %}{% endblock %}

@@ -37,7 +37,7 @@
       <span>{{ sec.month | month_name }}{% if now %} · this month{% elif sec.month < this_month %} · earlier{% endif %}</span>
       <span class="month-total">{{ sec.totals.total | money }}{% if sec.totals.pending and sec.totals.paid %} <span class="small warn">{{ sec.totals.pending | money }} pending</span>{% endif %}</span>
     </h2>
-    <div class="cards" id="cards-{{ sec.month }}" data-layout="bills">
+    <div class="cards" id="cards-{{ sec.month }}" data-cards="bills">
       {% for c in sec.cards %}
       <article class="card bill-card" id="card-{{ sec.month }}-{{ c.key }}" data-card="{{ c.key[:64] }}">
         <header class="card-head">

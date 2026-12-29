@@ -31,7 +31,7 @@ The user sets up SSH tunnels on the Hosts page (New tunnel, or the host picked i
 
 ## Files
 
-The user copies files and folders between this Mac and a host in the **Files** panel beside its terminal (Files in its top bar). The tools do the same over SFTP, with the host's own connection settings:
+The user copies files and folders between this Mac and a host in the **Files** panel beside its terminal (Files in its top bar). A double click on one of this Mac's files there opens it in lo9i's editor. The tools do the same over SFTP, with the host's own connection settings:
 
 - `list_files` lists a folder: `side` `local` (this Mac) or `host`, and a `path` (absolute, `~/...`, or relative to that side's home; empty for home). Read-only.
 - `copy_files` copies `sources` (files and folders, with everything in them) into the `destination` folder on the other side, keeping their names: `direction` `upload` (Mac → host) or `download` (host → Mac). The destination must exist. When something with the same name is there, it stops and names it; `overwrite` replaces those files (folders are merged), and needs the user's OK first. lo9i asks the user before each copy.

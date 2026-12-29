@@ -4,9 +4,9 @@
 # web page listens.
 name: factory
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 1.2.4
-# The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}.
-format: 2
+version: 1.2.5
+# The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}, 12 for the page assets.
+format: 12
 description: A team of models debates a coding task in one of your repositories, you approve each step, and a coding agent builds it on a local branch
 # Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
 icon: factory

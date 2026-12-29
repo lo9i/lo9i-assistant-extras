@@ -49,7 +49,7 @@ def test_the_table_shows_each_project_with_its_git_state(client, db, repo, tmp_p
     assert ">main<" in page and "1 changed" in page and "first" in page and "just now" in page
     assert "the app" in page and "not a git repository" in page
     # Billing's table and details, with no host anywhere and no buttons in the rows.
-    assert 'class="screen"' in page and 'class="table-card card"' in page and 'class="data-table"' in page
+    assert 'class="split"' in page and 'class="table-card card"' in page and 'class="data-table"' in page
     assert 'class="details card" id="detail"' in page
     headers = re.findall(r"<th[^>]*>(.*?)</th>", page)
     assert headers == ["Name", "Folder", "Branch", "Changes", "Last commit"]
@@ -234,7 +234,7 @@ def test_the_page_speaks_the_apps_language_and_keeps_it(client, repo):
 def test_served_under_lo9i(client, repo):
     page = client.get("/", headers={"X-Forwarded-Prefix": "/projects"}).text
     assert '<base href="/projects/">' in page and "static/app.css?v=" in page
-    assert client.get("/static/theme.js", headers={"X-Forwarded-Prefix": "/projects"}).status_code == 200
+    assert client.get("/static/app.css", headers={"X-Forwarded-Prefix": "/projects"}).status_code == 200
     assert '<base href="/">' in client.get("/", headers={"X-Forwarded-Prefix": "/../x"}).text
 
 

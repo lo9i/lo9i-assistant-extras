@@ -1,247 +1,14 @@
-/* The assistant's web app look, as billing's page has it (apps/finance/billing/src/billing/web/static/app.css, from
-   lo9i's clients/web/src/app.css, its dark and light themes): its colors, sizes and parts, written out here, since the
-   page is its own origin and can't load the app's styles. The page has no background of its own, so the app's shows
-   through its frame. Its table and the picked row's details are billing's (lo9i's Devices page) as they are; the
-   projects' own parts, the popup, come last. */
+/* What's only this page's. Its look (colors, buttons, fields, cards, tables) is lo9i's, from /_lo9i/page.css: use that
+   before adding a rule here (lo9i's docs/page-assets.md). */
 
-:root {
-  --font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-size-xs: 0.75rem;
-  --font-size-sm: 0.85rem;
-  --font-size-md: 1rem;
-  --font-size-lg: 1.25rem;
-  --font-size-xl: 1.5rem;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-full: 9999px;
-
-  --color-bg-page: #0b0d12;
-  --color-bg-card: rgba(23, 22, 24, 0.68);
-  --color-bg-card-hover: rgba(31, 30, 33, 0.82);
-  --color-border: rgba(255, 255, 255, 0.14);
-  --color-divider: color-mix(in srgb, var(--color-border) 55%, transparent);
-  --color-text-primary: #ffffff;
-  --color-text-muted: #b6b9c0;
-  --color-text-faint: #84878f;
-  --color-accent: #30d158;
-  --color-success: #63d42e;
-  --color-warn: #ffce1f;
-  --color-danger: #ff5f5f;
-  --color-action-primary: #ffffff;
-  --color-action-on-primary: #0a0a0a;
-  --color-tint: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
-  --surface-glass-bg: rgba(26, 25, 27, 0.58);
-  --surface-glass-border: rgba(255, 255, 255, 0.08);
-  --surface-modal-bg: rgba(26, 25, 27, 0.85);
-  --shadow-modal: 0 40px 90px -45px rgba(0, 0, 0, 0.75);
-  color-scheme: dark;
-}
-
-/* The app's light theme (its :root[data-theme="light"]), when the app says so (static/theme.js). */
-:root[data-theme="light"] {
-  --color-bg-page: #f8fafc;
-  --color-bg-card: rgba(255, 255, 255, 0.92);
-  --color-bg-card-hover: rgba(255, 255, 255, 0.98);
-  --color-border: rgba(15, 23, 42, 0.1);
-  --color-text-primary: #0f172a;
-  --color-text-muted: #475569;
-  --color-text-faint: #94a3b8;
-  --color-accent: #16a34a;
-  --color-success: #16a34a;
-  --color-warn: #ca8a04;
-  --color-danger: #dc2626;
-  --color-action-primary: #0f172a;
-  --color-action-on-primary: #ffffff;
-  --surface-glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0) 100%), color-mix(in srgb, var(--color-bg-card) 68%, transparent);
-  --surface-glass-border: var(--color-border);
-  --surface-modal-bg: rgba(255, 255, 255, 0.92);
-  --shadow-modal: 0 40px 90px -45px rgba(15, 23, 42, 0.45);
-  color-scheme: light;
-}
-
-
-* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
-[hidden] { display: none !important; }
-
-html, body { margin: 0; min-height: 100%; background: transparent; }
-body {
-  color: var(--color-text-primary);
-  font-family: var(--font-family);
-  font-size: var(--font-size-sm);
-  line-height: 1.5;
-}
-a { color: var(--color-accent); }
-
+/* Beside a name: smaller than the buttons. */
+a.button.small { flex: none; padding: 5px 10px; }
+.toolbar .tabs { flex-wrap: nowrap; }
 main { max-width: 1600px; margin: 0 auto; }
-
-section > * + * { margin-top: 12px; }
-
-/* Surfaces: the app's glass. */
-
-.card, .tile {
-  background: var(--surface-glass-bg);
-  border: 1px solid var(--surface-glass-border);
-  border-radius: var(--radius-lg);
-  backdrop-filter: blur(20px) saturate(160%) brightness(1.05);
-  -webkit-backdrop-filter: blur(20px) saturate(160%) brightness(1.05);
-}
-.card { padding: 12px 16px; }
-
-.muted { color: var(--color-text-muted); }
-.small { font-size: var(--font-size-xs); }
-.ok { color: var(--color-success); }
-.warn { color: var(--color-warn); }
-.empty { color: var(--color-text-muted); padding: 10px 0; margin: 0; }
-
-
-.actions { display: flex; gap: 6px; align-items: center; }
-label { display: flex; flex-direction: column; gap: 6px; font-size: var(--font-size-xs); font-weight: 500; color: var(--color-text-muted); }
-.hint { font-weight: 400; color: var(--color-text-faint); }
-label > span:first-child { color: var(--color-text-primary); font-weight: 500; }
-small.hint { font-size: 11px; line-height: 1.35; }
-
-/* Inputs and buttons, as the app's .input and .btn. */
-
-input, select, textarea, button { font: inherit; color: inherit; }
-input, select, textarea {
-  width: 100%;
-  min-height: 38px;
-  background: var(--color-tint);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 8px 12px;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-sm);
-  font-weight: 400;
-  line-height: 1.25;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
-}
-input::placeholder, textarea::placeholder { color: var(--color-text-faint); }
-input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--color-text-primary) 18%, transparent); }
-input:focus, select:focus, textarea:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--color-accent) 62%, var(--color-border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 14%, transparent);
-  background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
-}
-textarea { resize: vertical; }
-
-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-card-hover);
-  border-radius: var(--radius-sm);
-  padding: 9px 16px;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, filter 0.12s ease;
-}
-button:hover { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
-button:focus-visible { outline: 2px solid color-mix(in srgb, var(--color-text-primary) 40%, transparent); outline-offset: 2px; }
-button.primary { background: var(--color-action-primary); color: var(--color-action-on-primary); border-color: var(--color-action-primary); }
-button.primary:hover { background: var(--color-action-primary); filter: brightness(0.92); }
-button.ghost { background: transparent; border-color: transparent; color: var(--color-text-muted); }
-button.ghost:hover { background: var(--color-bg-card-hover); color: var(--color-text-primary); }
-button.small { padding: 7px 12px; font-size: var(--font-size-xs); }
-a.button.small {
-  flex: none; padding: 5px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm);
-  background: var(--color-bg-card-hover); color: inherit; font-size: var(--font-size-xs); font-weight: 600;
-  line-height: 1.2; text-decoration: none; white-space: nowrap;
-}
-a.button.small:hover { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
-button.danger, button.ghost.danger { color: var(--color-danger); }
-button.danger:hover { background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger); }
-button.ok, button.ghost.ok { color: var(--color-success); }
-.buttons { display: flex; gap: 8px; align-items: center; }
-.spacer { flex: 1; }
-
-/* Errors and conflicts (a form's error, base.html's toast, a section's banner): the page's text on a
-   surface marked by a coloured edge, not red text. */
-.error, .banner {
-  color: var(--color-text-primary);
-  border: 1px solid color-mix(in srgb, var(--color-danger) 30%, var(--color-border));
-  border-left: 3px solid var(--color-danger);
-}
-.error {
-  margin: 0;
-  padding: 8px 12px;
-  font-size: var(--font-size-xs);
-  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
-  border-radius: var(--radius-sm);
-}
-.banner {
-  background: var(--surface-modal-bg);
-  border-radius: var(--radius-md);
-  padding: 12px 16px;
-  margin: 0 0 12px;
-}
-
-h2 { margin: 0; font-size: var(--font-size-md); font-weight: 600; }
-h3 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
-
-/* base.html's toast: at the bottom of the screen, over the page, whatever is scrolled into view. */
-#toast {
-  position: fixed;
-  left: 50%;
-  bottom: 20px;
-  transform: translateX(-50%);
-  z-index: 20;
-  width: max-content;
-  max-width: min(640px, calc(100vw - 32px));
-  margin: 0;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-}
-
-/* --- The page's title, as lo9i's top bar (lib/ui/TopBar.svelte): the title on the left, the page's action on the
-   right. --- */
-.page-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  min-height: 58px; padding: 8px 16px 0; max-width: 1600px; margin: 0 auto;
-}
-.page-head h1 {
-  min-width: 0; margin: 0 0 0 5px; font-size: var(--font-size-xl); font-weight: 600; letter-spacing: -0.01em;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.page-actions { flex: none; display: flex; align-items: center; gap: 16px; }
-
-/* lo9i's text sizes (app.css's .text-heading, .text-label, .text-meta, .text-caption). */
-.text-heading { font-size: var(--font-size-md); font-weight: 600; line-height: 1.25; margin: 0; }
-.text-label { font-size: var(--font-size-sm); color: var(--color-text-muted); line-height: 1.4; margin: 0; }
-.text-meta { font-size: var(--font-size-xs); color: var(--color-text-muted); line-height: 1.4; }
-.text-caption { font-size: var(--font-size-xs); color: var(--color-text-faint); line-height: 1.4; }
-
-/* --- lo9i's table-and-detail layout (its Devices page: routes/devices/+page.svelte, and app.css's .data-table and
-   .pill), written out here as the rest of the app's look is. --- */
 
 /* The table takes three quarters of the width, the picked row's detail the rest; each card takes the height of its
    content, up to the screen, and scrolls inside. */
-.screen {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 0 16px 8px;
-  height: calc(100dvh - 58px);
-  max-width: 1600px;
-  margin: 0 auto;
-}
-/* Side by side, so not spaced as a section's parts one under another are. */
-.screen > * + * { margin-top: 0; }
-.table-card {
-  flex: 3 1 0;
-  min-width: 0;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0;
-}
+.split { padding: 0 16px 8px; --split-height: calc(100dvh - 58px); max-width: 1600px; margin: 0 auto; }
 /* A project's page: its tickets and, below them, its pull requests, sharing the table's width and the screen's height:
    half each when both are longer, and what one doesn't need goes to the other. Not a flex column, whose cards shrink in
    proportion to their content: a long list of tickets left the pull requests no room for a single row. */
@@ -261,114 +28,23 @@ a.row-button { text-decoration: none; }
    row's tracker beside its key. */
 .table-card .note { margin: 0; padding: 10px 24px; border-bottom: 1px solid var(--color-divider); }
 .data-table .source { font-size: var(--font-size-xs); margin-right: 4px; }
-.column {
-  flex: 1 1 0;
-  min-width: 0;
-  max-height: 100%;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 24px;
-  min-height: 66px;
-  border-bottom: 1px solid var(--color-divider);
-}
-.toolbar p { margin: 4px 0 0; }
-.toolbar .stats { display: flex; gap: 20px; font-size: var(--font-size-xs); color: var(--color-text-muted); }
-.toolbar .stats strong { font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
-.scroll { overflow-y: auto; min-height: 0; }
-.table-card .foot { margin: 0; padding: 12px 24px; border-top: 1px solid var(--color-divider); }
-
-.data-table { width: 100%; border-collapse: collapse; }
-.data-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  text-align: left;
-  padding: 16px 4px;
-  background: color-mix(in srgb, var(--color-bg-card-hover) 48%, var(--color-bg-page));
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-faint);
-  border-bottom: 1px solid var(--color-border);
-}
-.data-table td {
-  padding: 12px 4px;
-  font-size: var(--font-size-sm);
-  vertical-align: middle;
-  border-bottom: 1px solid var(--color-divider);
-}
-.data-table tr:last-child td { border-bottom: 0; }
-.data-table th:first-child, .data-table td:first-child { padding-left: 24px; }
-.data-table th:last-child, .data-table td:last-child { padding-right: 24px; }
-.data-table tbody tr { cursor: pointer; transition: background 0.12s ease; }
-.data-table tbody tr:hover { background: color-mix(in srgb, var(--color-accent) 7%, transparent); }
-.data-table tr.selected { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
-.data-table tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--color-accent); }
-.data-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.data-table td.empty { cursor: default; text-align: center; padding: 32px 24px; }
-.data-table td .pill { margin-left: 8px; }
-.row-button { border: 0; background: none; padding: 0; font-weight: 500; font-size: inherit; color: inherit; text-align: left; white-space: normal; }
-.row-button:hover { background: none; }
-.data-table td.status .pill { margin-left: 0; }
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  padding: 2px 10px;
-  border-radius: var(--radius-full);
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-}
-.pill--ok { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 16%, transparent); }
-.pill--warn { color: var(--color-warn); background: color-mix(in srgb, var(--color-warn) 16%, transparent); }
-.pill--danger { color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 16%, transparent); }
-.micro-label { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint); }
+.row-button { font-size: inherit; }
 
 /* The picked row, to the right. */
-.details { flex: none; display: flex; flex-direction: column; gap: 16px; padding: 20px; }
-.details > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.details > header h2 { line-height: 1.3; overflow-wrap: anywhere; }
-.details p { margin: 0; }
-.details > .pill { align-self: flex-start; }
-.details dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; align-items: baseline; }
-.details dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 /* A long value (a folder, a remote): under its label, across the card, broken only between its pieces (app.py's
    breakable), and inside one only when it's wider than the card. */
 .details dt.long { grid-column: 1 / -1; }
 .details dd.long { grid-column: 1 / -1; margin-top: -4px; text-align: left; }
 .details dd.long .seg { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
-.details dd.total { font-weight: 700; }
-.details .part { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--color-divider); }
-.details .price { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.details .form-grid { grid-template-columns: 1fr; }
-.details .actions { flex-wrap: wrap; }
-.details .actions .button, .details .actions button { flex: 1 1 auto; }
-.details pre.text { margin: 0; white-space: pre-wrap; font: inherit; font-size: var(--font-size-xs); color: var(--color-text-muted); }
 
 /* Stacked on a narrow screen, the page scrolls: each part takes its own height. */
 @media (max-width: 900px) {
-  .screen { flex-direction: column; align-items: stretch; height: auto; }
-  .table-card, .column, .stack { flex: none; max-height: none; }
+  .stack { flex: none; max-height: none; }
   .stack { height: auto; }
-  .hide-narrow { display: none; }
 }
 
 /* --- The projects' own parts --- */
-
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.95em; }
+.mono { font-size: 0.95em; }
 .data-table td.folder { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .data-table td.commit { max-width: 22rem; }
 .data-table td.commit .message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -389,7 +65,6 @@ a.row-button { text-decoration: none; }
 .title-block .title-row { min-width: 0; display: flex; align-items: center; gap: 12px; }
 .title-block .title-row button { flex: none; }
 .title-block .back:hover { color: var(--color-text-primary); }
-.table-card .empty.pad { padding: 32px 24px; text-align: center; }
 .data-table .labels { display: flex; flex-wrap: wrap; gap: 4px; }
 .data-table .labels .pill { margin-left: 0; }
 /* A pull request's failed checks, beside Failing: on its line, cut to fit (whole when pointed at). */
@@ -412,7 +87,8 @@ a.row-button { text-decoration: none; }
 .address .work:hover { filter: brightness(1.15); }
 .address .work[data-working]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: work-turn 0.9s linear infinite; }
 @keyframes work-turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .address .work[data-working]::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .address .work[data-working]::before { animation: none; } }
 /* As the card narrows, the title keeps its room: first Updated goes (they're in its order), then the author and
    the failed checks' names, which still show when Failing is pointed at. */
 #prs { container-type: inline-size; }
@@ -433,27 +109,13 @@ a.row-button { text-decoration: none; }
 /* The tickets' search, beside the tabs and as compact as they are. */
 .toolbar input.search { width: 200px; min-height: 32px; padding: 6px 10px; font-size: var(--font-size-xs); }
 
-/* lo9i's segmented tabs (its app.css's .tabs): Mine | All. */
-.tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--color-text-primary) 5%, transparent); }
-.tabs button { border: 0; background: none; border-radius: var(--radius-sm); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 500; padding: 6px 10px; }
-.tabs button:hover { background: none; color: var(--color-text-primary); }
-.tabs button.active { background: var(--color-bg-card); color: var(--color-text-primary); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
-button:disabled { opacity: 0.5; cursor: default; }
-
 /* Removing asks in the card first. */
 .details .confirm { display: flex; flex-direction: column; gap: 8px; }
 .details .confirm .buttons { justify-content: flex-end; }
 
 /* The popup where a project is added or edited (projects.html; _choose.html, _form.html, _create.html go in #panel):
    a label on the left and its field on the right, a row each. lo9i's folder picker opens over it. */
-dialog.modal {
-  width: min(34rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 20px 22px;
-  border: 1px solid var(--surface-glass-border); border-radius: var(--radius-lg);
-  background: var(--surface-modal-bg); color: inherit;
-  box-shadow: var(--shadow-modal);
-  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-}
-dialog.modal::backdrop { background: color-mix(in srgb, #000 45%, transparent); }
+dialog.modal { width: min(34rem, calc(100vw - 32px)); padding: 20px 22px; }
 .panel > * + * { margin-top: 16px; }
 .panel > header p { margin: 4px 0 0; }
 .panel > header h2 { font-size: var(--font-size-lg); letter-spacing: -0.01em; }
@@ -463,15 +125,10 @@ dialog.modal::backdrop { background: color-mix(in srgb, #000 45%, transparent); 
 .picked .path { flex: 1; min-width: 0; font-size: var(--font-size-xs); overflow-wrap: anywhere; }
 .panel .buttons { justify-content: flex-end; }
 /* The two ways to add, as billing's choice cards, here buttons. */
-.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.choice { flex-direction: row; align-items: flex-start; justify-content: flex-start; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-tint); text-align: left; white-space: normal; }
 .choice:hover { border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-border)); background: color-mix(in srgb, var(--color-accent) 8%, transparent); }
-.choice span { display: flex; flex-direction: column; gap: 2px; }
-.choice strong { color: var(--color-text-primary); font-size: var(--font-size-sm); }
-.choice small { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 400; }
 
 @media (max-width: 640px) {
-  .field-rows, .choices { grid-template-columns: 1fr; }
+  .field-rows { grid-template-columns: 1fr; }
   .field-rows { gap: 4px; }
   .field-rows label { margin-top: 8px; }
 }

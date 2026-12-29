@@ -6,18 +6,10 @@
   const shown = () => document.getElementById("trip")?.dataset;
   const picked = () => shown()?.trip;
 
-  // A lo9i from before this has no offerAsk: the page goes on without the card.
-  const ask = window.lo9i?.offerAsk?.({
-    about: shown()?.name,
-    getContext: async () => {
-      const trip = picked();
-      if (!trip) return "The Trips page has no trips yet.";
-      const answer = await fetch(`trips/${encodeURIComponent(trip)}/ask-context`);
-      return answer.ok ? answer.text() : `The trip picked on the Trips page has the id ${trip}.`;
-    },
+  window.lo9i?.offerAsk?.({
+    about: () => shown()?.name,
+    getContext: () => (picked() ? fetch(`trips/${encodeURIComponent(picked())}/ask-context`) : "The Trips page has no trips yet."),
   });
-  // Another trip picked, or this one renamed, draws #screen again.
-  document.body.addEventListener("htmx:afterSettle", () => ask?.about(shown()?.name));
 
   // Not under a form that's open, what's being typed or a save on its way.
   const busy = () =>
