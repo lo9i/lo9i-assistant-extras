@@ -16,7 +16,7 @@ An issue or pull request is `owner/repo#123`, or its github.com link.
   the user does; `state` closed or all only when they ask. Answer with a short list: ref, title, labels, the ref
   linked.
 - **My PRs**: `my_prs`. **What do I need to review**: `review_requests`. For "which of my PRs are ready" in a
-  repository, `open_prs` with `mine` gives each one's review decision and checks at once; `get_pr` says whether one can
+  repository, `open_prs` with `mine` gives each one's review decision, checks and conflicts at once; `get_pr` says whether one can
   be merged.
 - **What's owner/repo#123 about**: `get_issue`, or `get_pr` for a pull request. Summarize the body and the latest
   comments; don't paste them whole unless asked. For a PR, say its review decision, failing or pending checks by name,

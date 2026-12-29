@@ -87,6 +87,8 @@ class PullRequest:
     main: str = ""
     # Its own branch, which the page's search matches.
     branch: str = ""
+    # Whether it has conflicts with its base; None when GitHub doesn't know yet, or the github plugin doesn't say.
+    conflicts: bool | None = None
 
     @property
     def hotfix(self) -> bool:
@@ -197,8 +199,8 @@ def open_tickets(
 
 def open_prs(project: Mapping[str, Any], mine: bool = False, env: Mapping[str, str] | None = None) -> list[PullRequest]:
     """The open pull requests of the project's GitHub repository, the most recently updated first; with `mine`, only
-    those the user opened (as the github plugin is signed in); each with its review decision and its checks. Raises
-    TicketsError."""
+    those the user opened (as the github plugin is signed in); each with its review decision, its checks and
+    whether it has conflicts. Raises TicketsError."""
     found = _call(GITHUB, "open_prs", {"repo": project["github_repo"], "mine": mine, "limit": LIMIT}, env)
     return [_pull_request(item, project.get("main_branch") or "") for item in _items(found)]
 
@@ -317,6 +319,7 @@ def _pull_request(item: Mapping[str, Any], main: str = "") -> PullRequest:
         base=str(item.get("base") or ""),
         main=main or str(item.get("default_branch") or ""),
         branch=str(item.get("branch") or ""),
+        conflicts=item.get("conflicts"),
     )
 
 

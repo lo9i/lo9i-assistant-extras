@@ -3,7 +3,7 @@
 # its own environment (built from its uv.lock), {socket} where the web page listens.
 name: projects
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.15.1
+version: 0.15.2
 # The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}, 9 for calls.
 format: 9
 description: Your code projects (their folders, remotes and hosts) and their git status, to work on them with a coding agent
@@ -20,7 +20,7 @@ fields:
 # docs/plugin-calls.md): only these, all read-only. The user's own (Mine, the default) are searched with
 # GitHub's assignee:@me and Jira's assignee = currentUser(), as each plugin is signed in, both in one table, those not
 # done by default (Jira's statusCategory != Done; GitHub's open ones); the table's search adds
-# its words to GitHub's query and `text ~` to Jira's JQL. Its open pull requests, with their reviews and checks, come
+# its words to GitHub's query and `text ~` to Jira's JQL. Its open pull requests, with their reviews, checks and conflicts, come
 # from github's open_prs (Mine with `mine`), and
 # what Address hands the agent from its pr_feedback. A project with a Jira board lists that board's (board_issues, narrowed by the same JQL).
 # Their keys stay theirs; only their answers reach this plugin.

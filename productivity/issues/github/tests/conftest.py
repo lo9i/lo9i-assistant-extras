@@ -73,6 +73,8 @@ class FakeGitHub:
         self.open_prs: list[dict] = []
         self.rollups: dict[str, list[dict]] = {}
         self.graphql_errors: list[dict] = []
+        # What GraphQL says of `mergeable` each time it's asked again, by the pull request's id.
+        self.mergeables: list[dict[str, str]] = []
         self.feedback: dict | None = None
         self.mergeable: bool | None = True
 
@@ -91,6 +93,9 @@ class FakeGitHub:
                 data = {"repository": {"pullRequest": self.feedback}}
             elif "search(" in body["query"]:
                 data = {"search": {"nodes": self.open_prs}} if self.open_prs is not None else None
+            elif "mergeable" in body["query"]:
+                said = self.mergeables.pop(0)
+                data = {"nodes": [{"id": i, "mergeable": said[i]} for i in body["variables"]["ids"]]}
             else:
                 ids = body["variables"]["ids"]
                 data = {"nodes": [{"id": i, "contexts": {"nodes": self.rollups[i]}} for i in ids if i in self.rollups]}

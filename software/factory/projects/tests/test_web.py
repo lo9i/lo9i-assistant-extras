@@ -697,6 +697,20 @@ def test_each_pull_request_says_the_branch_it_goes_into(client, repo, monkeypatc
     assert "pill--warn" in hotfix and "pill--danger" not in hotfix
 
 
+def test_a_pull_request_with_conflicts_says_so_in_red(client, repo, monkeypatch):
+    _linked(client, repo)
+    found = [
+        tickets.PullRequest("#1", "T", "ana", False, "", "u", base="dev", conflicts=said)
+        for said in (True, False, None)
+    ]
+    monkeypatch.setattr(tickets, "open_prs", lambda project, mine: found)
+    page = client.get("/details/prs", params={"p": "App"}).text
+    conflicting, clean, unknown = page.split("<tbody>")[1].split("<tr ")[1:-1]
+    assert re.search(r'pill pill--danger" title="[^"]*dev[^"]*">Conflicts<', conflicting)
+    # Nothing while GitHub doesn't know.
+    assert "Conflicts" not in clean and "Conflicts" not in unknown
+
+
 def test_the_main_branch_is_edited_in_the_form_and_shown_in_the_card(client, db, repo):
     _linked(client, repo)
     assert "Main branch" not in client.get("/project", params={"name": "App"}).text

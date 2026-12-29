@@ -2,6 +2,7 @@
 what the tools need: searching issues and pull requests, one with its latest comments (a pull request also with its
 reviews, checks and whether it can be merged), closing and reopening, commenting and assigning."""
 
+import asyncio
 import re
 from datetime import UTC, datetime
 from math import ceil
@@ -35,7 +36,7 @@ query($search: String!, $limit: Int!) {
   search(query: $search, type: ISSUE, first: $limit) {
     nodes {
       ... on PullRequest {
-        number title url isDraft createdAt updatedAt headRefName baseRefName reviewDecision
+        id number title url isDraft createdAt updatedAt headRefName baseRefName reviewDecision mergeable
         author { login }
         repository { nameWithOwner defaultBranchRef { name } }
         latestOpinionatedReviews(first: 20) { nodes { state } }
@@ -57,6 +58,14 @@ query($ids: [ID!]!) {
     }
   }
 }"""
+# Whether each merges into its base: GitHub works it out once asked, so the first answer may be UNKNOWN.
+_MERGEABLE = """
+query($ids: [ID!]!) {
+  nodes(ids: $ids) { ... on PullRequest { id mergeable } }
+}"""
+# How long to wait before asking again for those still UNKNOWN, each time.
+_MERGEABLE_WAITS = (1.5, 2.5)
+_CONFLICTS = {"CONFLICTING": True, "MERGEABLE": False}
 # What there is to address in one pull request: its reviews, its comments and its latest commit's checks.
 _FEEDBACK = """
 query($owner: String!, $repo: String!, $number: Int!) {
@@ -181,14 +190,34 @@ class GitHub:
 
     async def open_prs(self, repo: str, mine: bool = False, limit: int = 20) -> list[dict]:
         """The repository's open pull requests, most recently updated first (with `mine`, those the user opened), each
-        with its review decision and its checks. At most two requests, however many there are."""
+        with its review decision, its checks and whether it has conflicts with its base. At most two requests, however
+        many there are, and up to two more while GitHub works out the conflicts of some."""
         authored = " author:@me" if mine else ""
         search = f"is:pr is:open repo:{repo_name(repo)}{authored} sort:updated-desc"
         data = await self._graphql(_OPEN_PRS, search=search, limit=max(1, min(limit, MAX_RESULTS)))
         found = [pr for pr in (data.get("search") or {}).get("nodes") or [] if pr]
         failing = [r["id"] for r in map(_rollup, found) if _CHECK_STATES.get(r.get("state") or "") == "failing"]
         names = await self._failed_checks(failing)
+        await self._settle_mergeable(found)
         return [_open_pr(pr, names) for pr in found]
+
+    async def _settle_mergeable(self, prs: list[dict]) -> None:
+        """Asks again, after a moment, whether those GitHub hadn't worked out yet can be merged, setting it in each;
+        those it still doesn't say, or when it can't be asked, stay unknown."""
+        for wait in _MERGEABLE_WAITS:
+            unknown = {pr["id"]: pr for pr in prs if pr.get("mergeable") == "UNKNOWN"}
+            if not unknown:
+                return
+            await asyncio.sleep(wait)
+            try:
+                data = await self._graphql(_MERGEABLE, ids=list(unknown))
+            except RefusedError:
+                raise
+            except GitHubError:
+                return
+            for node in data.get("nodes") or []:
+                if node and node.get("id") in unknown:
+                    unknown[node["id"]]["mergeable"] = node.get("mergeable")
 
     async def _failed_checks(self, rollups: list[str]) -> dict[str, list[str]]:
         """The names of the failed checks of each rollup; none when GitHub doesn't give them, since that they fail is
@@ -522,6 +551,8 @@ def _open_pr(pr: dict, failed: dict[str, list[str]]) -> dict:
         "review": _decision(pr),
         "checks": _CHECK_STATES.get(rollup.get("state") or "", "none"),
         "failed_checks": failed.get(rollup.get("id") or "", []),
+        # None while GitHub doesn't know.
+        "conflicts": _CONFLICTS.get(pr.get("mergeable") or ""),
         "unresolved_comments": sum(
             not t.get("isResolved") for t in (pr.get("reviewThreads") or {}).get("nodes") or [] if t
         ),

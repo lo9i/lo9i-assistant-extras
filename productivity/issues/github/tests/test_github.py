@@ -159,6 +159,7 @@ async def test_someone_who_cant_be_assigned_changes_nothing(client, fake):
 def _open_pr(number: int, review: str | None, checks: str | None, opinions: tuple[str, ...] = ()) -> dict:
     rollup = {"id": f"R{number}", "state": checks} if checks else None
     return {
+        "id": f"P{number}",
         "number": number,
         "title": f"PR {number}",
         "url": f"https://github.com/{REPO}/pull/{number}",
@@ -168,6 +169,7 @@ def _open_pr(number: int, review: str | None, checks: str | None, opinions: tupl
         "headRefName": "fix-login",
         "baseRefName": "dev",
         "reviewDecision": review,
+        "mergeable": "MERGEABLE",
         "author": {"login": "ana"},
         "repository": {"nameWithOwner": REPO, "defaultBranchRef": {"name": "main"}},
         "latestOpinionatedReviews": {"nodes": [{"state": state} for state in opinions]},
@@ -217,6 +219,22 @@ async def test_open_pull_requests_with_none_failing_take_one_request(client, fak
     # Part of it refused: what came is still listed.
     fake.graphql_errors = [{"message": "Resource not accessible"}]
     assert len(await client.open_prs(REPO)) == 1 and len(fake.requests) == 1
+
+
+async def test_open_pull_requests_conflicts_are_asked_again_while_github_works_them_out(client, fake, monkeypatch):
+    monkeypatch.setattr(github, "_MERGEABLE_WAITS", (0, 0))
+    fake.open_prs = [
+        _open_pr(n, "APPROVED", "SUCCESS") | {"mergeable": said}
+        for n, said in enumerate(("CONFLICTING", "MERGEABLE", "UNKNOWN", "UNKNOWN", "UNKNOWN"))
+    ]
+    fake.mergeables = [
+        {"P2": "CONFLICTING", "P3": "UNKNOWN", "P4": "UNKNOWN"},
+        {"P3": "MERGEABLE", "P4": "UNKNOWN"},
+    ]
+    # Still unknown after the last time: said so, not taken as either.
+    assert [pr["conflicts"] for pr in await client.open_prs(REPO)] == [True, False, True, False, None]
+    asked = [r[3]["variables"].get("ids") for r in fake.requests]
+    assert asked == [None, ["P2", "P3", "P4"], ["P3", "P4"]]
 
 
 async def test_open_pull_requests_github_gives_nothing_for_say_why(client, fake):
