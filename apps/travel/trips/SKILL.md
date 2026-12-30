@@ -1,6 +1,6 @@
 ---
 name: trips
-description: The user's trips and vacations (the trips MCP server) - destinations, dates, travelers, day-by-day itinerary, flights, hotels, rentals and their confirmation codes, and each trip's budget. Use it when they plan or ask about a trip, a vacation, a flight, a hotel or an itinerary ("what's my flight code", "when does check-in open", "when do we land"), or send a booking confirmation.
+description: "Trips and vacations (the trips MCP server): planning a trip or vacation to a city or country, places the user wants to go or visit there, shopping and activities, day-by-day itinerary, flights, hotels, rentals and their confirmation codes, travelers and each trip's budget. Use it whenever the user talks about a trip, travelling, going to or visiting a city or country, a flight, a hotel or an itinerary (\"what's my flight code\", \"when does check-in open\", \"when do we land\"), or sends a booking confirmation."
 ---
 
 The data lives in the `trips` MCP server; its tools are named `mcp__trips__<tool>`. If those tools aren't there, the server is turned off: the user turns it on in Plugins.

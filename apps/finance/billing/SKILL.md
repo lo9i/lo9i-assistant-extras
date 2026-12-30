@@ -1,6 +1,6 @@
 ---
 name: billing
-description: Issuing the user's Argentine electronic invoices (Factura A) with ARCA, ex AFIP, through the billing MCP server; preparing each month's invoices, their PDFs, and emailing them. Use it for anything about invoicing customers, facturas, CAE or ARCA.
+description: "Billing customers: making, emailing or looking up invoices or facturas for a client, the client's CUIT, and ARCA/AFIP setup such as the certificate, CSR, alias or CAE. These are Argentine electronic invoices (Factura A) issued through ARCA with the billing MCP server, with their PDFs and each month's invoices."
 ---
 
 The invoices live in the `billing` MCP server; its tools are named `mcp__billing__<tool>`. If those tools aren't there, the server is turned off: the user turns it on in MCP servers.

@@ -1,6 +1,6 @@
 ---
 name: hosts
-description: Working on the user's Linux hosts (servers, a Raspberry Pi, machines they keep on the Hosts page) with the hosts MCP server, in the same terminal the user sees on the Hosts page. Use it when the user asks about one of their hosts (is it up, how is my server, disk space, a service, logs, updates, a site that's down, when a certificate or domain expires, a health alert they got), to run a command on one, or to copy files between this Mac and one.
+description: "Working on the user's Linux hosts (servers, a VPS, a Raspberry Pi, machines they keep on the Hosts page, such as sigsegv) with the hosts MCP server, in the same terminal the user sees on the Hosts page. Use it when the user names one of their servers or a site or URL hosted on one, or asks about a host (is it up, how is my server, disk space, a service, logs, updates, a site that's down, an error from Apache, a web app or a database on it, when a certificate or domain expires, a health alert they got), to run a command on one, or to copy files between this Mac and one."
 ---
 
 The tools are in the `hosts` MCP server, named `mcp__hosts__<tool>`. If they aren't there, the server is turned off: the user turns it on in Plugins.
