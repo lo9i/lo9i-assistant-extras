@@ -151,7 +151,7 @@
     window.addEventListener("focus", askWork);
     // The open pull requests' filters (_prs.html): rows already read are shown or hidden, all the filters at once, and
     // what's set is kept per project in this browser, for the next time the card is drawn (a reload, Mine | All).
-    const prFields = () => document.querySelector("#prs .pr-filters");
+    const prFields = () => document.getElementById("prs");
     const prFiltersKey = () => `projects:pr-filters:${document.getElementById("prs").dataset.project}`;
     function savedPrFilters() {
       try {

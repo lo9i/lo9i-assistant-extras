@@ -11,28 +11,26 @@
 <lo9i-card id="tickets" name="tickets" heading="{{ t('open_tickets') }}" columns="rest" flush scrolls class="lined" data-project="{{ project.name }}" data-folder="{{ project.path }}"
   {% if trackers and not loaded %}hx-get="details/tickets" hx-vals='{{ vals | tojson }}' hx-include="#tickets-q, #tickets-status" hx-trigger="load" hx-swap="outerHTML"{% endif %}>
   <p slot="sub" class="text-meta">{{ t('tickets_hint') if trackers else t('tickets_none_linked') }}</p>
-    <div slot="actions" class="buttons ticket-filters">
       {% if trackers %}
-      <input class="search" id="tickets-q" type="search" name="q" value="{{ q }}" placeholder="{{ t('tickets_search') }}"
+      <input slot="actions" class="search" id="tickets-q" type="search" name="q" value="{{ q }}" placeholder="{{ t('tickets_search') }}"
         aria-label="{{ t('tickets_search') }}" autocomplete="off" spellcheck="false" maxlength="200"
         hx-get="details/tickets" hx-vals='{{ vals | tojson }}' hx-include="#tickets-status"
         hx-trigger="input changed delay:300ms, keyup[key=='Enter'], search" hx-sync="this:replace"
         hx-target="#tickets-body" hx-select="#tickets-body" hx-select-oob="#tickets-count,#tickets-status" hx-swap="outerHTML">
-      <select class="small" id="tickets-status" name="status" aria-label="{{ t('status_filter') }}" title="{{ t('status_filter') }}"
+      <select slot="actions" class="small filter" id="tickets-status" name="status" aria-label="{{ t('status_filter') }}" title="{{ t('status_filter') }}"
         hx-get="details/tickets" hx-vals='{{ vals | tojson }}' hx-include="#tickets-q" hx-target="#tickets" hx-swap="outerHTML">
         <option value=""{{ ' selected' if not status }}>{{ t('status_not_done') }}</option>
         <option value="*"{{ ' selected' if status == '*' }}>{{ t('status_with_done') }}</option>
         {% for each in statuses %}<option value="{{ each }}"{{ ' selected' if status == each }}>{{ each }}</option>{% endfor %}
       </select>
-      <div class="tabs" role="tablist" aria-label="{{ t('scope') }}">
+      <div slot="actions" class="tabs" role="tablist" aria-label="{{ t('scope') }}">
         {% for each in ('mine', 'all') %}
         <button role="tab" aria-selected="{{ 'true' if each == scope else 'false' }}" class="{{ 'active' if each == scope }}"
           hx-get="details/tickets" hx-vals='{{ dict(vals, scope=each) | tojson }}' hx-include="#tickets-q, #tickets-status" hx-target="#tickets" hx-swap="outerHTML">{{ t('scope_' + each) }}</button>
         {% endfor %}
       </div>
       {% endif %}
-      <span id="tickets-count">{% if loaded and trackers %}<span class="pill" title="{{ t.count('tickets_count', tickets | length) }}">{{ tickets | length }}</span>{% endif %}</span>
-    </div>
+      <span slot="actions" class="count" id="tickets-count">{% if loaded and trackers %}<span class="pill" title="{{ t.count('tickets_count', tickets | length) }}">{{ tickets | length }}</span>{% endif %}</span>
   <div id="tickets-body">
     {% if not trackers %}
     <p class="empty muted pad">{{ t('tickets_link_hint') }}</p>

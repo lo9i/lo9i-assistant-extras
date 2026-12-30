@@ -81,10 +81,8 @@
       <!-- The stability test (stability.js): compact until it runs. -->
       <lo9i-card flush class="stability chart-card" id="stability" name="stability" columns="half">
         <span slot="title" id="stability-title">Stability test</span>
-        <div slot="actions" class="stability-controls">
-          <div class="segmented" id="stability-seconds" role="radiogroup"></div>
-          <button class="btn btn--neutral btn--sm" id="stability-button" type="button">Start</button>
-        </div>
+        <div slot="actions" class="segmented" id="stability-seconds" role="radiogroup"></div>
+        <button slot="actions" class="btn btn--neutral btn--sm" id="stability-button" type="button">Start</button>
         <p class="text-meta stability-hint" id="stability-hint"></p>
         <div id="stability-live" hidden>
           <ul class="counters" id="stability-counters"></ul>

@@ -2,27 +2,26 @@
 {# The calendar the trips go to, and picking another. #}
 {% macro which(trip) %}<button class="ghost small which" {{ m.opens('trips/' ~ trip.id ~ '/calendar') }} title="{{ t('calendar_change') }}" aria-label="{{ t('calendar_change') }}: {{ trip.calendar_name }}">{{ trip.calendar_name or t('calendar_which') }}{{ m.icon('edit') }}</button>{% endmacro %}
 <lo9i-card flush class="overview is-{{ trip.phase }}" id="overview" name="map" columns="full" heading="{{ trip.name }}">
-  <span slot="title">{{ trip.name }} <span class="pill phase">{{ t.countdown(trip) }}</span> <span class="pill">{{ t('status_' ~ trip.status) }}</span></span>
+  <span slot="actions" class="pill phase">{{ t.countdown(trip) }}</span>
+  <span slot="actions" class="pill">{{ t('status_' ~ trip.status) }}</span>
   <p slot="sub" class="text-label">{{ [trip.destination, t.days(trip.start_date, trip.end_date), t.count('nights', t.nights(trip)) if t.nights(trip), trip.travelers | join(', ')] | select | join(' · ') }}</p>
   {% if trip.notes %}<p slot="sub" class="text-meta note">{{ trip.notes }}</p>{% endif %}
-  <div slot="actions" class="actions">
-    {% set url = 'trips/' ~ trip.id %}
-    {% if trip.calendar %}
-    <div class="in-calendar">
-      {{ m.icon('calendar') }}<strong>{{ t('calendar_on') }}</strong>
-      <span class="text-caption">{{ t.in_calendar(trip.in_calendar) }}</span>
-      {{ which(trip) }}
-      <button class="ghost small" hx-post="{{ url }}/calendar?on=false" {{ m.redraws() }} hx-disabled-elt="this" aria-label="{{ t('calendar_remove') }}">{{ t('remove') }}</button>
-    </div>
-    {% elif trip.calendar_name %}
-    <div class="in-calendar is-off">
-      <button class="ghost small" hx-post="{{ url }}/calendar?on=true" {{ m.redraws() }} hx-disabled-elt="this">{{ m.icon('calendar') }}{{ t('calendar_off') }}</button>
-      {{ which(trip) }}
-    </div>
-    {% else %}<button class="small" {{ m.opens(url ~ '/calendar?adding=true') }}>{{ m.icon('calendar') }}{{ t('calendar_off') }}</button>{% endif %}
-    <button class="small {{ 'is-on' if shared }}" {{ m.opens(url ~ '/share') }}>{{ m.icon('share') }}{{ t('shared') if shared else t('share') }}</button>
-    <button class="small" {{ m.opens('trips/' ~ trip.id ~ '/edit') }} title="{{ t('edit_trip') }}">{{ m.icon('edit') }}{{ t('edit') }}</button>
+  {% set url = 'trips/' ~ trip.id %}
+  {% if trip.calendar %}
+  <div slot="actions" class="in-calendar">
+    {{ m.icon('calendar') }}<strong>{{ t('calendar_on') }}</strong>
+    <span class="text-caption">{{ t.in_calendar(trip.in_calendar) }}</span>
+    {{ which(trip) }}
+    <button class="ghost small" hx-post="{{ url }}/calendar?on=false" {{ m.redraws() }} hx-disabled-elt="this" aria-label="{{ t('calendar_remove') }}">{{ t('remove') }}</button>
   </div>
+  {% elif trip.calendar_name %}
+  <div slot="actions" class="in-calendar is-off">
+    <button class="ghost small" hx-post="{{ url }}/calendar?on=true" {{ m.redraws() }} hx-disabled-elt="this">{{ m.icon('calendar') }}{{ t('calendar_off') }}</button>
+    {{ which(trip) }}
+  </div>
+  {% else %}<button slot="actions" class="small" {{ m.opens(url ~ '/calendar?adding=true') }}>{{ m.icon('calendar') }}{{ t('calendar_off') }}</button>{% endif %}
+  <button slot="actions" class="small {{ 'is-on' if shared }}" {{ m.opens(url ~ '/share') }}>{{ m.icon('share') }}{{ t('shared') if shared else t('share') }}</button>
+  <button slot="actions" class="small" {{ m.opens('trips/' ~ trip.id ~ '/edit') }} title="{{ t('edit_trip') }}">{{ m.icon('edit') }}{{ t('edit') }}</button>
   {% if trip.calendar_problem %}<p class="text-caption warn calendar-problem">{{ t('calendar_problem', why=trip.calendar_problem) }}</p>{% endif %}
   {% if trip.summary %}{% set s = trip.summary %}
   <dl class="summary">

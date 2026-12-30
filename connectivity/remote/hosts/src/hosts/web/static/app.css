@@ -9,7 +9,8 @@ lo9i-card > .data-table { min-width: 520px; }
 
 /* The host picked, in cards beside the table. */
 .details-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.pills { display: flex; align-items: center; gap: 6px; }
+/* A host that's up but can't be signed in to is only said to be the second on a narrow card. */
+@container card (max-width: 400px) { .and-more { display: none; } }
 .empty { padding: 40px 24px; text-align: center; color: var(--color-text-muted); }
 .empty a { text-decoration: underline; }
 .empty-actions { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
@@ -100,7 +101,6 @@ body.full { height: 100vh; min-height: 0; display: flex; flex-direction: column;
 .tunnel-form:has([value="socks"]:checked) .target { display: none; }
 
 @media (max-width: 680px) {
-  .search { width: 100%; }
   /* The tunnels cover the terminal instead of narrowing it. */
   .tunnels-panel { position: absolute; inset: 0; width: auto; z-index: 2; border-width: 0; }
   .term-body { position: relative; }

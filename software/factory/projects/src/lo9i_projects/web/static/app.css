@@ -66,11 +66,9 @@ a.row-button { text-decoration: none; }
 @container card (max-width: 1000px) { #prs .updated { display: none; } }
 @container card (max-width: 800px) { #prs .failed, #prs .author, #prs .work .when { display: none; } }
 #prs td.author { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The tables' searches and filters, in the title bar: under the title once the card is narrow. */
-.pr-filters, .ticket-filters { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
-.pr-filters .tabs, .ticket-filters .tabs { flex-wrap: nowrap; }
-.pr-filters select, .ticket-filters select { flex: none; width: auto; min-height: 32px; padding: 6px 8px; font-size: var(--font-size-xs); text-overflow: ellipsis; }
-.pr-filters input.search { flex: 0 1 160px; }
+/* The tables' searches and filters, in the title bar. */
+lo9i-card > .tabs, .pr-filters .tabs { flex-wrap: nowrap; }
+select.filter { flex: none; width: auto; min-height: 32px; padding: 6px 8px; font-size: var(--font-size-xs); text-overflow: ellipsis; }
 @container card (max-width: 1000px) { .pr-filters select { width: 86px; } .pr-filters { gap: 6px; } }
 /* Mine | All, until GitHub answers. */
 #prs:has(.htmx-request) .data-table { opacity: 0.5; }

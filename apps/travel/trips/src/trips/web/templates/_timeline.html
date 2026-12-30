@@ -1,7 +1,7 @@
 {# The trip day by day: the itinerary, with the bookings where they start and end (app.py's _timeline). #}
 {% set url = 'trips/' ~ trip.id %}
 <lo9i-card class="part-card" id="itinerary" name="itinerary" columns="half" heading="{{ t('itinerary') }}">
-  <div slot="actions" class="actions">{{ m.add(url ~ '/itinerary/new', t('add')) }}</div>
+  {{ m.add(url ~ '/itinerary/new', t('add')) }}
   {% for d in days %}
   <section class="day on-day-{{ d.color }} {{ 'is-today' if d.today }}">
     <header>

@@ -2,10 +2,8 @@
 {% set url = 'trips/' ~ trip.id ~ '/packing' %}
 <lo9i-card class="part-card" id="packing" name="packing" columns="half" heading="{{ t('packing') }}">
   <span slot="title">{{ t('packing') }}{% if trip.packing %} <span class="text-caption">{{ trip.packing | selectattr('done') | list | length }}/{{ trip.packing | length }}</span>{% endif %}</span>
-  <div slot="actions" class="actions">
-    {% if trip.packing or templates %}<button class="ghost small" {{ m.opens(url ~ '/templates') }}>{{ t('templates') }}</button>{% endif %}
-    <button class="small" hx-post="{{ url }}/suggest" {{ m.repacks() }} title="{{ t('packing_suggest_hint') }}">{{ t('packing_suggest') }}</button>
-  </div>
+  {% if trip.packing or templates %}<button slot="actions" class="ghost small" {{ m.opens(url ~ '/templates') }}>{{ t('templates') }}</button>{% endif %}
+  <button slot="actions" class="small" hx-post="{{ url }}/suggest" {{ m.repacks() }} title="{{ t('packing_suggest_hint') }}">{{ t('packing_suggest') }}</button>
   {% if trip.packing %}
   <ul class="pack">
     {% for p in trip.packing %}

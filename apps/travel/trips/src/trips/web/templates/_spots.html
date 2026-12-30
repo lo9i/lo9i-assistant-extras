@@ -1,7 +1,7 @@
 {# Restaurants and sights they may go to: pins on the map (places.py), each to be put on a day of the itinerary. #}
 {% set url = 'trips/' ~ trip.id %}
 <lo9i-card class="part-card" id="spots" name="spots" columns="half" heading="{{ t('spots') }}">
-  <div slot="actions" class="actions">{{ m.add(url ~ '/spots/new', t('add')) }}</div>
+  {{ m.add(url ~ '/spots/new', t('add')) }}
   {% if trip.towns %}<div class="visit"><span class="text-caption">{{ t('sights_in') }}</span>{% for town in trip.towns %}<button class="small" {{ m.opens(url ~ '/sights?town=' ~ (town.key | urlencode)) }}>{{ m.icon('spot_sight') }}{{ town.name }}</button>{% endfor %}</div>{% endif %}
   {% if trip.spots %}
   <ul class="rows">

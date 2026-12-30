@@ -62,7 +62,7 @@ def test_a_checked_row_says_whether_it_answers_and_runs_the_session(client, ssh:
     assert "Online" in row and "Running" in row and "hosts/pi/row" not in row
     assert 'data-terminal="hosts/pi"' in row  # Double-clicking it opens its terminal (table.js).
     details = client.get("/hosts/pi/details").text  # The host on the right shows what the check found.
-    assert '<span class="pill pill--accent">Online</span>' in details
+    assert '<span slot="actions" class="pill pill--accent">Online</span>' in details
     assert '<a class="btn btn--sm btn--neutral" href="hosts/pi"' in details
     # Files, beside Terminal and in its own card, opens the terminal page with the Files panel open.
     assert details.count('href="hosts/pi?panel=files"') == 2 and 'name="files"' in details

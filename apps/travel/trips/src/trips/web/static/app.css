@@ -85,10 +85,8 @@ main > .page-head { flex: none; width: 100%; }
 .bar.is-over span { background: var(--color-danger); }
 
 /* The picked trip, over its map: a card of lo9i's (its docs/page-cards.md), its name bigger than the others'. */
-.overview { --card-title-room: 260px; }
 .overview::part(title) { font-size: var(--font-size-lg); line-height: 1.25; }
-.overview [slot="title"] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.overview [slot="title"] .pill { margin-left: 0; }
+.overview > .pill { margin-left: 0; }
 .overview [slot="sub"] { margin: 3px 0 0; }
 .map-box { position: relative; }
 .map-tools { position: absolute; z-index: 1; top: 10px; right: 10px; display: flex; align-items: center; gap: 8px; }
@@ -163,7 +161,6 @@ main > .page-head { flex: none; width: 100%; }
 /* The cards beside the map. */
 .part-card button.small { padding: 5px 10px; }
 .part-card p { margin: 0; }
-.part-card > .actions { flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .rows li { min-height: 34px; }
 .rows li + li { border-top: 1px solid var(--color-divider); }
@@ -225,8 +222,7 @@ li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px;
 .calendars { display: grid; gap: 2px; max-height: 45dvh; overflow-y: auto; }
 .calendars .tick { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 5px 2px; }
 .calendars .tick input { width: auto; min-height: 0; margin: 0; accent-color: var(--color-accent); }
-.overview .actions { flex-wrap: wrap; justify-content: flex-end; }
-.overview .actions button.small { padding: 6px 10px; }
+.overview > button.small { padding: 6px 10px; }
 .calendar-problem { margin: 0; padding: 0 16px 10px; }
 
 /* What a trip was, once it's over. */
@@ -329,7 +325,6 @@ a.button { display: inline-flex; flex: none; padding: 7px 12px; border: 1px soli
 .tabs button.active { background: var(--color-bg-card-hover); }
 
 /* The two buttons of a card stay together when its header takes two lines. */
-.adds { display: inline-flex; gap: 8px; }
 
 /* The popup, as the projects plugin's; two short fields to a row. */
 dialog.modal { padding: 18px 20px; }

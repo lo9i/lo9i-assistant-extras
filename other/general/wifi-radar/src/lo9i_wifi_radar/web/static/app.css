@@ -126,7 +126,6 @@ body.scanning .list-card::before {
 }
 
 /* The stability test: compact until it runs (stability.js). */
-.stability-controls { display: flex; align-items: center; gap: 8px; }
 .stability-hint { padding: 0 16px 8px; }
 .segmented { padding: 2px; gap: 2px; }
 .segmented span { padding: 4px 8px; }

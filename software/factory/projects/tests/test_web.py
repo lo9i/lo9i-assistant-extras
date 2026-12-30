@@ -541,7 +541,7 @@ def test_the_tickets_search_asks_the_trackers_and_the_address_keeps_it(client, r
     assert "No tickets match." in card.text
     assert card.headers["HX-Replace-Url"] == "/details?p=App&scope=all&q=log+in"
     # The box keeps it, beside the switch, which sends it along; typing swaps only the rows, statuses and count.
-    box = re.search(r'<input class="search" id="tickets-q"[^>]*>', card.text).group(0)
+    box = re.search(r'<input slot="actions" class="search" id="tickets-q"[^>]*>', card.text).group(0)
     assert 'name="q" value="log in"' in box and 'hx-include="#tickets-status"' in box
     assert "hx-trigger=\"input changed delay:300ms, keyup[key=='Enter'], search\"" in box
     assert 'hx-target="#tickets-body" hx-select="#tickets-body" hx-select-oob="#tickets-count,#tickets-status"' in box

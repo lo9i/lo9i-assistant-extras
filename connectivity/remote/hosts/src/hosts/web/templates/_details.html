@@ -6,14 +6,12 @@
 {% set path = 'hosts/' ~ (h.name | urlencode) %}
 {% set offline = probe is not none and not probe.reachable %}
 <lo9i-card class="details" id="host" name="host" heading="{{ h.name }}" data-details="{{ h.name }}" hx-swap-oob="true">
-  <div slot="actions" class="pills">
-    {# How many of its tunnels are on, kept current by its tunnels' card (_tunnels.html). #}
-    <span id="tunnels-count"></span>
-    {% if probe is none %}<span class="pill">Checking…</span>
-    {% elif probe.reachable and not probe.connected %}<span class="pill pill--accent">Online</span><span class="pill pill--warning" title="{{ probe.problem }}">Can't sign in</span>
-    {% elif probe.reachable %}<span class="pill pill--accent">Online</span>
-    {% else %}<span class="pill pill--danger" title="{{ probe.problem }}">Offline</span>{% endif %}
-  </div>
+  {# How many of its tunnels are on, kept current by its tunnels' card (_tunnels.html). #}
+  <span slot="actions" id="tunnels-count"></span>
+  {% if probe is none %}<span slot="actions" class="pill">Checking…</span>
+  {% elif probe.reachable and not probe.connected %}<span slot="actions" class="pill pill--accent and-more">Online</span><span slot="actions" class="pill pill--warning" title="Online, but {{ probe.problem }}">Can't sign in</span>
+  {% elif probe.reachable %}<span slot="actions" class="pill pill--accent">Online</span>
+  {% else %}<span slot="actions" class="pill pill--danger" title="{{ probe.problem }}">Offline</span>{% endif %}
   {% if probe is not none and probe.problem %}<p class="text-meta">{{ probe.problem }}</p>{% endif %}
   <dl>
     <dt class="micro-label">Address</dt>

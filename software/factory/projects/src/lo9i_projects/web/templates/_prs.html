@@ -18,31 +18,31 @@
 <lo9i-card id="prs" name="prs" heading="{{ t('open_prs') }}" columns="rest" flush scrolls class="lined" data-project="{{ project.name }}" data-folder="{{ project.path }}"
   {% if not loaded %}hx-get="details/prs" hx-vals='{{ {"p": project.name, "scope": scope} | tojson }}' hx-trigger="load" hx-swap="outerHTML"{% endif %}>
   <p slot="sub" class="text-meta">{{ t('prs_hint') }}</p>
-    <div slot="actions" class="buttons pr-filters">
       {% if loaded and not error %}
-      <input class="search" type="search" name="q" placeholder="{{ t('prs_search') }}" aria-label="{{ t('prs_search') }}"
+      <input slot="actions" class="search" type="search" name="q" placeholder="{{ t('prs_search') }}" aria-label="{{ t('prs_search') }}"
         title="{{ t('prs_search_hint') }}" autocomplete="off" spellcheck="false" maxlength="200" oninput="filterPrs(true)">
-      <select class="small" name="review" aria-label="{{ t('review') }}" title="{{ t('review') }}" onchange="filterPrs(true)">
+      <div slot="actions" class="buttons pr-filters">
+      <select class="small filter" name="review" aria-label="{{ t('review') }}" title="{{ t('review') }}" onchange="filterPrs(true)">
         <option value="">{{ t('review') }}</option>
         {% for each in ('review required', 'approved', 'changes requested') %}<option value="{{ each }}">{{ t('review_' + each | replace(' ', '_')) }}</option>{% endfor %}
       </select>
-      <select class="small" name="checks" aria-label="{{ t('checks') }}" title="{{ t('checks') }}" onchange="filterPrs(true)">
+      <select class="small filter" name="checks" aria-label="{{ t('checks') }}" title="{{ t('checks') }}" onchange="filterPrs(true)">
         <option value="">{{ t('checks') }}</option>
         {% for each in ('passing', 'failing', 'pending') %}<option value="{{ each }}">{{ t('checks_' + each) }}</option>{% endfor %}
       </select>
       <div class="tabs"><button type="button" name="hotfix" aria-pressed="false" title="{{ t('hotfix_only') }}" onclick="toggleHotfix(this)">{{ t('hotfix') }}</button></div>
       <button type="button" class="ghost small" name="clear" title="{{ t('filters_clear_hint') }}" onclick="clearPrFilters()" hidden>{{ t('filters_clear') }}</button>
+      </div>
       {% endif %}
-      <div class="tabs" role="tablist" aria-label="{{ t('prs_scope') }}">
+      <div slot="actions" class="tabs" role="tablist" aria-label="{{ t('prs_scope') }}">
         {% for each in ('mine', 'all') %}
         <button role="tab" aria-selected="{{ 'true' if each == scope else 'false' }}" class="{{ 'active' if each == scope }}"
           hx-get="details/prs" hx-vals='{{ {"p": project.name, "scope": each} | tojson }}' hx-target="#prs" hx-swap="outerHTML">{{ t('scope_' + each) }}</button>
         {% endfor %}
       </div>
-      <button type="button" class="ghost small" name="refresh" title="{{ t('prs_refresh_hint') }}" aria-label="{{ t('prs_refresh') }}"
+      <button slot="actions" type="button" class="ghost small" name="refresh" title="{{ t('prs_refresh_hint') }}" aria-label="{{ t('prs_refresh') }}"
         hx-get="details/prs" hx-vals='{{ {"p": project.name, "scope": scope} | tojson }}' hx-target="#prs" hx-swap="outerHTML">↻</button>
-      <span>{% if loaded and not error %}<span class="pill" id="prs-count" data-of="{{ t('count_of', n='{n}', all='{all}') }}" title="{{ t.count('prs_count', prs | length) }}">{{ prs | length }}</span>{% endif %}</span>
-    </div>
+      {% if loaded and not error %}<span slot="actions" class="pill" id="prs-count" data-of="{{ t('count_of', n='{n}', all='{all}') }}" title="{{ t.count('prs_count', prs | length) }}">{{ prs | length }}</span>{% endif %}
     {% if error %}
     <p class="empty muted pad">{{ error }}</p>
     {% else %}

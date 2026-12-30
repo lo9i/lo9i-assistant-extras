@@ -3,9 +3,7 @@
 {% if trip.todos.open or trip.todos.dismissed %}
 <lo9i-card class="part-card" id="todos" name="todos" columns="full" heading="{{ t('todos') }}">
   <span slot="title">{{ t('todos') }}{% if trip.todos.open %} <span class="text-caption">{{ trip.todos.open | length }}</span>{% endif %}</span>
-  <div slot="actions" class="actions">
-    {% if trip.todos.dismissed %}<button class="ghost small" hx-post="{{ url }}/todos/restore" {{ m.redraws() }}>{{ t('todo_restore', n=trip.todos.dismissed | length | string) }}</button>{% endif %}
-  </div>
+  {% if trip.todos.dismissed %}<button slot="actions" class="ghost small" hx-post="{{ url }}/todos/restore" {{ m.redraws() }}>{{ t('todo_restore', n=trip.todos.dismissed | length | string) }}</button>{% endif %}
   {% if trip.todos.open %}
   <ul class="todos">
     {% for d in trip.todos.open %}

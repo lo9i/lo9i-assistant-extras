@@ -40,4 +40,4 @@
   <p class="empty">No tunnels yet. Add one to reach a port on {{ h.name }} from this Mac, a port on this Mac from {{ h.name }}, or the web through {{ h.name }} (SOCKS).</p>
   {% endfor %}
 </div>
-<span id="tunnels-count" hx-swap-oob="true">{% if on %}<span class="pill pill--accent">{{ on }} on</span>{% endif %}</span>
+<span id="tunnels-count" hx-swap-oob="innerHTML">{% if on %}<span class="pill pill--accent">{{ on }} on</span>{% endif %}</span>

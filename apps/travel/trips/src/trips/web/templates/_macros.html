@@ -45,7 +45,7 @@
 
 {% macro edit(t, url, of) %}<button class="icon-button" {{ opens(url) }} title="{{ t('edit') }}" aria-label="{{ t('edit') }}: {{ of }}">{{ icon('edit') }}</button>{% endmacro %}
 
-{% macro add(url, label) %}<button class="small" {{ opens(url) }}>{{ icon('add') }}{{ label }}</button>{% endmacro %}
+{% macro add(url, label) %}<button slot="actions" class="small" {{ opens(url) }}>{{ icon('add') }}{{ label }}</button>{% endmacro %}
 
 {# What draws the page again. #}
 {% macro redraws() %}hx-target="#screen" hx-select="#screen" hx-swap="outerHTML"{% endmacro %}

@@ -12,11 +12,9 @@
 </li>
 {% endmacro %}
 <lo9i-card class="part-card" id="budget" name="budget" columns="half" heading="{{ t('budget') }}">
-  <div slot="actions" class="actions">
-    {% if not trip.budget.values() | rejectattr('budget', 'none') | list %}<span class="text-meta">{{ t('no_budget') }}</span>{% endif %}
-    <button class="ghost small" {{ m.opens(url ~ '/budget') }}>{{ t('edit_budget') }}</button>
+    {% if not trip.budget.values() | rejectattr('budget', 'none') | list %}<span slot="actions" class="text-meta">{{ t('no_budget') }}</span>{% endif %}
+    <button slot="actions" class="ghost small" {{ m.opens(url ~ '/budget') }}>{{ t('edit_budget') }}</button>
     {{ m.add(url ~ '/expenses/new', t('add_expense')) }}
-  </div>
   {% for currency, b in trip.budget.items() %}
   <div class="money">
     <ul class="made-of text-meta">
