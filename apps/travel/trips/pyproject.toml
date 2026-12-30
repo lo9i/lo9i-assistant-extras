@@ -1,6 +1,6 @@
 [project]
 name = "trips"
-version = "0.26.0"
+version = "0.26.1"
 description = "Trips with their itinerary, bookings and budget"
 requires-python = ">=3.12"
 dependencies = [

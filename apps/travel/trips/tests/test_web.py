@@ -419,7 +419,8 @@ def test_a_town_picked_for_a_day_is_saved_exactly_where_it_is(client, conn, trip
     assert client.get("/trips/madrid/suggest/towns?q=tole").json() == [{"name": "tole"}]
     monkeypatch.setattr(suggestions, "pin", lambda *_: pytest.fail("looked up again"))
     form = client.get("/trips/madrid/itinerary/new").text
-    assert 'data-suggest="trips/madrid/suggest/towns"' in form and 'id="place-map"' in form
+    # Under the title and the place, the same.
+    assert form.count('data-suggest="trips/madrid/suggest/towns"') == 2 and form.count('id="suggested"') == 1 and 'id="place-map"' in form
     page = client.post("/trips/madrid/itinerary/new", data=DAY | {"lat": "39.86", "lon": "-4.02", "osm": "R1"}).text
     points = json.loads(re.search(r'id="map-data">(.*?)</script>', page, re.S)[1])["points"]
     assert [(p["key"], p["lat"], p["lon"]) for p in points] == [("itinerary/1", 39.86, -4.02)]

@@ -1,9 +1,11 @@
-// Places suggested under a saved place's name (_spots_form.html) or an itinerary item's place (_itinerary_form.html) while
+// Places suggested under a saved place's name (_spots_form.html) or an itinerary item's title or place (_itinerary_form.html) while
 // it's typed (suggestions.py). The one picked, with the mouse or the arrows and Enter, fills in the form's fields and the
 // exact place, until its address or place is changed by hand. `trips:placed` says it changed, for its map (map.js).
 (() => {
   const SHORTEST = 3;
-  const input = () => document.querySelector("#panel [data-suggest]");
+  // The field typed in last, while its form is there.
+  let typed = null;
+  const input = () => (typed?.isConnected ? typed : null);
   const list = () => document.getElementById("suggested");
   let found = [];
   let at = -1;
@@ -15,7 +17,7 @@
     asking?.abort();
     found = [];
     at = -1;
-    if (!list()) return;
+    if (!list() || !input()) return;
     list().hidden = true;
     list().replaceChildren();
     input().setAttribute("aria-expanded", "false");
@@ -61,7 +63,7 @@
       if (form.elements[field] && field in place) form.elements[field].value = place[field];
     }
     if (wikidata) wikidata.value = "";
-    if (title && !title.value.trim()) title.value = place.name;
+    if (title && (input() === title || !title.value.trim())) title.value = place.name;
     form.querySelector("button[type=submit]").disabled = false;
     close();
     form.dispatchEvent(new Event("trips:placed", { bubbles: true }));
@@ -82,14 +84,17 @@
 
   document.body.addEventListener("input", (e) => {
     const { form, name } = e.target;
-    if (!form || !input() || form !== input().form) return;
+    if (!form?.querySelector("#panel [data-suggest]")) return;
     // The exact place is the address's; without one, the name's.
     if (name === "address" || name === "place" || (name === "name" && !form.elements.address?.value.trim())) {
       form.elements.lat.value = form.elements.lon.value = "";
       form.dispatchEvent(new Event("trips:placed", { bubbles: true }));
     }
-    if (e.target !== input()) return;
+    if (!e.target.matches("[data-suggest]")) return;
     close();
+    typed = e.target;
+    // Under the one typed in, when the form has two.
+    typed.closest(".place-field")?.append(list());
     if (e.target.value.trim().length >= SHORTEST) timer = setTimeout(look, 300, e.target);
   });
   document.body.addEventListener("focusout", (e) => e.target === input() && close());

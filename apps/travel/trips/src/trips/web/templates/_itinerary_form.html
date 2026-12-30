@@ -3,13 +3,16 @@
   <h2 id="dialog-title">{{ v.title if number else t('add_item') }}</h2>
   <form {{ m.form(url, number, error) }}>
     <div class="form-grid">
-      <label class="wide"><span>{{ t('item_title') }}</span><input name="title" value="{{ v.title or '' }}" required autocomplete="off" autofocus></label>
+      {# The towns it may be, as a saved place's, under the title or the place, whichever is typed (static/suggest.js); where
+         it is, on a map (static/map.js). #}
+      <div class="wide place-field">
+        <label><span>{{ t('item_title') }}</span><input name="title" value="{{ v.title or '' }}" required autocomplete="off" autofocus role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggested" data-suggest="trips/{{ trip_id }}/suggest/towns"></label>
+        <ul id="suggested" class="suggested" role="listbox" aria-label="{{ t('spots_suggested') }}" hidden></ul>
+      </div>
       <label><span>{{ t('date') }}</span><input type="date" name="date" value="{{ v.date or '' }}" required></label>
       <label><span>{{ t('time') }}</span><input type="time" name="time" value="{{ v.time or '' }}"></label>
-      {# The towns it may be, as a saved place's (static/suggest.js); where it is, on a map (static/map.js). #}
       <div class="wide place-field">
         <label><span>{{ t('place') }}</span><input name="place" value="{{ v.place or '' }}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggested" data-suggest="trips/{{ trip_id }}/suggest/towns"></label>
-        <ul id="suggested" class="suggested" role="listbox" aria-label="{{ t('spots_suggested') }}" hidden></ul>
         <div id="place-map" hidden></div>
       </div>
       <input type="hidden" name="lat" value="{{ v.lat if v.lat is not none }}"><input type="hidden" name="lon" value="{{ v.lon if v.lon is not none }}">
