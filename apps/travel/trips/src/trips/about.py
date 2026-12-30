@@ -9,11 +9,11 @@ from datetime import timedelta
 
 from . import places, wiki
 from .online import known, refresh
+from .places import TOWNS
 
 LASTS = timedelta(days=30)
 # The map's points it tells about (places.trip_map).
 KINDS = ("destination", "place", "spot")
-TOWNS = {"city", "town", "village", "municipality"}
 # Something by the same name this near is the same place.
 SAME_KM = 1
 
@@ -87,5 +87,5 @@ def _record(point: dict) -> dict:
             if places.km((float(r["lat"]), float(r["lon"])), (point["lat"], point["lon"])) <= SAME_KM
         ]  # fmt: skip
     else:
-        found = places.fitting(places.ask(text), how == "destination")
+        found = places.fitting(places.ask(text), how == "destination", text)
     return places.record(found[0]) if found else {}

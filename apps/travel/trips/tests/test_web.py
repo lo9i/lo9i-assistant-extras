@@ -406,6 +406,48 @@ def test_a_place_suggested_is_saved_exactly_where_it_is(client, conn, trip, monk
     assert service.get_part(conn, "spots", 1)["lat"] is None
 
 
+DAY = {"title": "Trip", "date": "2027-05-02", "place": "Toledo"}
+
+
+def pinned(conn):
+    item = service.get_part(conn, "itinerary", 1)
+    return item["lat"], item["lon"], item["osm"]
+
+
+def test_a_town_picked_for_a_day_is_saved_exactly_where_it_is(client, conn, trip, monkeypatch):
+    monkeypatch.setattr(suggestions, "towns", lambda conn, trip, text: [{"name": text}])
+    assert client.get("/trips/madrid/suggest/towns?q=tole").json() == [{"name": "tole"}]
+    monkeypatch.setattr(suggestions, "pin", lambda *_: pytest.fail("looked up again"))
+    form = client.get("/trips/madrid/itinerary/new").text
+    assert 'data-suggest="trips/madrid/suggest/towns"' in form and 'id="place-map"' in form
+    page = client.post("/trips/madrid/itinerary/new", data=DAY | {"lat": "39.86", "lon": "-4.02", "osm": "R1"}).text
+    points = json.loads(re.search(r'id="map-data">(.*?)</script>', page, re.S)[1])["points"]
+    assert [(p["key"], p["lat"], p["lon"]) for p in points] == [("itinerary/1", 39.86, -4.02)]
+    assert 'name="lat" value="39.86"' in client.get("/trips/madrid/itinerary/1").text
+    # Written again as it was, it stays; by the assistant, another place isn't there.
+    client.post("/trips/madrid/itinerary/1", data=DAY | {"title": "Day trip"})
+    assert pinned(conn) == (39.86, -4.02, "R1")
+    service.update_part(conn, "itinerary", 1, place="Segovia")
+    assert pinned(conn) == (None, None, "")
+
+
+def test_a_place_not_picked_is_a_town_of_the_country_or_is_asked_for(client, conn, trip, monkeypatch):
+    monkeypatch.setattr(suggestions, "pin", lambda *_: {})
+    monkeypatch.setattr(places, "guess", lambda *_: {"lat": 40.1, "lon": -3.1, "osm": "W2"})
+    asked = client.post("/trips/madrid/itinerary/new", data=DAY)
+    assert "Is this the place?" in asked.text and 'name="lat" value="40.1"' in asked.text
+    assert asked.headers["HX-Retarget"] == "#panel" and not service.get_trip(conn, "madrid")["itinerary"]
+    # Nowhere on the map, it's saved the second time.
+    monkeypatch.setattr(places, "guess", lambda *_: None)
+    asked = client.post("/trips/madrid/itinerary/new", data=DAY)
+    assert "Not found on the map" in asked.text and 'name="asked" value="Toledo"' in asked.text
+    client.post("/trips/madrid/itinerary/new", data=DAY | {"asked": "Toledo"})
+    assert pinned(conn) == (None, None, "")
+    monkeypatch.setattr(suggestions, "pin", lambda *_: {"lat": 39.4, "lon": -3.4, "osm": "R3"})
+    client.post("/trips/madrid/itinerary/1", data=DAY | {"place": "Consuegra"})
+    assert pinned(conn) == (39.4, -3.4, "R3")
+
+
 def test_suggestions_that_cant_be_read_are_an_error(client, trip, monkeypatch):
     monkeypatch.setattr(suggestions, "near", lambda *_: (_ for _ in ()).throw(OnlineError("offline")))
     assert client.get("/trips/madrid/suggest?q=prad").status_code == 502

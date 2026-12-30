@@ -250,6 +250,12 @@ MIGRATIONS = (
     ALTER TABLE bookings_new RENAME TO bookings;
     CREATE INDEX idx_bookings_trip ON bookings (trip_id);
     """,
+    # 9: exactly where an itinerary item is, and which place that is in OpenStreetMap, as a saved place's (6 and 7).
+    """
+    ALTER TABLE itinerary ADD COLUMN lat REAL;
+    ALTER TABLE itinerary ADD COLUMN lon REAL;
+    ALTER TABLE itinerary ADD COLUMN osm TEXT NOT NULL DEFAULT '';
+    """,
 )
 _ROUTE = re.compile(r"\b([A-Z]{3})\s*(?:→|->|–|-|>)\s*([A-Z]{3})\b")
 

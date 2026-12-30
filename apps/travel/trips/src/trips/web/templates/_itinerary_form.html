@@ -6,7 +6,14 @@
       <label class="wide"><span>{{ t('item_title') }}</span><input name="title" value="{{ v.title or '' }}" required autocomplete="off" autofocus></label>
       <label><span>{{ t('date') }}</span><input type="date" name="date" value="{{ v.date or '' }}" required></label>
       <label><span>{{ t('time') }}</span><input type="time" name="time" value="{{ v.time or '' }}"></label>
-      <label class="wide"><span>{{ t('place') }}</span><input name="place" value="{{ v.place or '' }}" autocomplete="off"></label>
+      {# The towns it may be, as a saved place's (static/suggest.js); where it is, on a map (static/map.js). #}
+      <div class="wide place-field">
+        <label><span>{{ t('place') }}</span><input name="place" value="{{ v.place or '' }}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggested" data-suggest="trips/{{ trip_id }}/suggest/towns"></label>
+        <ul id="suggested" class="suggested" role="listbox" aria-label="{{ t('spots_suggested') }}" hidden></ul>
+        <div id="place-map" hidden></div>
+      </div>
+      <input type="hidden" name="lat" value="{{ v.lat if v.lat is not none }}"><input type="hidden" name="lon" value="{{ v.lon if v.lon is not none }}">
+      <input type="hidden" name="osm" value="{{ v.osm or '' }}"><input type="hidden" name="asked" value="{{ asked or '' }}">
       {{ m.notes(t, v.notes) }}
     </div>
     {{ m.foot(t, error, url ~ '/remove' if number else '') }}

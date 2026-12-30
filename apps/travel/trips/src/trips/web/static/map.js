@@ -461,6 +461,32 @@
     }
   }
 
+  // Where the place in the popup's form is (_itinerary_form.html), to see it's the one meant before it's saved.
+  let small = null;
+  function showPlace() {
+    const box = document.getElementById("place-map");
+    if (small && small.getContainer() !== box) {
+      small.remove();
+      small = null;
+    }
+    if (!box) return;
+    const { lat, lon } = box.closest("form").elements;
+    box.hidden = !lat.value;
+    if (box.hidden) return;
+    const at = [Number(lat.value), Number(lon.value)];
+    if (!small) {
+      small = L.map(box, { zoomControl: false, scrollWheelZoom: false, attributionControl: false });
+      L.control.attribution({ prefix: false }).addTo(small);
+      L.tileLayer(TILES, { maxZoom: 19, attribution: CREDIT }).addTo(small);
+      small.pin = L.marker(at, { icon: L.divIcon({ className: "pin kind-place is-pin", iconSize: null, html: PIN }), interactive: false, keyboard: false }).addTo(small);
+    }
+    small.invalidateSize({ animate: false });
+    small.pin.setLatLng(at);
+    small.setView(at, 9, { animate: false });
+  }
+  document.body.addEventListener("trips:placed", showPlace);
+  document.body.addEventListener("htmx:afterSettle", showPlace);
+
   document.body.addEventListener("htmx:afterSettle", nameCountries);
   nameCountries();
   document.body.addEventListener("htmx:afterSettle", start);

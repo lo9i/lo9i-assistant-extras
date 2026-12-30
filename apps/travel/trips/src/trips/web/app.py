@@ -161,7 +161,7 @@ PART_FIELDS = {
         "start_date", "start_time", "end_date", "end_time", "checkin_opens_at", "airport_hours", "fare", "cost", "currency",
         "notes",
     ),
-    "itinerary": ("title", "date", "time", "place", "notes"),
+    "itinerary": ("title", "date", "time", "place", "lat", "lon", "osm", "notes"),
     "expenses": ("description", "date", "amount", "currency"),
     "spots": ("name", "kind", "address", "lat", "lon", "osm", "wikidata", "notes"),
 }  # fmt: skip
@@ -551,6 +551,8 @@ def _part_routes(app: FastAPI) -> None:
     @app.post("/trips/{id}/{part}/new", response_class=HTMLResponse)
     async def add(request: Request, id: str, part: Part) -> HTMLResponse:
         form = await _form(request, PART_FIELDS[part])
+        if part == "itinerary" and (unsure := await _placed(request, id, form)):
+            return _panel(request, "_itinerary_form.html", form, unsure, asked=not form["lat"] and form["place"], **_at(id, part))
         with _db() as conn:
             try:
                 added = service.add_part(conn, part, id, **_typed(part, form))
@@ -574,7 +576,14 @@ def _part_routes(app: FastAPI) -> None:
         form = await _form(request, PART_FIELDS[part])
         was = str((await request.form()).get("checkin_was") or "")
         with _db() as conn:
-            service.get_part(conn, part, number, trip_id=id)
+            saved = service.get_part(conn, part, number, trip_id=id)
+        if part == "itinerary" and form["place"].strip() == saved["place"]:
+            # Written again as it was, it's where it was.
+            form |= {} if form["lat"] else {k: str(saved[k] or "") for k in ("lat", "lon", "osm")}
+        elif part == "itinerary":
+            if unsure := await _placed(request, id, form):
+                return _panel(request, "_itinerary_form.html", form, unsure, asked=not form["lat"] and form["place"], **_at(id, part, number))
+        with _db() as conn:
             try:
                 values = _typed(part, form)
                 # Left as it was shown, it stays that long before departure, though the flight moved.
@@ -712,6 +721,15 @@ def _more_routes(app: FastAPI) -> None:
             trip = service.get_trip(conn, id)
             try:
                 return JSONResponse(suggestions.near(conn, trip, q))
+            except OnlineError as e:
+                return JSONResponse({"error": str(e)}, status_code=502)
+
+    @app.get("/trips/{id}/suggest/towns")
+    def suggested_towns(id: str, q: str = "") -> JSONResponse:
+        with _db() as conn:
+            trip = service.get_trip(conn, id)
+            try:
+                return JSONResponse(suggestions.towns(conn, trip, q))
             except OnlineError as e:
                 return JSONResponse({"error": str(e)}, status_code=502)
 
@@ -880,6 +898,32 @@ def shared_page(conn: sqlite3.Connection, id: str) -> str:
 def _at(id: str, part: str, number: int | None = None) -> dict[str, Any]:
     """Where a part's form goes, and its id when it's there already."""
     return {"url": f"trips/{id}/{part}/{number or 'new'}", "number": number, "trip_id": id}
+
+
+async def _placed(request: Request, id: str, form: dict[str, str]) -> ValidationError | None:
+    """Says in the form exactly where a place written without picking a suggestion is, when it's a town of the trip's
+    country. For any other, what to ask before it's saved: whether it's where the map would put it, or to save it
+    without a place there. Not when it was asked already, nor offline."""
+    place = form["place"].strip()
+    if not place or form["lat"] or str((await request.form()).get("asked") or "").strip() == place:
+        return None
+
+    def look() -> ValidationError | None:
+        with _db() as conn:
+            trip = service.get_trip(conn, id)
+            exact = suggestions.pin(conn, trip, place)
+            unsure = None
+            if not exact:
+                try:
+                    exact = places.guess(conn, trip, place) or {}
+                except OnlineError:
+                    return None
+                key = "check_place" if exact else "unknown_place"
+                unsure = ValidationError(f"{place!r} isn't sure on the map", key)
+        form.update({k: str(v) for k, v in exact.items()})
+        return unsure
+
+    return await asyncio.to_thread(look)
 
 
 async def _airline_too(request: Request, conn: sqlite3.Connection, part: str, id: int) -> None:

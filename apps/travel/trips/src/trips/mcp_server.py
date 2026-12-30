@@ -14,7 +14,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import calendar_sync, db, packing, rates, service, share, view
+from . import calendar_sync, db, packing, rates, service, share, suggestions, view
 from . import today as today_list
 from .online import OnlineError
 from .words import Words
@@ -246,7 +246,9 @@ def add_itinerary_item(
 ) -> dict:
     """Add something to do on a day of a trip."""
     with _db() as conn:
-        return service.add_part(conn, "itinerary", trip_id, title=title, date=date, time=time, place=place, notes=notes)
+        exact = suggestions.pin(conn, service.get_trip(conn, trip_id), place)
+        fields = {"title": title, "date": date, "time": time, "place": place, "notes": notes}
+        return service.add_part(conn, "itinerary", trip_id, **fields, **exact)
 
 
 @mcp.tool()
@@ -262,6 +264,9 @@ def update_itinerary_item(
     """Change an itinerary item. Omitted fields stay as they are."""
     changes = _changes(clear, {"time"}, title=title, date=date, time=time, place=place, notes=notes)
     with _db() as conn:
+        item = service.get_part(conn, "itinerary", id)
+        if place and place.strip() != item["place"]:
+            changes |= suggestions.pin(conn, service.get_trip(conn, item["trip_id"]), place)
         return service.update_part(conn, "itinerary", id, **changes)
 
 

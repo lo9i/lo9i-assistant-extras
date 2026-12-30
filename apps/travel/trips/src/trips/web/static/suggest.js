@@ -1,5 +1,6 @@
-// Places suggested under a saved place's name while it's typed (_spots_form.html, suggestions.py). The one picked, with the
-// mouse or the arrows and Enter, fills in the name, the address and the exact place, until the address is changed by hand.
+// Places suggested under a saved place's name (_spots_form.html) or an itinerary item's place (_itinerary_form.html) while
+// it's typed (suggestions.py). The one picked, with the mouse or the arrows and Enter, fills in the form's fields and the
+// exact place, until its address or place is changed by hand. `trips:placed` says it changed, for its map (map.js).
 (() => {
   const SHORTEST = 3;
   const input = () => document.querySelector("#panel [data-suggest]");
@@ -55,10 +56,15 @@
 
   function pick(place) {
     const { form } = input();
-    for (const field of ["name", "address", "lat", "lon", "osm"]) form.elements[field].value = place[field];
-    form.elements.wikidata.value = "";
+    const { title, wikidata } = form.elements;
+    for (const field of ["name", "address", "place", "lat", "lon", "osm"]) {
+      if (form.elements[field] && field in place) form.elements[field].value = place[field];
+    }
+    if (wikidata) wikidata.value = "";
+    if (title && !title.value.trim()) title.value = place.name;
     form.querySelector("button[type=submit]").disabled = false;
     close();
+    form.dispatchEvent(new Event("trips:placed", { bubbles: true }));
   }
 
   async function look(field) {
@@ -78,8 +84,9 @@
     const { form, name } = e.target;
     if (!form || !input() || form !== input().form) return;
     // The exact place is the address's; without one, the name's.
-    if (name === "address" || (name === "name" && !form.elements.address.value.trim())) {
+    if (name === "address" || name === "place" || (name === "name" && !form.elements.address?.value.trim())) {
       form.elements.lat.value = form.elements.lon.value = "";
+      form.dispatchEvent(new Event("trips:placed", { bubbles: true }));
     }
     if (e.target !== input()) return;
     close();

@@ -1,6 +1,6 @@
 import pytest
 
-from trips import db, pdf_map, photos, places, rates, sights, tours, wiki
+from trips import db, pdf_map, photos, places, rates, sights, suggestions, tours, wiki
 from trips.online import OnlineError
 
 
@@ -19,6 +19,7 @@ def alone(monkeypatch):
         (pdf_map, "read"),
         (places, "_read"),
         (rates, "read"),
+        (suggestions, "read"),
     ):
         monkeypatch.setattr(module, name, refuse)
 

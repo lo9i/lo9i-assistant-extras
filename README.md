@@ -82,7 +82,7 @@ newer version later.
   [currency-api](https://github.com/fawazahmed0/exchange-api)'s and the entry hints the
   [Passport Index dataset](https://github.com/ilyankou/passport-index-dataset)'s. The map is
   [Leaflet](https://leafletjs.com) (BSD-2-Clause, included) over OpenStreetMap's tiles; the destinations and addresses
-  on it are looked up once in OpenStreetMap's Nominatim and kept, and the places suggested as you type one to save are
+  on it are looked up once in OpenStreetMap's Nominatim and kept, and the places suggested as you type one to save, or the towns for a day, are
   [Photon](https://photon.komoot.io)'s, from OpenStreetMap too. Each place says what it is, with a summary from
   Wikipedia or Wikivoyage and its hours and website from OpenStreetMap, and each town of the trip has a guide of what to
   visit there, from Wikivoyage and OpenStreetMap (through the Overpass API), with photos and summaries from Wikipedia and

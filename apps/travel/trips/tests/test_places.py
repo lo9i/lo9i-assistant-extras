@@ -139,3 +139,69 @@ def test_only_the_last_text_typed_is_asked_for_and_not_too_soon(conn, santiago, 
     for thread in threads:
         thread.join()
     assert [text for text, _ in asked] == ["cost", "costane"] and asked[1][1] - asked[0][1] >= 0.3
+
+
+# --- Towns, for the itinerary ---
+
+
+def town(name, kind, code, lat, lon, **more):
+    country = {"CL": "Chile", "US": "United States", "AR": "Argentina"}[code]
+    return feature(name, lat, lon, type=kind, countrycode=code, country=country, **more)
+
+
+VALPARAISO = [
+    town("Valparaiso", "city", "US", 41.47, -87.06, state="Indiana"),
+    town("Valparaiso", "street", "CL", -33.48, -70.53, state="Metropolitana"),
+    town("Región de Valparaíso", "state", "CL", -32.6, -70.85),
+    town("Quebrada Valparaíso", "district", "CL", -28.55, -70.78, state="Atacama"),
+    town("Valparaíso", "city", "CL", -33.046, -71.62, state="Región de Valparaíso", osm_type="R", osm_id=110808),
+]
+
+
+@pytest.fixture
+def in_chile(monkeypatch):
+    class Answer:
+        def json(self):
+            return {"features": [{"properties": {"countrycode": "CL"}}]}
+
+    monkeypatch.setattr(suggestions, "read", lambda *_: Answer())
+
+
+def test_towns_of_the_trips_country_come_first_and_say_where_they_are(conn, santiago, in_chile):
+    found = suggestions.towns(conn, santiago, "valparaiso", lambda params: VALPARAISO)
+    assert [f["place"] for f in found] == [
+        "Valparaíso, Región de Valparaíso, Chile",
+        "Región de Valparaíso, Chile",
+        "Quebrada Valparaíso, Atacama, Chile",
+        "Valparaiso, Indiana, United States",
+    ]
+    assert (found[0]["lat"], found[0]["lon"], found[0]["osm"]) == (-33.046, -71.62, "R110808")
+    # One over the border is as near as one of the country.
+    mendoza = [town("Mendoza", "district", "CL", -34.4, -71.0), town("Mendoza", "city", "AR", -32.89, -68.84)]
+    assert suggestions.towns(conn, santiago, "mendoza", lambda params: mendoza)[0]["address"] == "Argentina"
+
+
+@pytest.mark.parametrize("text", ["Valparaiso", "valparaíso, Chile"])
+def test_a_town_not_picked_is_the_trips_countrys(conn, santiago, in_chile, text):
+    exact = {"lat": -33.046, "lon": -71.62, "osm": "R110808"}
+    assert suggestions.pin(conn, santiago, text, lambda params: VALPARAISO) == exact
+
+
+def test_a_town_far_away_or_unread_is_no_pin(conn, santiago, in_chile):
+    assert suggestions.pin(conn, santiago, "Valparaiso", lambda params: VALPARAISO[:1]) == {}
+    assert suggestions.pin(conn, santiago, "Quebrada Valparaíso", lambda params: VALPARAISO) == {}
+
+    def down(params):
+        raise suggestions.OnlineError("down")
+
+    assert suggestions.pin(conn, santiago, "Arica", down) == {}
+
+
+def test_a_city_goes_before_the_region_called_like_it():
+    box = ["-33.9", "-26.2", "-109.4", "-69.9"]
+    region = {"addresstype": "state", "name": "Región de Valparaíso", "boundingbox": box, "lat": "-32.6", "lon": "-70.8"}
+    city = {"addresstype": "city", "name": "Valparaíso", "lat": "-33.04", "lon": "-71.6"}
+    far = city | {"lat": "41.4", "lon": "-87"}
+    assert places.fitting([region, far, city], False, "Valparaiso, Chile")[0] is city
+    assert places.fitting([region, far], False, "Valparaiso, Chile")[0] is region
+    assert places.fitting([region, city], False, "Región de Valparaíso, Chile")[0] is region

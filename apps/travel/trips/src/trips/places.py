@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 
 from . import airports
-from .online import USER_AGENT, OnlineError, keep
+from .online import USER_AGENT, OnlineError, keep, known
 
 # The bookings that go from one place to another by land, and those of something they go to (service.BOOKING_TYPES).
 BY_LAND = ("bus", "train", "transfer")
@@ -32,6 +32,8 @@ NEAR_KM = 400
 TOWN_KM = 30
 # What a destination can be: not a street or a shop called like it.
 _DESTINATIONS = {"boundary", "place", "natural"}
+TOWNS = {"city", "town", "village", "municipality"}
+_REGIONS = {"state", "region", "province", "county", "state_district"}
 # Between destinations; a comma only when the whole isn't one place ("Bariloche, Argentina" is).
 _LIST = re.compile(r"\s*(?:[;/+→]|->)\s*")
 _MAYBE_LIST = re.compile(r"\s*(?:,|&|\s(?:y|e|and)\s)\s*")
@@ -91,8 +93,21 @@ def record(found: dict) -> dict:
     }
 
 
-def fitting(found: list[dict], destination: bool) -> list[dict]:
-    return [r for r in found if not destination or r.get("category") in _DESTINATIONS]
+def fitting(found: list[dict], destination: bool, text: str) -> list[dict]:
+    """Those a text can be, the best first: a city before the region called like it, whose middle is far from it
+    ("Valparaiso, Chile" is the region's first)."""
+    found = [r for r in found if not destination or r.get("category") in _DESTINATIONS]
+    if found and found[0].get("addresstype") in _REGIONS:
+        name = airports.plain(text.split(",")[0]).strip()
+        for r in found[1:]:
+            if r.get("addresstype") in TOWNS and airports.plain(r.get("name") or "") == name and _inside(r, found[0]):
+                return [r, *(other for other in found if other is not r)]
+    return found
+
+
+def _inside(found: dict, region: dict) -> bool:
+    south, north, west, east = (float(n) for n in region.get("boundingbox") or (0, 0, 0, 0))
+    return south <= float(found["lat"]) <= north and west <= float(found["lon"]) <= east
 
 
 def _key(text: str, destination: bool = False) -> str:
@@ -120,7 +135,7 @@ class _Finder:
             self.pending = True
             raise _Waiting
         self.left -= 1
-        found = fitting(self.search(text), destination)
+        found = fitting(self.search(text), destination, text)
         point = (float(found[0]["lat"]), float(found[0]["lon"])) if found else None
         with self.conn:
             self.conn.execute(
@@ -162,11 +177,11 @@ def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: i
     def add(
         key: str, kind: str, title: str, detail: str, texts: list[str], spot: dict | None = None, also: str = ""
     ) -> None:
-        """Exactly where the saved place is, when it says so, else at the first of the texts that's found (near a
+        """Exactly where the saved place or the day's (`spot`) is, when it says so, else at the first of the texts that's found (near a
         destination, but for the destinations themselves)."""
         of = {"key": key, "kind": kind, "title": title, "detail": detail} | ({"also": also} if also else {})
         if spot and spot["lat"] is not None:
-            at = {k: spot[k] for k in ("lat", "lon", "wikidata")}
+            at = {"lat": spot["lat"], "lon": spot["lon"], "wikidata": spot.get("wikidata", "")}
             source = f"id:{spot['osm']}" if spot["osm"] else f"at:{spot['lat']},{spot['lon']}"
             points.append(of | at | {"source": source})
             return
@@ -236,7 +251,7 @@ def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: i
                 i["title"],
                 i["place"],
                 there(i["place"]),
-                spot,
+                i if i["lat"] is not None else spot,
                 f"spots/{spot['id']}" if spot and first else "",
             )
     # Saved places, but those already on a day.
@@ -264,6 +279,17 @@ def trip_map(conn: sqlite3.Connection, trip: dict, search: Search = ask, most: i
     return {
         "points": points, "routes": routes, "destinations": names, "missing": missing, "pending": finder.pending,
     }  # fmt: skip
+
+
+def guess(conn: sqlite3.Connection, trip: dict, place: str, search: Search | None = None) -> dict | None:
+    """Where the map would put a place of the itinerary by its text: `lat`, `lon` and `osm`. Raises MapError."""
+    item = {"id": 0, "title": place, "place": place, "lat": None}
+    alone = trip | {"bookings": [], "spots": [], "itinerary": [item]}
+    for p in trip_map(conn, alone, search or ask, MOST)["points"]:
+        if p["key"] == "itinerary/0":
+            osm = (known(conn, f"osm:{p['source']}") or {}).get("osm", "")
+            return {"lat": p["lat"], "lon": p["lon"], "osm": osm}
+    return None
 
 
 def _destinations(finder: _Finder, text: str) -> list[str]:

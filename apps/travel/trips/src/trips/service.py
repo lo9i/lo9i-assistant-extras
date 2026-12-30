@@ -187,6 +187,7 @@ def _clean_item(row: dict) -> dict:
         "time": _time(row["time"], "time"),
         "place": _text(row["place"]),
         "notes": _text(row["notes"]),
+        **{k: v for k, v in _exactly(row).items() if k != "wikidata"},
     }
 
 
@@ -540,6 +541,9 @@ def days_to_price(conn: sqlite3.Connection, trip_id: str) -> set[str]:
 def update_part(conn: sqlite3.Connection, part: str, id: int, **changes: Any) -> dict:
     row = _part_row(conn, part, id)
     changed = {**row, **changes}
+    # Where it was is the place's it had.
+    if part == "itinerary" and "lat" not in changes and _text(changed["place"]) != row["place"]:
+        changed["lat"] = None
     if any(changed.get(k) != row.get(k) for k in ("cost", "amount", "currency")):
         changed["priced_on"] = None
     values = _PARTS[part][0](changed)
