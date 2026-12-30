@@ -3,7 +3,7 @@
 {% macro which(trip) %}<button class="ghost small which" {{ m.opens('trips/' ~ trip.id ~ '/calendar') }} title="{{ t('calendar_change') }}" aria-label="{{ t('calendar_change') }}: {{ trip.calendar_name }}">{{ trip.calendar_name or t('calendar_which') }}{{ m.icon('edit') }}</button>{% endmacro %}
 <lo9i-card flush class="overview is-{{ trip.phase }}" id="overview" name="map" columns="full" heading="{{ trip.name }}">
   <span slot="actions" class="pill phase">{{ t.countdown(trip) }}</span>
-  <span slot="actions" class="pill">{{ t('status_' ~ trip.status) }}</span>
+  <span slot="actions" class="pill hide-narrow">{{ t('status_' ~ trip.status) }}</span>
   <p slot="sub" class="text-label">{{ [trip.destination, t.days(trip.start_date, trip.end_date), t.count('nights', t.nights(trip)) if t.nights(trip), trip.travelers | join(', ')] | select | join(' · ') }}</p>
   {% if trip.notes %}<p slot="sub" class="text-meta note">{{ trip.notes }}</p>{% endif %}
   {% set url = 'trips/' ~ trip.id %}
