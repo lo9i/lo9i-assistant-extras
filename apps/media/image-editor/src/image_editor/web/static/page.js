@@ -140,7 +140,7 @@
   // --- The open image ---
 
   // What shows only with one.
-  const WITH_IMAGE = ["opened", "drawing", "stage"];
+  const WITH_IMAGE = ["which", "opened", "drawing", "stage"];
 
   // One at a time: what's sent of the open image, in its order.
   let sending = Promise.resolve();
@@ -240,6 +240,7 @@
     open = version = kept = null;
     for (const id of WITH_IMAGE) $(id).hidden = true;
     $("nothing").hidden = false;
+    $("name").textContent = words.title;
     drawState();
     place("");
   }

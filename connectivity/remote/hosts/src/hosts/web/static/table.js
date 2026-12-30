@@ -10,9 +10,8 @@
   const body = table.tBodies[0];
   const search = document.getElementById("filter");
   const none = body.querySelector(".no-match");
-  const details = document.getElementById("details");
   let order = null; // { column, direction }
-  let picked = details.querySelector("[data-details]")?.dataset.details ?? null;
+  let picked = document.querySelector("[data-details]")?.dataset.details ?? null;
 
   const rows = () => [...body.rows].filter((row) => row !== none);
   const value = (row, column) => row.cells[column]?.dataset.value ?? row.cells[column]?.textContent.trim() ?? "";
@@ -53,7 +52,8 @@
 
   function show(host) {
     const path = `hosts/${encodeURIComponent(host)}/details`;
-    htmx.ajax("GET", path, { target: details, swap: "innerHTML" });
+    // Its cards say themselves whose place they take (hx-swap-oob).
+    htmx.ajax("GET", path, { target: document.body, swap: "none" });
   }
 
   function pick(host) {

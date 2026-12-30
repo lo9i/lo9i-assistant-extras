@@ -1,9 +1,13 @@
-<details id="add-bill" class="card" {{ 'open' if add_open }}>
-  <summary>+ Add bill</summary>
+{# The add form, in the popup the top bar's "+ Add bill" opens (_month.html); a failed add re-renders only this. #}
+<div id="add-bill">
+  <h3>Add bill</h3>
   <form class="stack" hx-post="bills" hx-include="#filters" hx-target="#month" hx-swap="outerHTML">
     {% set v = add %}
     {% include "_bill_fields.html" %}
     {% if add_error %}<p class="error">{{ add_error }}</p>{% endif %}
-    <div class="buttons"><button class="primary">Add</button></div>
+    <div class="buttons">
+      <button type="button" class="ghost" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="primary">Add</button>
+    </div>
   </form>
-</details>
+</div>

@@ -7,6 +7,8 @@ import socket
 import threading
 import time
 
+from pathlib import Path
+
 import pytest
 import uvicorn
 from conftest import encoded, picture
@@ -17,6 +19,18 @@ from image_editor import db, library
 from image_editor.web.app import create_app
 
 BLUE, WHITE, NOTHING = (0, 0, 255, 255), (255, 255, 255, 255), (0, 0, 0, 0)
+
+
+# lo9i serves these to every page (its docs/page-assets.md); here they come from its checkout, beside this repository's.
+LO9I_ASSETS = Path(__file__).parents[5] / "lo9i/src/lo9i/daemon/page_assets"
+
+
+def _with_lo9i(context):
+    """The page as lo9i serves it, with its styles and its cards."""
+    if not LO9I_ASSETS.is_dir():
+        pytest.skip(f"no lo9i checkout at {LO9I_ASSETS}")
+    context.route("**/_lo9i/*", lambda route: route.fulfill(path=LO9I_ASSETS / route.request.url.rsplit("/", 1)[1]))
+    return context
 
 
 @pytest.fixture(scope="module")
@@ -87,7 +101,7 @@ class Page:
 @pytest.fixture
 def opened(browser, address, conn):
     """Opens a picture, 200x100 with its top left quarter blue, in a format."""
-    context = browser.new_context(viewport={"width": 1300, "height": 800})
+    context = _with_lo9i(browser.new_context(viewport={"width": 1300, "height": 800}))
     failed = []
 
     def open_as(format="PNG", size=(200, 100)) -> Page:
@@ -260,7 +274,7 @@ def test_the_recent_images_open_from_their_menu_and_are_removed_there(opened, co
     page.keyboard.press("Escape")
     assert not menu.is_visible()
     page.click("#recent")
-    page.locator("h1").click()
+    page.locator("#name").click()
     assert not menu.is_visible()
     page.click("#recent")
     rows.nth(1).locator(".pick").click()
@@ -275,7 +289,8 @@ def test_the_recent_images_open_from_their_menu_and_are_removed_there(opened, co
 
 
 def test_a_file_is_opened_or_dropped_and_its_details_are_on_one_line(browser, address):
-    page = browser.new_page()
+    context = _with_lo9i(browser.new_context())
+    page = context.new_page()
     page.goto(address)
     assert not page.is_visible("[data-tool=select]")
     with page.expect_file_chooser() as chosen:
@@ -294,7 +309,7 @@ def test_a_file_is_opened_or_dropped_and_its_details_are_on_one_line(browser, ad
         list(encoded(picture(50, 40))),
     )
     page.wait_for_function("document.getElementById('name').textContent === 'Dropped'")
-    page.close()
+    context.close()
 
 
 def _drafted(page, number=1, there=True):
@@ -388,7 +403,10 @@ def test_zooming_keeps_what_is_under_the_pointer_and_scrolling_pans(opened):
     on = opened()
     assert _zoom(on) == 100
     on.page.evaluate("addEventListener('wheel', (e) => (window.prevented = e.defaultPrevented))")
-    before = _on_screen(on, 50, 25)
+    # On a whole pixel, as a wheel's event says where it was.
+    before = tuple(map(round, _on_screen(on, 50, 25)))
+    box = on.page.locator("#picture").bounding_box()
+    under = (before[0] - box["x"], before[1] - box["y"])
     on.page.mouse.move(*before)
     on.page.keyboard.down("Control")
     for _ in range(9):
@@ -396,10 +414,10 @@ def test_zooming_keeps_what_is_under_the_pointer_and_scrolling_pans(opened):
     on.page.keyboard.up("Control")
     on.page.wait_for_function("parseInt(document.getElementById('zoom-fit').textContent) > 900")
     assert on.page.evaluate("[window.prevented, devicePixelRatio]") == [True, 1]
-    assert _on_screen(on, 50, 25) == pytest.approx(before, abs=2)
+    assert _on_screen(on, *under) == pytest.approx(before, abs=2)
     on.page.mouse.wheel(40, 30)
     on.page.wait_for_timeout(100)
-    assert _on_screen(on, 50, 25) == pytest.approx((before[0] - 40, before[1] - 30), abs=2)
+    assert _on_screen(on, *under) == pytest.approx((before[0] - 40, before[1] - 30), abs=2)
     # Its edge goes no further than the stage's middle.
     for _ in range(4):
         on.page.mouse.wheel(-3000, -3000)
@@ -407,7 +425,7 @@ def test_zooming_keeps_what_is_under_the_pointer_and_scrolling_pans(opened):
     stage = on.page.locator("#stage").bounding_box()
     assert _on_screen(on, 0, 0) == pytest.approx((stage["x"] + stage["width"] / 2, stage["y"] + stage["height"] / 2), abs=2)
     on.page.click("#zoom-fit")
-    assert _zoom(on) == 100 and _on_screen(on, 50, 25) == pytest.approx(before, abs=1)
+    assert _zoom(on) == 100 and _on_screen(on, *under) == pytest.approx(before, abs=1)
 
 
 def test_zooming_from_the_keyboard_and_the_toolbar(opened):
@@ -562,12 +580,12 @@ def test_closing_with_changes_asks_and_it_isnt_opened_again(opened, address, con
 
 def test_what_is_done_with_the_image_is_in_its_header_in_order(opened):
     on = opened()
-    shown = "[...document.querySelectorAll('#opened .buttons > *')].filter((e) => e.offsetWidth).map((e) => e.id)"
+    shown = "[...document.querySelectorAll('#opened > *')].filter((e) => e.offsetWidth).map((e) => e.id)"
     assert on.page.evaluate(shown) == ["save", "download", "close"] and on.page.is_disabled("#save")
     on.do("flip_h")
     assert on.page.evaluate(shown) == ["save", "discard", "download", "close"]
-    details = "[...document.querySelectorAll('#opened .which > *')].map((e) => e.id)"
-    assert on.page.evaluate(details) == ["name", "facts", "version", "unsaved"]
+    details = "[...document.querySelectorAll('#which > *')].map((e) => e.id)"
+    assert on.page.evaluate(details) == ["facts", "version", "unsaved"] and on.page.inner_text("#name") == "a"
     assert on.page.is_enabled("#save") and on.page.locator(".page-head button").count() == 0
     assert on.page.get_attribute("#discard", "title") == "Discard changes"
     on.key("ControlOrMeta+s")
@@ -586,7 +604,7 @@ def test_on_a_phone_the_toolbar_keeps_its_height(opened):
     on = opened()
     on.page.set_viewport_size({"width": 390, "height": 800})
     on.page.wait_for_timeout(100)
-    tools = on.page.locator(".tools")
+    tools = on.page.locator("[role=toolbar]")
     before = tools.bounding_box()["height"]
     on.drag((20, 10), (150, 80))
     assert on.page.is_visible("[data-action=crop]") and tools.bounding_box()["height"] == before

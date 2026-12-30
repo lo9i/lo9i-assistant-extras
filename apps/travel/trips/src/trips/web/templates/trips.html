@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
 {% block content %}
-{# The page's title with its action, then the trips as cards, when there are several, and the picked one under them, its parts laid out as
+{# The page's title with its action, then the trips in a card, when there are several, and the picked one under it, its parts laid out as
    lo9i's cards. Picking a trip and saving anything draw #screen again; forms open in the popup. #}
 <header class="page-head">
   <h1>{{ t('title') }}</h1>
@@ -9,7 +9,13 @@
 </header>
 <section id="screen" class="screen" data-stamp="{{ stamp }}">
   {% if trips %}
-  {% if trips | length > 1 %}<nav class="trips" aria-label="{{ t('your_trips') }}">{% for r in trips %}{% include "_card.html" %}{% endfor %}</nav>{% endif %}
+  {% if trips | length > 1 %}
+  <lo9i-cards key="trips">
+    <lo9i-card name="trips" heading="{{ t('your_trips') }}" columns="full">
+      <nav class="trips" aria-label="{{ t('your_trips') }}">{% for r in trips %}{% include "_card.html" %}{% endfor %}</nav>
+    </lo9i-card>
+  </lo9i-cards>
+  {% endif %}
   <div class="trip" id="trip" data-trip="{{ trip.id }}" data-name="{{ trip.name }}">
     {# Cards the user moves, resizes and collapses (lo9i's docs/page-cards.md), every trip's alike, in the order they come with; columns is their width until then. #}
     <lo9i-cards id="parts" key="trip">
@@ -24,7 +30,9 @@
     </lo9i-cards>
   </div>
   {% else %}
-  <section class="card blank"><p class="muted">{{ t('empty') }}</p></section>
+  <lo9i-cards key="trips">
+    <lo9i-card name="trips" heading="{{ t('your_trips') }}" columns="full"><p class="empty pad">{{ t('empty') }}</p></lo9i-card>
+  </lo9i-cards>
   {% endif %}
 </section>
 <dialog id="dialog" class="modal" aria-labelledby="dialog-title"><div id="panel"></div></dialog>

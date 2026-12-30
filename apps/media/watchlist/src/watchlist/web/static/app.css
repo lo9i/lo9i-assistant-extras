@@ -2,28 +2,16 @@
    before adding a rule here (lo9i's docs/page-assets.md). */
 
 /* Borders are off unless a part sets a width; then they're the app's divider. */
-* { border: 0 solid var(--color-divider); }
+/* Not lo9i's cards, whose border is their own. */
+:where(*:not(lo9i-card)) { border: 0 solid var(--color-divider); }
 *::before, *::after { box-sizing: border-box; border: 0 solid var(--color-divider); }
 img { display: block; max-width: 100%; }
 button { cursor: pointer; background: none; }
-.topbar .actions { margin-top: 0; }
 
-main.page { padding-top: 16px; padding-bottom: 16px; display: flex; flex-direction: column; gap: 24px; }
-.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
-h1 { font-size: var(--font-size-xl); line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
-.sub { margin-top: 4px; font-size: var(--font-size-sm); color: var(--color-text-muted); }
-.section-head { margin-bottom: 12px; }
+main.page { padding-top: 16px; padding-bottom: 16px; }
+.sub { font-size: var(--font-size-sm); color: var(--color-text-muted); }
 .tag { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
 
-/* Surfaces: the app's glass, for tables, boxes and seasons. */
-
-.table-wrap, .box, .score, .overview, .video-card, details.season {
-  background: var(--surface-glass-bg);
-  border: 1px solid var(--surface-glass-border);
-  border-radius: var(--radius-lg);
-  backdrop-filter: var(--surface-glass-blur);
-  -webkit-backdrop-filter: var(--surface-glass-blur);
-}
 .x { padding: 2px 8px; border-radius: var(--radius-sm); font-size: var(--font-size-xs); color: var(--color-text-muted); transition: background 0.12s ease, color 0.12s ease; }
 .x:hover { background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger); }
 /* The status in a table's row: as small as the buttons beside it. */
@@ -43,22 +31,22 @@ a:hover .poster-name { text-decoration: underline; }
 .poster-card .info { display: flex; flex-direction: column; gap: 2px; }
 .poster-name { font-size: var(--font-size-sm); line-height: 1.35; font-weight: 500; }
 
-.video-card { width: 20rem; overflow: hidden; display: flex; flex-direction: column; }
-.video-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--color-tint); }
-.video-card .body { padding: 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.video-card { width: 20rem; display: flex; flex-direction: column; gap: 8px; }
+.video-card img { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-md); object-fit: cover; background: var(--color-tint); }
+.video-card .body { display: flex; flex-direction: column; gap: 4px; }
 
-.empty { border: 1px dashed var(--color-border); border-radius: var(--radius-lg); padding: 32px 24px; text-align: center; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.empty { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.empty.pad { padding: 32px 24px; text-align: center; }
 .empty a { text-decoration: underline; }
 
 /* Tables, as the app's data table */
 
-.table-wrap { overflow: hidden; }
 table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); line-height: 1.4; }
 th {
   padding: 12px 8px; text-align: left; font-size: 10px; font-weight: 500; letter-spacing: 0.04em;
   text-transform: uppercase; color: var(--color-text-faint);
   background: color-mix(in srgb, var(--color-bg-card-hover) 48%, var(--color-bg-page));
-  border-bottom: 1px solid var(--color-border);
+  position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--color-border);
 }
 td { padding: 10px 8px; vertical-align: middle; }
 th:first-child, td:first-child { padding-left: 16px; }
@@ -76,18 +64,17 @@ td.nowrap { white-space: nowrap; }
 
 /* A title's page */
 
-.detail { display: grid; gap: 24px; }
-@media (min-width: 768px) {
-  .detail { grid-template-columns: 260px 1fr; } }
-.detail .side, .detail .main { display: flex; flex-direction: column; gap: 16px; }
-.detail .main { gap: 16px; }
-.detail .side .poster { aspect-ratio: auto; border-radius: var(--radius-lg); }
-.score { padding: 12px; text-align: center; }
-.score div:last-child { font-size: var(--font-size-xl); line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-success); }
+.detail { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; }
+.detail .main { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.detail .poster { aspect-ratio: auto; }
+@container card (max-width: 560px) {
+  .detail { grid-template-columns: minmax(0, 1fr); }
+  .detail > .poster, .detail > .no-poster { width: 160px; } }
+.score { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-success); }
+.score .label { margin-right: 4px; }
 .label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-faint); }
-h1.big { font-size: 1.75rem; line-height: 1.2; }
-h1 .year { margin-left: 8px; color: var(--color-text-muted); font-weight: 500; }
-.facts { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--font-size-xs); }
+.year { margin-left: 8px; color: var(--color-text-muted); font-weight: 500; }
+.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--font-size-xs); }
 .badge {
   display: inline-flex; align-items: center; white-space: nowrap;
   border-radius: var(--radius-full); padding: 2px 10px; font-weight: 600;
@@ -95,18 +82,15 @@ h1 .year { margin-left: 8px; color: var(--color-text-muted); font-weight: 500; }
 }
 .badge.warning { background: color-mix(in srgb, var(--color-warn) 16%, transparent); color: var(--color-warn); }
 .badge.success { background: color-mix(in srgb, var(--color-success) 16%, transparent); color: var(--color-success); }
-.actions { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .actions .select { min-height: 32px; }
-.overview { padding: 16px; font-size: var(--font-size-sm); line-height: 1.6; }
+.overview { max-width: 75ch; font-size: var(--font-size-sm); line-height: 1.6; }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; }
-.box { padding: 16px; }
-.box .label { margin-bottom: 12px; }
 .progress { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: var(--font-size-sm); }
 .notes { display: flex; gap: 8px; }
 .notes .input { min-height: 32px; padding: 6px 10px; }
 
-.seasons { margin-top: 8px; display: flex; flex-direction: column; gap: 12px; }
-details.season { overflow: hidden; }
+details.season + details.season { border-top-width: 1px; }
 details.season > summary {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 12px 16px; cursor: pointer; list-style: none;

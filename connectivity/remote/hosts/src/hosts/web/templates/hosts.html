@@ -16,26 +16,19 @@
   </div>
 </header>
 
-<main class="screen split">
-  <section class="table-card surface--glass">
-    <header class="toolbar">
-      <div>
-        <h2 class="text-heading">Your hosts</h2>
-        <p class="text-meta">
-          Kept here, encrypted.{% if hidden_count %} {{ hidden_count }} hidden.{% endif %}
-          {% if hosts %}Click one to see it on the right, double-click it for its terminal.{% endif %}
-        </p>
-      </div>
-      {% if hosts %}
-      <div class="tools">
-        <input id="filter" class="input search" type="search" placeholder="Search hosts…" autocomplete="off" aria-label="Search hosts">
-        <span class="pill">{{ hosts | length }}</span>
-      </div>
-      {% endif %}
-    </header>
+<main class="screen">
+  <lo9i-cards key="hosts">
+  <lo9i-card name="hosts" heading="Your hosts" columns="rest" flush scrolls class="lined">
+    <p slot="sub" class="text-meta">
+      Kept here, encrypted.{% if hidden_count %} {{ hidden_count }} hidden.{% endif %}
+      {% if hosts %}Click one to see it on the right, double-click it for its terminal.{% endif %}
+    </p>
+    {% if hosts %}
+    <input slot="actions" id="filter" class="input search" type="search" placeholder="Search hosts…" autocomplete="off" aria-label="Search hosts">
+    <span slot="actions" class="pill">{{ hosts | length }}</span>
+    {% endif %}
 
     {% if hosts %}
-    <div class="table-scroll">
     <table id="hosts" class="data-table">
       <thead>
         <tr>
@@ -56,7 +49,6 @@
         <tr class="no-match" hidden><td colspan="6" class="muted">No host matches.</td></tr>
       </tbody>
     </table>
-    </div>
     {% elif hidden_count %}
     <p class="empty">Every host is hidden. <a href="./?hidden=true">Show hidden hosts</a> to bring some back.</p>
     {% else %}
@@ -68,16 +60,12 @@
       </div>
     </div>
     {% endif %}
-  </section>
-
-  <div class="column">
-    {# The host picked: the one the address names (?host=), else the first. #}
-    <div id="details" class="stack">
-      {% if selected %}
-      {% with h = selected, probe = probes.get(selected.name) %}{% include "_details.html" %}{% endwith %}
-      {% endif %}
-    </div>
-  </div>
+  </lo9i-card>
+  {# The host picked: the one the address names (?host=), else the first. #}
+  {% if selected %}
+  {% with h = selected, probe = probes.get(selected.name) %}{% include "_details.html" %}{% endwith %}
+  {% endif %}
+  </lo9i-cards>
 </main>
 {# Adding or changing a tunnel, or a host: the form (_tunnel_form.html, _host_form.html) comes into its dialog, which
    closes once it's saved (the answer is empty and says tunnels-changed, or hosts-reload) or cancelled. #}

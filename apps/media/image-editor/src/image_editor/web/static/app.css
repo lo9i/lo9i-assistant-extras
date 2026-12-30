@@ -1,12 +1,7 @@
 /* What's only this page's. Its look (colors, buttons, fields, cards, tables) is lo9i's, from /_lo9i/page.css: use that
    before adding a rule here (lo9i's docs/page-assets.md). */
 
-/* The editor takes the page's width and the screen's height. */
-.screen {
-  display: flex;
-  padding: 0 16px 8px;
-  height: calc(100dvh - 58px);
-}
+.screen { padding: 16px; }
 
 /* --- The editor's own parts --- */
 
@@ -36,18 +31,19 @@ select.small { width: auto; min-height: 31px; padding: 4px 8px; font-size: var(-
   background: repeating-conic-gradient(color-mix(in srgb, var(--color-text-primary) 14%, transparent) 0 25%, color-mix(in srgb, var(--color-text-primary) 5%, transparent) 0 50%) 0 0 / 16px 16px;
 }
 
-.editor { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
-.editor > * + * { margin-top: 0; }
-.editor .toolbar { flex: none; flex-wrap: nowrap; min-height: 0; padding: 8px 16px; }
-.which { min-width: 0; display: flex; align-items: center; gap: 8px; }
+/* Its tools and the canvas take what the window leaves under the title bar, or the card's over the whole page. */
+.work { display: flex; flex-direction: column; height: calc(100dvh - 100px); min-height: 320px; }
+.editor[maximized] .work { height: calc(100dvh - 88px); }
+#name { margin: 0; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.which { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.which[hidden], #opened[hidden] { display: none; }
 #facts { flex: none; white-space: nowrap; }
 #unsaved { flex: none; white-space: nowrap; color: var(--color-text-primary); }
-.editor .toolbar .buttons { flex: none; gap: 2px; }
+#opened { flex: none; gap: 2px; }
 #version { flex: none; }
 #zoom-fit { min-width: 48px; height: 30px; padding: 0 4px; border-color: transparent; background: transparent; color: var(--color-text-muted); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 #zoom-fit:hover { color: var(--color-text-primary); }
-.which h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.editor > .empty { margin: auto; }
+.work > .empty { margin: auto; }
 .editor.is-over { border-color: var(--color-accent); }
 
 /* The tools, over the canvas and attached to it. */
@@ -103,13 +99,6 @@ label.check input { width: auto; min-height: 0; margin: 0; accent-color: var(--c
 .buttons.end { justify-content: flex-end; }
 
 @media (max-width: 900px) {
-  .screen { padding: 0 8px 8px; }
+  .screen { padding: 8px; }
   .stage { padding: 12px 24px; }
-}
-/* On a phone, the open image's name and what's done with it, and its details under them. */
-@media (max-width: 640px) {
-  .editor .toolbar { flex-wrap: wrap; justify-content: flex-start; gap: 4px 8px; }
-  .which { display: contents; }
-  .which h2 { flex: 1 1 calc(100% - 150px); }
-  #facts, #version, #unsaved { order: 1; }
 }

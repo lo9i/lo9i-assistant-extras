@@ -1,5 +1,4 @@
-<form class="box" hx-post="titles/{{ t.id }}/notes" hx-swap="outerHTML">
-  <div class="label">Notes</div>
+<form hx-post="titles/{{ t.id }}/notes" hx-swap="outerHTML">
   <div class="notes">
     <input class="input" name="notes" value="{{ t.notes }}" placeholder="Who recommended it, where to watch it…">
     <button class="btn btn--sm btn--neutral">{{ 'Saved ✓' if saved else 'Save' }}</button>

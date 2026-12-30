@@ -8,14 +8,10 @@
    or at once with Enter; it swaps only the rows, the notes, the statuses and the count, so what's being typed stays,
    and the switch and the filter keep it. What the trackers say was written by others: it's only shown, escaped. #}
 {% set vals = {"p": project.name, "scope": scope} %}
-<section class="table-card card" id="tickets" data-project="{{ project.name }}" data-folder="{{ project.path }}"
+<lo9i-card id="tickets" name="tickets" heading="{{ t('open_tickets') }}" columns="rest" flush scrolls class="lined" data-project="{{ project.name }}" data-folder="{{ project.path }}"
   {% if trackers and not loaded %}hx-get="details/tickets" hx-vals='{{ vals | tojson }}' hx-include="#tickets-q, #tickets-status" hx-trigger="load" hx-swap="outerHTML"{% endif %}>
-  <header class="toolbar">
-    <div>
-      <h2 class="text-heading">{{ t('open_tickets') }}</h2>
-      <p class="text-meta">{{ t('tickets_hint') if trackers else t('tickets_none_linked') }}</p>
-    </div>
-    <div class="buttons">
+  <p slot="sub" class="text-meta">{{ t('tickets_hint') if trackers else t('tickets_none_linked') }}</p>
+    <div slot="actions" class="buttons ticket-filters">
       {% if trackers %}
       <input class="search" id="tickets-q" type="search" name="q" value="{{ q }}" placeholder="{{ t('tickets_search') }}"
         aria-label="{{ t('tickets_search') }}" autocomplete="off" spellcheck="false" maxlength="200"
@@ -37,8 +33,7 @@
       {% endif %}
       <span id="tickets-count">{% if loaded and trackers %}<span class="pill" title="{{ t.count('tickets_count', tickets | length) }}">{{ tickets | length }}</span>{% endif %}</span>
     </div>
-  </header>
-  <div class="scroll" id="tickets-body">
+  <div id="tickets-body">
     {% if not trackers %}
     <p class="empty muted pad">{{ t('tickets_link_hint') }}</p>
     {% else %}
@@ -74,4 +69,4 @@
     </table>
     {% endif %}
   </div>
-</section>
+</lo9i-card>

@@ -357,7 +357,7 @@ def _month_routes(app: FastAPI) -> None:
             args = _bill_args(form, request.state.currency)
             service.add_bill(conn, args.pop("amount"), args.pop("due_date"), **args)
         except ExpensesError as e:
-            ctx = _month_ctx(conn, filters, add=form, add_error=str(e), add_open=True)
+            ctx = _month_ctx(conn, filters, add=form, add_error=str(e))
             return _form_error(request, "_add_bill.html", "#add-bill", **ctx)
         return _render(request, "_month.html", **_month_ctx(conn, filters))
 

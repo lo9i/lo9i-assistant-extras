@@ -1,8 +1,7 @@
-{# A new customer, or the picked one being edited, in the panel to the right. #}
+{# A new customer, or the picked one being edited, in the card beside the table. #}
 {% set editing = panel == 'edit' %}
 {% set v = form or (customer if editing else {}) %}
-<section class="details card" id="customer-form">
-  <header><h2>{{ 'Edit ' ~ customer.name if editing else 'New customer' }}</h2></header>
+<lo9i-card name="customer" heading="{{ 'Edit ' ~ customer.name if editing else 'New customer' }}" class="details" id="customer-form">
   <form class="stack" hx-post="{{ 'customers/' ~ customer.id if editing else 'customers' }}" hx-target="#customers" hx-swap="outerHTML">
     {% include "_customer_fields.html" %}
     {% if not editing %}
@@ -19,4 +18,4 @@
       <button class="primary">{{ 'Save' if editing else 'Add customer' }}</button>
     </div>
   </form>
-</section>
+</lo9i-card>

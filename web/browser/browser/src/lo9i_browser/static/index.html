@@ -9,6 +9,8 @@
   <script src="/_lo9i/theme.js"></script>
   <link rel="stylesheet" href="/_lo9i/page.css">
   <link rel="stylesheet" href="{live.css}">
+  <!-- lo9i's cards, served to every page (its docs/page-cards.md). -->
+  <script src="/_lo9i/card.js" defer></script>
 </head>
 <!-- No header of its own: lo9i's sidebar names the page. -->
 <body data-screen="{screen}">
@@ -21,7 +23,9 @@
       </form>
       <button id="done" class="btn btn--primary btn--sm" title="Done signing in: the browser goes on without a window" disabled>Done</button>
     </header>
-    <section id="screen" class="screen surface--glass">
+    <lo9i-cards key="live">
+    <lo9i-card name="screen" heading="Browser" columns="full" flush class="lined">
+    <section id="screen" class="screen">
       <img id="frame" alt="" hidden>
       <!-- Takes the keyboard (a phone's too) and the pointer for the browser. -->
       <textarea id="keys" aria-label="The browser" autocapitalize="off" autocomplete="off" spellcheck="false" hidden></textarea>
@@ -30,6 +34,8 @@
         <p id="note-text"></p>
       </div>
     </section>
+    </lo9i-card>
+    </lo9i-cards>
   </main>
   <script src="{live.js}"></script>
 </body>

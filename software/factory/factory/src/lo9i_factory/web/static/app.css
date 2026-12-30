@@ -5,7 +5,8 @@
 :root { --architect: #60a5fa; --implementer: #34d399; --reviewer: #c084fc; --tester: #fbbf24; --security: #f87171; --judge: #e4e4e7; --user: #38bdf8; }
 
 /* Borders are off unless a part sets a width; then they're the app's divider. */
-* { border: 0 solid var(--color-divider); }
+/* Not lo9i's cards, whose border is their own. */
+:where(*:not(lo9i-card)) { border: 0 solid var(--color-divider); }
 *::before, *::after { box-sizing: border-box; border: 0 solid var(--color-divider); }
 button { cursor: pointer; background: none; }
 summary { cursor: pointer; }
@@ -20,18 +21,10 @@ h2 { font-size: var(--font-size-md); line-height: 1.25; font-weight: 600; }
 /* A label heading a part (Tests, Round 1), as the app's micro-label. */
 p.label, h3.label { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint); }
 
-/* Surfaces: the app's glass, for the board's columns, panels and stages. */
-
-.column, .panel, .stage {
-  background: var(--surface-glass-bg);
-  border: 1px solid var(--surface-glass-border);
-  border-radius: var(--radius-lg);
-  backdrop-filter: var(--surface-glass-blur);
-  -webkit-backdrop-filter: var(--surface-glass-blur);
-}
 .input.sm { min-height: 32px; padding: 6px 10px; font-size: var(--font-size-xs); }
 textarea.input { line-height: 1.5; }
 
+.form h3 { font-size: var(--font-size-sm); font-weight: 600; }
 .form { display: flex; flex-direction: column; gap: 12px; }
 .form label { display: flex; flex-direction: column; gap: 6px; }
 .form label.check { flex-direction: row; align-items: center; gap: 8px; font-size: var(--font-size-sm); }
@@ -62,24 +55,16 @@ textarea.input { line-height: 1.5; }
 .role-judge { --tone: var(--judge); --tint: 16%; color: var(--judge); }
 .role-user { --tone: var(--user); --tint: 16%; color: var(--user); }
 
-/* The board: a column per stage, side by side, scrolling sideways on a phone. */
+/* The board: a card per stage, its tasks as rows. */
 
-.board { display: grid; grid-template-columns: repeat(6, minmax(15rem, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 4px; }
-.column { min-height: 70vh; padding: 12px; }
-.column h2 { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint); }
-.column .count { margin-left: 4px; font-weight: 500; color: var(--color-text-muted); }
-#column-waiting { border-color: color-mix(in srgb, var(--color-warn) 40%, transparent); }
-.cards { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-.card {
-  display: flex; flex-direction: column; gap: 6px; padding: 12px;
-  border: 1px solid var(--color-border); border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
-  transition: background 0.12s ease, border-color 0.12s ease;
-}
-.card:hover { background: var(--color-bg-card-hover); border-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent); }
-.card-title { font-size: var(--font-size-sm); font-weight: 500; }
-.card-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.none { padding: 8px 0; color: var(--color-text-faint); }
+.count { font-size: var(--font-size-xs); font-weight: 500; color: var(--color-text-muted); }
+#column-waiting, .attention { border-color: color-mix(in srgb, var(--color-warn) 40%, transparent); }
+.task { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; transition: background 0.12s ease; }
+.task + .task { border-top-width: 1px; }
+.task:hover { background: var(--color-tint); }
+.task-title { font-size: var(--font-size-sm); font-weight: 500; }
+.task-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.none { padding: 12px 16px; color: var(--color-text-faint); }
 
 /* A task's page */
 
@@ -88,8 +73,6 @@ textarea.input { line-height: 1.5; }
 .brief summary { list-style: none; }
 .brief summary:hover { color: var(--color-text-primary); }
 .brief .prose { margin-top: 8px; border-left-width: 2px; border-color: var(--color-border); padding-left: 12px; }
-.task-layout { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 16px; align-items: start; }
-.task-layout .main, .task-layout .side { display: flex; flex-direction: column; gap: 16px; }
 .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--color-success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 18%, transparent); animation: pulse 1.5s infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
 .spinner { width: 12px; height: 12px; }
@@ -102,7 +85,6 @@ textarea.input { line-height: 1.5; }
 
 /* A task's progress: its stages, then the final diff, left to right (views.steps). */
 
-.progress { padding: 14px 16px 12px; }
 .stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .step { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; --tone: var(--color-text-faint); }
 /* The line from the step before, between the two markers. */
@@ -144,10 +126,6 @@ textarea.input { line-height: 1.5; }
 .now-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .now-meta .pulse { margin-top: 2px; }
 
-.panel { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
-.panel.attention { border-color: color-mix(in srgb, var(--color-warn) 50%, transparent); }
-.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.panel h3 { margin-top: 4px; }
 .total { font-size: var(--font-size-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 table.mini { width: 100%; border-collapse: collapse; }
 table.mini td { padding: 4px 0; border-top-width: 1px; }
@@ -176,10 +154,7 @@ table.mini td:last-child { text-align: right; font-variant-numeric: tabular-nums
 
 /* A stage: how it ended or where it stands, a line each; its whole debate as a chat (SPEC §8) behind a toggle. */
 
-.stage { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
 .stage.current { border-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent); }
-.stage-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.stage-head .muted { margin-left: auto; }
 .summary { display: flex; flex-direction: column; gap: 4px; }
 .outcome { display: flex; align-items: baseline; gap: 8px; }
 .lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -248,13 +223,10 @@ table.mini td:last-child { text-align: right; font-variant-numeric: tabular-nums
 dialog.modal { width: min(36rem, calc(100vw - 32px)); }
 .modal-foot { margin-top: 8px; }
 
-/* Errors outside a form (base.html) */
-
-@media (max-width: 900px) {
-  .task-layout { grid-template-columns: minmax(0, 1fr); }
+@container card (max-width: 620px) {
   .approval, .repo-row { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 680px) {
+@container card (max-width: 560px) {
   .step .note { display: none; }
   .now-row { flex-wrap: wrap; }
   .now-meta { flex-basis: 100%; flex-direction: row; align-items: center; padding-left: 28px; }

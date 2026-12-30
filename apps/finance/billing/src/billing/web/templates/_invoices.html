@@ -1,5 +1,5 @@
-{# The month's invoices as lo9i lays a list out: a table of each customer's two halves and any other invoice of
-   the month, and the picked row's detail to the right (app.py's _invoices_ctx). Until billing is set up, the
+{# The month's invoices in lo9i's cards: a table of each customer's two halves and any other invoice of
+   the month, and the picked row's detail beside it (app.py's _invoices_ctx). Until billing is set up, the
    steps to do it come first. #}
 {% set env = issuer.environment %}
 <section id="invoices">
@@ -10,9 +10,9 @@
     {% if elsewhere.status == 'authorized' %}<a href="invoices/{{ elsewhere.id }}/pdf" target="_blank" rel="noopener">Its PDF</a>{% endif %}</p>
   {% endif %}
 
+  <lo9i-cards key="invoices">
   {% if not set_up %}
-  <div class="card intro">
-    <h2>Set up billing</h2>
+  <lo9i-card name="setup" heading="Set up billing" columns="2">
     <p class="muted">Billing issues your Facturas A with ARCA and makes their PDFs: each month in two halves, the 1st to the 15th and the 16th to the end. It starts in homologación, ARCA's test environment, where nothing you issue is real.</p>
     <ol class="steps">
       {% for s in steps %}
@@ -24,27 +24,23 @@
       {% endfor %}
     </ol>
     <p class="muted small">Or ask the assistant to set billing up: it asks for what's needed.</p>
-  </div>
+  </lo9i-card>
   {% endif %}
 
   {% if rows or set_up %}
-  <div class="split">
-    <section class="table-card card">
-      <header class="toolbar">
-        <div class="month-nav">
-          <button class="ghost small" hx-get="./?month={{ previous }}" hx-target="#invoices" hx-swap="outerHTML" hx-push-url="true" title="Previous month" aria-label="Previous month">‹</button>
-          <form hx-get="./" hx-trigger="change" hx-target="#invoices" hx-swap="outerHTML" hx-push-url="true">
-            <input type="month" name="month" value="{{ month }}" aria-label="Month">
-          </form>
-          <button class="ghost small" hx-get="./?month={{ next }}" hx-target="#invoices" hx-swap="outerHTML" hx-push-url="true" title="Next month" aria-label="Next month">›</button>
-        </div>
-        <div class="stats">
-          <span>Issued <strong class="{{ 'ok' if issued_count }}">{{ issued_total | money }}</strong> · {{ issued_count }}</span>
-          <span>To issue <strong class="{{ 'warn' if to_issue_count }}">{{ to_issue_total | money }}</strong> · {{ to_issue_count }}</span>
-        </div>
-        <span class="env-tag {{ env }}">{{ ENVIRONMENTS[env] }}{% if env == 'homologacion' %} · tests, no fiscal value{% endif %}{% if issuer.point_of_sale %} · point of sale {{ '%05d' % issuer.point_of_sale }}{% endif %}</span>
-      </header>
-      <div class="scroll">
+  <lo9i-card name="invoices" heading="Invoices" columns="rest" flush scrolls class="lined">
+    <div slot="sub" class="stats">
+      <span>Issued <strong class="{{ 'ok' if issued_count }}">{{ issued_total | money }}</strong> · {{ issued_count }}</span>
+      <span>To issue <strong class="{{ 'warn' if to_issue_count }}">{{ to_issue_total | money }}</strong> · {{ to_issue_count }}</span>
+    </div>
+    <span slot="actions" class="env-tag {{ env }}">{{ ENVIRONMENTS[env] }}{% if env == 'homologacion' %} · tests, no fiscal value{% endif %}{% if issuer.point_of_sale %} · point of sale {{ '%05d' % issuer.point_of_sale }}{% endif %}</span>
+    <div slot="actions" class="month-nav">
+      <button class="ghost small" hx-get="./?month={{ previous }}" hx-target="#invoices" hx-swap="outerHTML" hx-push-url="true" title="Previous month" aria-label="Previous month">‹</button>
+      <form hx-get="./" hx-trigger="change" hx-target="#invoices" hx-swap="outerHTML" hx-push-url="true">
+        <input type="month" name="month" value="{{ month }}" aria-label="Month">
+      </form>
+      <button class="ghost small" hx-get="./?month={{ next }}" hx-target="#invoices" hx-swap="outerHTML" hx-push-url="true" title="Next month" aria-label="Next month">›</button>
+    </div>
         <table class="data-table">
           <thead>
             <tr>
@@ -67,12 +63,9 @@
             {% endfor %}
           </tbody>
         </table>
-      </div>
       {% if without_amount %}<p class="foot muted small">Without a monthly amount, so not here: {{ without_amount | join(', ') }}.</p>{% endif %}
-    </section>
-    <aside class="column">
-      {% if row %}{% include "_invoice_detail.html" %}{% endif %}
-    </aside>
-  </div>
+  </lo9i-card>
+  {% if row %}{% include "_invoice_detail.html" %}{% endif %}
   {% endif %}
+  </lo9i-cards>
 </section>

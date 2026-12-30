@@ -1,15 +1,10 @@
-{# Customers as lo9i lays a list out: a table, and the picked row's detail to the right (app.py's _customers_ctx).
+{# Customers in lo9i's cards: a table, and the picked row's detail beside it (app.py's _customers_ctx).
    A new amount applies from its month; issued invoices keep theirs. #}
-<section id="customers" class="split">
-  <section class="table-card card">
-    <header class="toolbar">
-      <div>
-        <h2>Customers</h2>
-        <p class="muted small">Who you bill each month: two invoices a month, each half the monthly amount plus IVA.</p>
-      </div>
-      <button class="primary small" hx-get="customers?new=1" hx-target="#customers" hx-swap="outerHTML" hx-push-url="true">+ Add customer</button>
-    </header>
-    <div class="scroll">
+<section id="customers">
+<lo9i-cards key="customers">
+  <lo9i-card name="customers" heading="Customers" columns="rest" flush scrolls class="lined">
+    <p slot="sub" class="muted small">Who you bill each month: two invoices a month, each half the monthly amount plus IVA.</p>
+    <button slot="actions" class="primary small" hx-get="customers?new=1" hx-target="#customers" hx-swap="outerHTML" hx-push-url="true">+ Add customer</button>
       <table class="data-table">
         <thead>
           <tr>
@@ -32,10 +27,7 @@
           {% endfor %}
         </tbody>
       </table>
-    </div>
-  </section>
-
-  <aside class="column">
+  </lo9i-card>
     {% if panel == 'new' %}
       {% include "_customer_form.html" %}
     {% elif panel == 'edit' %}
@@ -43,5 +35,5 @@
     {% else %}
       {% include "_customer_detail.html" %}
     {% endif %}
-  </aside>
+</lo9i-cards>
 </section>

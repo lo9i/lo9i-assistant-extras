@@ -1,10 +1,7 @@
 {# The picked row: its amounts and dates, and what can be done with it: open the issued invoice's PDF, or issue it. #}
 {% set r = row %}{% set inv = r.invoice %}{% set e = r.entry %}
-<section class="details card" id="invoice-detail">
-  <header>
-    <h2>{{ r.customer_name }}</h2>
-    {% include "_invoice_status.html" %}
-  </header>
+<lo9i-card name="invoice" heading="{{ r.customer_name }}" class="details" id="invoice-detail">
+  <span slot="actions">{% include "_invoice_status.html" %}</span>
   <p class="muted small">{{ r.period_from | day }} to {{ r.period_to | day }}</p>
   {% if r.status == "can't prepare" %}
   <p class="error">{{ e.error }}</p>
@@ -38,4 +35,4 @@
   </div>
   {% endif %}
   {% endif %}
-</section>
+</lo9i-card>

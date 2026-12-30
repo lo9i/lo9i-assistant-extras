@@ -4,7 +4,7 @@
 # listens.
 name: billing
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.6.3
+version: 0.7.0
 # The plugin format (lo9i's core/repositories/formats.py): 7 for `approve`, 12 for the page assets.
 format: 12
 description: Argentine electronic invoices (Factura A) authorized by ARCA, with their PDF

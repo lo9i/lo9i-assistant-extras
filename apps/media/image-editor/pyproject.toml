@@ -1,6 +1,6 @@
 [project]
 name = "image-editor"
-version = "0.3.7"
+version = "0.4.0"
 description = "Edit images with tools, or by hand on a page"
 requires-python = ">=3.12"
 dependencies = [

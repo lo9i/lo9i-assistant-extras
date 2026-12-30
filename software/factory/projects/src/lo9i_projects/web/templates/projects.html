@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
-{# The projects as lo9i lays a list out (its Devices page, routes/devices/+page.svelte): the page's title with its
-   actions (Details opens the picked project's page, details.html), then a table, and the picked row's details to the
-   right. A click picks a row, a double click opens its page (base.html). The search box, as the hosts plugin's,
+{# The projects in lo9i's cards (its docs/page-cards.md): the page's title with its
+   actions (Details opens the picked project's page, details.html), then a table, and the picked row's details beside
+   it. A click picks a row, a double click opens its page (base.html). The search box, as the hosts plugin's,
    keeps the rows that have each of its words in their name, folder, description, GitHub repository or Jira key
    (data-search), as it's typed, in the page: the picked one stays picked, its details shown, even when hidden. #}
 <header class="page-head">
@@ -12,19 +12,11 @@
     <button class="primary" hx-get="new" hx-target="#panel">{{ t('add') }}</button>
   </div>
 </header>
-<section id="projects" class="split">
-  <section class="table-card card">
-    <header class="toolbar">
-      <div>
-        <h2 class="text-heading">{{ t('your_projects') }}</h2>
-        <p class="text-meta">{{ t('dblclick_hint') }}</p>
-      </div>
-      <div class="buttons">
-        {% if projects %}<input id="filter" class="search" type="search" placeholder="{{ t('search_projects') }}" autocomplete="off" spellcheck="false" aria-label="{{ t('search_projects') }}">{% endif %}
-        <span class="pill" title="{{ t.count('count', projects | length) }}">{{ projects | length }}</span>
-      </div>
-    </header>
-    <div class="scroll">
+<lo9i-cards id="projects" key="projects">
+  <lo9i-card name="projects" heading="{{ t('your_projects') }}" columns="rest" flush scrolls class="lined">
+    <p slot="sub" class="text-meta">{{ t('dblclick_hint') }}</p>
+    {% if projects %}<input slot="actions" id="filter" class="search" type="search" placeholder="{{ t('search_projects') }}" autocomplete="off" spellcheck="false" aria-label="{{ t('search_projects') }}">{% endif %}
+    <span slot="actions" class="pill" title="{{ t.count('count', projects | length) }}">{{ projects | length }}</span>
       <table class="data-table">
         <thead>
           <tr>
@@ -42,11 +34,9 @@
           {% if projects %}<tr hidden class="no-match"><td class="empty muted" colspan="5">{{ t('no_project_matches') }}</td></tr>{% endif %}
         </tbody>
       </table>
-    </div>
-  </section>
-
-  <aside class="column">{% include "_project_detail.html" %}</aside>
-</section>
+  </lo9i-card>
+  {% include "_project_detail.html" %}
+</lo9i-cards>
 
 {# Adding and editing: a popup over the page (_choose.html, _form.html, _create.html go in #panel; base.html opens
    and closes it). #}

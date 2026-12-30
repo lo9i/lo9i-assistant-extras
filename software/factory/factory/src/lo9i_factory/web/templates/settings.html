@@ -7,18 +7,19 @@
     <p class="sub">Who's on the team, the coding agent, and the limits every task keeps to.</p>
   </div>
 
-  <section class="panel">
-    <h2>Providers</h2>
+  <lo9i-cards key="settings">
+  <lo9i-card name="providers" heading="Providers" columns="half">
     <p class="text-sm">
       {% for name in provider_names %}
       <span class="badge {{ 'success' if providers[name] else '' }}">{{ name }}: {{ 'ready' if providers[name] else 'no key' }}</span>
       {% endfor %}
     </p>
     <p class="text-xs muted">Keys are entered in the factory plugin's details in Plugins. GitHub Copilot uses the assistant's own sign-in, when its model is Copilot.</p>
-  </section>
+  </lo9i-card>
 
-  <form class="panel form" hx-post="settings">
-    <h2>The team</h2>
+  <lo9i-card name="team" heading="The team, the coding agent and the limits" columns="half">
+  <form class="form" hx-post="settings">
+    <h3>The team</h3>
     <p class="text-xs muted">provider:model for each role: anthropic, openai or copilot, then the model's name.</p>
     <datalist id="models">{% for m in known_models %}<option value="{{ m }}">{% endfor %}</datalist>
     <div class="grid-2">
@@ -30,7 +31,7 @@
       {% endfor %}
     </div>
 
-    <h2>The coding agent</h2>
+    <h3>The coding agent</h3>
     <div class="grid-2">
       <label>
         <span class="label">Agent</span>
@@ -51,7 +52,7 @@
       </label>
     </div>
 
-    <h2>Limits</h2>
+    <h3>Limits</h3>
     <div class="grid-3">
       <label><span class="label">Debate rounds</span><input class="input" type="number" min="1" name="max_rounds" value="{{ s.max_rounds }}"></label>
       <label><span class="label">Fix loops in a build</span><input class="input" type="number" min="0" name="max_fix_loops" value="{{ s.max_fix_loops }}"></label>
@@ -61,9 +62,9 @@
     </div>
     <div class="actions"><button class="btn btn--primary">Save</button></div>
   </form>
+  </lo9i-card>
 
-  <section class="panel">
-    <h2>Repositories</h2>
+  <lo9i-card name="repositories" heading="Repositories" columns="half">
     <p class="text-xs muted">The test command runs from the repository's root; the base branch is what a task's branch starts from (empty: what's checked out).</p>
     {% for path, r in s.repos.items() %}
     <form class="repo-row" hx-post="settings/repos">
@@ -81,10 +82,9 @@
       <input class="input mono sm" name="base_branch" placeholder="base branch">
       <button class="btn btn--xs btn--neutral">Add</button>
     </form>
-  </section>
+  </lo9i-card>
 
-  <section class="panel">
-    <h2>Prompts</h2>
+  <lo9i-card name="prompts" heading="Prompts" columns="half">
     <p class="text-xs muted">What each role is told. The factory adds how each step works; these say how the role thinks.</p>
     {% for role in ROLES %}
     <details class="prompt">
@@ -98,6 +98,7 @@
       </form>
     </details>
     {% endfor %}
-  </section>
+  </lo9i-card>
+  </lo9i-cards>
 </main>
 {% endblock %}

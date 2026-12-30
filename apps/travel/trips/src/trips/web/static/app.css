@@ -35,26 +35,24 @@ main { max-width: 1600px; margin: 0 auto; }
 .note { overflow-wrap: anywhere; white-space: pre-line; }
 .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .line > strong { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
-.card.blank { flex: 1; padding: 32px 24px; text-align: center; }
-.card.blank p { margin: 0; }
-
 /* The trips in a row, when there are several, and the picked one under them, which scrolls. */
 .screen { display: flex; flex-direction: column; gap: 16px; padding: 0 16px 8px; flex: 1; min-height: 0; }
 /* The page fills the window: its title, and the trip, which scrolls. */
 main { display: flex; flex-direction: column; height: 100dvh; }
 main > .page-head { flex: none; width: 100%; }
 .screen > * + * { margin-top: 0; }
-.trips { flex: none; display: flex; gap: 10px; overflow-x: auto; }
+.screen > lo9i-cards { flex: none; }
+.trips { display: flex; gap: 6px; overflow-x: auto; }
 .trip { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; container-type: inline-size; }
 .trip > * { flex: none; }
-.trip-card { flex: 0 0 270px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 5px; padding: 11px 14px 11px 16px; text-align: left; white-space: normal; font-weight: 400; box-shadow: inset 3px 0 0 var(--phase); overflow: hidden; }
-.trip-card:hover { background: var(--color-bg-card-hover); }
-.trip-card.selected { background: color-mix(in srgb, var(--color-text-primary) 9%, transparent); border-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent); }
-.trip-card .line { justify-content: space-between; }
+.trip-pick { flex: 0 0 270px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 5px; padding: 11px 14px 11px 16px; text-align: left; white-space: normal; font-weight: 400; border: 0; border-radius: var(--radius-sm); background: none; box-shadow: inset 3px 0 0 var(--phase); overflow: hidden; }
+.trip-pick:hover { background: var(--color-bg-card-hover); }
+.trip-pick.selected { background: color-mix(in srgb, var(--color-text-primary) 9%, transparent); }
+.trip-pick .line { justify-content: space-between; }
 /* An amount never leaves its label: when both don't fit, the budget goes under what's spent. */
-.trip-card .money .line { flex-wrap: wrap; gap: 0 8px; }
-.trip-card .money .line span { white-space: nowrap; }
-.trip-card.is-past strong { color: var(--color-text-muted); }
+.trip-pick .money .line { flex-wrap: wrap; gap: 0 8px; }
+.trip-pick .money .line span { white-space: nowrap; }
+.trip-pick.is-past strong { color: var(--color-text-muted); }
 
 .money { display: flex; flex-direction: column; gap: 4px; }
 .made-of { list-style: none; margin: 2px 0 0; padding: 0; }
@@ -368,7 +366,7 @@ form[data-type]:not([data-type="flight"]) label:has([name="confirmation_code"]) 
   .screen { flex: none; }
   /* Under the title: after everything else it would be too far down. */
   .screen { order: 1; }
-  .trip-card { flex: 0 0 240px; }
+  .trip-pick { flex: 0 0 240px; }
   .trip { flex: none; overflow: visible; }
   #map { height: 240px; }
 }

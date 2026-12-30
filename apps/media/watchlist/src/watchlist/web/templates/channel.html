@@ -2,20 +2,13 @@
 {% block title %}{{ c.name }} — Watchlist{% endblock %}
 {% block content %}
 <main class="page container">
-  <div class="head">
-    <div>
-      <h1>{{ c.name }}</h1>
-      <p class="sub">{% if c.handle %}{{ c.handle }} · {% endif %}{{ plural(videos | length, 'latest upload') }}, read from YouTube.</p>
-    </div>
-    <div class="actions" style="margin-top: 0">
-      <a class="btn btn--sm btn--neutral" href="{{ c.url }}" target="_blank" rel="noreferrer" hx-boost="false">Open on YouTube</a>
-      <button class="btn btn--sm btn--quiet" hx-post="channels/{{ c.id }}/delete" hx-vals='{"back": "1"}' hx-confirm="Stop following {{ c.name }}?">Unfollow</button>
-    </div>
-  </div>
-
-  {% if error %}<div class="empty danger">{{ error }}</div>
+  <lo9i-cards key="channel">
+  <lo9i-card name="uploads" heading="{{ c.name }}" columns="full" flush scrolls class="lined">
+  <p slot="sub" class="sub">{% if c.handle %}{{ c.handle }} · {% endif %}{{ plural(videos | length, 'latest upload') }}, read from YouTube.</p>
+  <a slot="actions" class="btn btn--sm btn--neutral" href="{{ c.url }}" target="_blank" rel="noreferrer" hx-boost="false">Open on YouTube</a>
+  <button slot="actions" class="btn btn--sm btn--quiet" hx-post="channels/{{ c.id }}/delete" hx-vals='{"back": "1"}' hx-confirm="Stop following {{ c.name }}?">Unfollow</button>
+  {% if error %}<p class="empty pad danger">{{ error }}</p>
   {% elif videos %}
-  <div class="table-wrap">
     <table>
       <thead><tr><th style="width: 8rem" class="hide-sm"></th><th>Title</th><th>Published</th></tr></thead>
       <tbody>
@@ -31,9 +24,10 @@
         {% endfor %}
       </tbody>
     </table>
-  </div>
   {% else %}
-  <div class="empty">No uploads in this channel's feed.</div>
+  <p class="empty pad">No uploads in this channel's feed.</p>
   {% endif %}
+  </lo9i-card>
+  </lo9i-cards>
 </main>
 {% endblock %}

@@ -1,9 +1,6 @@
 {% set c = customer %}
-<section class="details card" id="customer-{{ c.id }}">
-  <header>
-    <h2>{{ c.name }}</h2>
-    <button class="ghost small" hx-get="customers/{{ c.id }}/edit" hx-target="#customers" hx-swap="outerHTML">Edit</button>
-  </header>
+<lo9i-card name="customer" heading="{{ c.name }}" class="details" id="customer-{{ c.id }}">
+  <button slot="actions" class="ghost small" hx-get="customers/{{ c.id }}/edit" hx-target="#customers" hx-swap="outerHTML">Edit</button>
   <span class="pill">{{ IVA_CONDITIONS[c.iva_condition] }}</span>
   <dl>
     <dt>CUIT</dt><dd>{{ c.cuit }}</dd>
@@ -40,4 +37,4 @@
     <h3 class="micro-label">Email text</h3>
     <pre class="text">{{ c.email_text }}</pre>
   </div>
-</section>
+</lo9i-card>

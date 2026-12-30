@@ -1,6 +1,6 @@
 [project]
 name = "hosts"
-version = "0.12.0"
+version = "0.13.0"
 description = "The user's SSH hosts, with terminals that survive lost connections (Herdr)"
 requires-python = ">=3.12"
 dependencies = [

@@ -1,10 +1,10 @@
 {% from "_macros.html" import bubble, decision_box, log_lines, test_run %}
 {# What changes while the task runs, read again every few seconds then (app.py, live). #}
-<div id="live" class="task-layout"
+<div id="live"
      {% if live %}hx-get="tasks/{{ task.id }}/live" hx-trigger="every {{ LIVE_SECONDS }}s" hx-swap="outerHTML"{% endif %}>
-  <div class="main">
+  <lo9i-cards key="task">
     {# Its progress, a step per stage and the final diff. #}
-    <section class="panel progress">
+    <lo9i-card name="progress" heading="Progress" columns="full">
       <ol class="stepper">
         {% for s in steps %}
         <li class="step {{ s.state }}{{ ' current' if s.state not in ('done', 'upcoming') }}">
@@ -17,10 +17,10 @@
         </li>
         {% endfor %}
       </ol>
-    </section>
+    </lo9i-card>
 
     {# What it's doing now, in a sentence (views.now). #}
-    <section class="panel now state-{{ now.state }}">
+    <lo9i-card name="now" heading="Now" columns="rest" class="now state-{{ now.state }}">
       <div class="now-row">
         <span class="now-icon">{% if now.state == 'running' %}<span class="spinner"></span>{% else %}<span class="dot"></span>{% endif %}</span>
         <div class="now-body">
@@ -34,11 +34,10 @@
         </div>
       </div>
       {% if task.reason %}<div class="notice text-sm">{{ task.reason }}</div>{% endif %}
-    </section>
+    </lo9i-card>
 
     {% if info.approvals %}
-    <section class="panel attention">
-      <h2>The agent asks</h2>
+    <lo9i-card name="asks" heading="The agent asks" columns="rest" class="attention">
       <p class="text-sm muted">It runs on this computer, so it waits for you before each command, network access or file outside its folder.</p>
       {% for a in info.approvals %}
       <form class="approval" hx-post="tasks/{{ task.id }}/approvals/{{ a.id }}">
@@ -48,13 +47,12 @@
         <button class="btn btn--sm btn--neutral" name="allow" value="no">Deny</button>
       </form>
       {% endfor %}
-    </section>
+    </lo9i-card>
     {% endif %}
 
     {% if checkpoint %}
     {% set view = stages | selectattr('checkpoint') | selectattr('checkpoint.id', 'equalto', checkpoint.id) | first %}
-    <section class="panel attention" id="checkpoint">
-      <h2>Your call: {{ CHECKPOINT_LABELS[checkpoint.kind] }}</h2>
+    <lo9i-card name="checkpoint" heading="Your call: {{ CHECKPOINT_LABELS[checkpoint.kind] }}" columns="rest" class="attention" id="checkpoint">
       {% if checkpoint.kind == 'diff' and not info.changes %}
       <div class="notice text-sm">This task changed no files, so approving it changes nothing in your repository: it only closes the task.
         To get its result written down, reject it and say what to write, and where (<code class="mono">docs/review.md</code>, say).</div>
@@ -75,15 +73,12 @@
           <button type="button" class="btn btn--neutral" hx-post="tasks/{{ task.id }}/reject" hx-include="closest form">Reject: do it again</button>
         </div>
       </form>
-    </section>
+    </lo9i-card>
     {% endif %}
 
     {% if info.changes or info.tests %}
-    <section class="panel">
-      <div class="panel-head">
-        <h2>The change</h2>
-        {% if info.editor %}<a class="btn btn--xs btn--neutral" href="{{ info.editor }}">Open in editor</a>{% endif %}
-      </div>
+    <lo9i-card name="change" heading="The change" columns="rest">
+      {% if info.editor %}<a slot="actions" class="btn btn--xs btn--neutral" href="{{ info.editor }}">Open in editor</a>{% endif %}
       {% if info.changes %}
       <ul class="files mono text-xs">
         {% for c in info.changes %}
@@ -112,18 +107,16 @@
         {% endfor %}
       </ul>
       {% endif %}
-    </section>
+    </lo9i-card>
     {% endif %}
 
-    {# Each stage, the latest first: how it ended or where it stands, and its whole debate behind a toggle. #}
+    {# Each stage, the latest first: how it ended or where it stands, and its whole debate behind a toggle. A kind's first
+       is the card named after it and one done again has its number too, so every task's are laid out alike. #}
     {% for view in stages | reverse %}
     {% set kind = view.stage.kind %}
-    <section class="stage{{ ' current' if view.stage.status in ('running', 'waiting') }}" id="stage-{{ view.stage.id }}">
-      <div class="stage-head">
-        <h2>{{ view.title }}</h2>
-        <span class="badge status-{{ view.stage.status }}">{{ STAGE_STATUS_LABELS[view.stage.status] }}</span>
-        {% if view.clock %}<span class="text-xs muted">{{ view.clock }}</span>{% endif %}
-      </div>
+    <lo9i-card name="stage-{{ kind }}{{ '-' ~ view.stage.attempt if view.stage.attempt > 1 }}" heading="{{ view.title }}" columns="rest" class="stage{{ ' current' if view.stage.status in ('running', 'waiting') }}" id="stage-{{ view.stage.id }}">
+      <span slot="actions" class="badge status-{{ view.stage.status }}">{{ STAGE_STATUS_LABELS[view.stage.status] }}</span>
+      {% if view.clock %}<span slot="actions" class="text-xs muted">{{ view.clock }}</span>{% endif %}
 
       {% if view.decision %}
         {% if checkpoint and view.checkpoint and view.checkpoint.id == checkpoint.id %}
@@ -203,13 +196,10 @@
         {% if view.log %}{{ log_lines(view.log) }}{% endif %}
       </details>
       {% endif %}
-    </section>
+    </lo9i-card>
     {% endfor %}
-  </div>
 
-  <aside class="side">
-    <section class="panel">
-      <h2>Cost</h2>
+    <lo9i-card name="cost" heading="Cost">
       <p class="total">{{ info.costs.usd | usd }}{% if info.costs.requests %} <span class="text-sm muted">+ {{ info.costs.requests }} Copilot requests</span>{% endif %}</p>
       {% if info.costs.by_stage %}
       <table class="mini text-xs">
@@ -219,14 +209,13 @@
         {% for role, c in info.costs.by_role.items() %}<tr><td><span class="badge role-{{ role }}">{{ role }}</span></td><td>{{ c.usd | usd }}{% if c.requests %} · {{ c.requests }} req{% endif %}</td></tr>{% endfor %}
       </table>
       {% endif %}
-    </section>
-    <section class="panel">
-      <h2>Stages</h2>
+    </lo9i-card>
+    <lo9i-card name="stages" heading="Stages">
       <ol class="timeline text-sm">
         {% for view in stages %}
         <li class="status-{{ view.stage.status }}">{{ view.title }} <span class="muted text-xs">{{ STAGE_STATUS_LABELS[view.stage.status] }}</span></li>
         {% endfor %}
       </ol>
-    </section>
-  </aside>
+    </lo9i-card>
+  </lo9i-cards>
 </div>

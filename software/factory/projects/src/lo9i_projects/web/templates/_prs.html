@@ -15,14 +15,10 @@
    when. While it works, Address is Open: it opens that conversation, and starts nothing. #}
 {% set reviews = {'approved': ' pill--ok', 'changes requested': ' pill--danger', 'review required': ''} %}
 {% set checks = {'passing': ' pill--ok', 'failing': ' pill--danger', 'pending': ''} %}
-<section class="table-card card" id="prs" data-project="{{ project.name }}" data-folder="{{ project.path }}"
+<lo9i-card id="prs" name="prs" heading="{{ t('open_prs') }}" columns="rest" flush scrolls class="lined" data-project="{{ project.name }}" data-folder="{{ project.path }}"
   {% if not loaded %}hx-get="details/prs" hx-vals='{{ {"p": project.name, "scope": scope} | tojson }}' hx-trigger="load" hx-swap="outerHTML"{% endif %}>
-  <header class="toolbar">
-    <div>
-      <h2 class="text-heading">{{ t('open_prs') }}</h2>
-      <p class="text-meta">{{ t('prs_hint') }}</p>
-    </div>
-    <div class="buttons">
+  <p slot="sub" class="text-meta">{{ t('prs_hint') }}</p>
+    <div slot="actions" class="buttons pr-filters">
       {% if loaded and not error %}
       <input class="search" type="search" name="q" placeholder="{{ t('prs_search') }}" aria-label="{{ t('prs_search') }}"
         title="{{ t('prs_search_hint') }}" autocomplete="off" spellcheck="false" maxlength="200" oninput="filterPrs(true)">
@@ -47,8 +43,6 @@
         hx-get="details/prs" hx-vals='{{ {"p": project.name, "scope": scope} | tojson }}' hx-target="#prs" hx-swap="outerHTML">↻</button>
       <span>{% if loaded and not error %}<span class="pill" id="prs-count" data-of="{{ t('count_of', n='{n}', all='{all}') }}" title="{{ t.count('prs_count', prs | length) }}">{{ prs | length }}</span>{% endif %}</span>
     </div>
-  </header>
-  <div class="scroll">
     {% if error %}
     <p class="empty muted pad">{{ error }}</p>
     {% else %}
@@ -90,5 +84,4 @@
       </tbody>
     </table>
     {% endif %}
-  </div>
-</section>
+</lo9i-card>

@@ -2,16 +2,11 @@
 {% block title %}Channels — Watchlist{% endblock %}
 {% block content %}
 <main class="page container">
-  <div class="head">
-    <div>
-      <h1>Channels</h1>
-      <p class="sub">{{ plural(channels | length, 'channel') }} followed.</p>
-    </div>
-    <button class="btn btn--neutral" onclick="openDialog('add-channel-dialog')">+ Add channel</button>
-  </div>
-
+  <lo9i-cards key="channels">
+  <lo9i-card name="channels" heading="Channels" columns="full" flush scrolls class="lined">
+  <p slot="sub" class="sub">{{ plural(channels | length, 'channel') }} followed.</p>
+  <button slot="actions" class="btn btn--sm btn--neutral" onclick="openDialog('add-channel-dialog')">+ Add channel</button>
   {% if channels %}
-  <div class="table-wrap">
     <table>
       <thead>
         <tr>
@@ -36,10 +31,11 @@
         {% endfor %}
       </tbody>
     </table>
-  </div>
   {% else %}
-  <div class="empty">No channels yet. Add one with the button above.</div>
+  <p class="empty pad">No channels yet. Add one with the button above.</p>
   {% endif %}
+  </lo9i-card>
+  </lo9i-cards>
 </main>
 {% endblock %}
 {% block dialogs %}

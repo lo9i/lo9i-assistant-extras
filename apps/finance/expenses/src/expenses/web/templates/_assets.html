@@ -2,7 +2,7 @@
 <section id="assets">
   {% if banner %}<p class="banner">{{ banner }}</p>{% endif %}
   {# Re-rendered after an add, which closes it. #}
-  <dialog id="add-asset-dialog" class="card popup" onclick="if (event.target === this) this.close()">{% include "_add_asset.html" %}</dialog>
+  <dialog id="add-asset-dialog" class="modal" onclick="if (event.target === this) this.close()">{% include "_add_asset.html" %}</dialog>
 
   {# A card per asset with its obligations, which the user moves, resizes and collapses (lo9i's docs/page-cards.md). #}
   <lo9i-cards class="asset-cards" key="assets">
@@ -32,7 +32,7 @@
         </div>
         <div class="actions">
           <button class="ghost small" hx-get="obligations/{{ o.id }}/edit" hx-target="#ob-{{ o.id }}" hx-swap="outerHTML">Edit</button>
-          <button class="ghost small danger" hx-post="obligations/{{ o.id }}/delete" hx-target="#assets" hx-swap="outerHTML" hx-confirm="Delete {{ o.name }}?">Delete</button>
+          <button class="ghost small" hx-post="obligations/{{ o.id }}/delete" hx-target="#assets" hx-swap="outerHTML" hx-confirm="Delete {{ o.name }}?">Delete</button>
         </div>
       </div>
       {% else %}

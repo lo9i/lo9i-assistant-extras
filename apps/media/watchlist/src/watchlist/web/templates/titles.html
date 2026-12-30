@@ -5,23 +5,20 @@
 {% block title %}{{ noun | capitalize }}s — Watchlist{% endblock %}
 {% block content %}
 <main class="page container">
-  <div class="head">
-    <div>
-      <h1>{{ noun | capitalize }}s</h1>
-      <p class="sub">{{ plural(total, noun) }} on the watchlist.</p>
-    </div>
-    <button class="btn btn--neutral" onclick="openDialog('add-title')">+ Add {{ noun }}</button>
-  </div>
-
+  <lo9i-cards key="{{ page }}">
+  <lo9i-card name="titles" heading="{{ noun | capitalize }}s" columns="full" flush scrolls class="lined">
+  <p slot="sub" class="sub">{{ plural(total, noun) }} on the watchlist.</p>
   {% if total %}
-  <div class="tabs">
+  <div slot="actions" class="tabs">
     <a href="{{ page }}" class="{{ 'active' if tab not in counts }}">All {{ total }}</a>
     {% for s, n in counts.items() %}
     <a href="{{ page }}?status={{ s }}" class="{{ 'active' if tab == s }}">{{ STATUS_LABELS[s] }} {{ n }}</a>
     {% endfor %}
   </div>
 
-  <div class="table-wrap">
+  {% endif %}
+  <button slot="actions" class="btn btn--sm btn--neutral" onclick="openDialog('add-title')">+ Add {{ noun }}</button>
+  {% if total %}
     <table>
       <thead>
         <tr>
@@ -72,9 +69,10 @@
         {% endfor %}
       </tbody>
     </table>
-  </div>
   {% else %}
-  <div class="empty">No {{ noun }}s yet. Add one with the button above.</div>
+  <p class="empty pad">No {{ noun }}s yet. Add one with the button above.</p>
   {% endif %}
+  </lo9i-card>
+  </lo9i-cards>
 </main>
 {% endblock %}

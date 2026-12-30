@@ -48,9 +48,10 @@ def test_the_table_shows_each_project_with_its_git_state(client, db, repo, tmp_p
     assert "2 projects" in page
     assert ">main<" in page and "1 changed" in page and "first" in page and "just now" in page
     assert "the app" in page and "not a git repository" in page
-    # Billing's table and details, with no host anywhere and no buttons in the rows.
-    assert 'class="split"' in page and 'class="table-card card"' in page and 'class="data-table"' in page
-    assert 'class="details card" id="detail"' in page
+    # lo9i's cards, moved, resized and collapsed there: the table, and the picked project's details.
+    assert '<lo9i-cards id="projects" key="projects">' in page and 'src="/_lo9i/card.js"' in page
+    assert re.findall(r'<lo9i-card [^>]*?\bname="(\w+)"', page) == ["projects", "detail"]
+    # No host anywhere, and no buttons in the rows.
     headers = re.findall(r"<th[^>]*>(.*?)</th>", page)
     assert headers == ["Name", "Folder", "Branch", "Changes", "Last commit"]
     assert "web1" not in page and not re.search(r"\bhost\b", page, re.I)
@@ -69,7 +70,7 @@ def test_a_long_branch_is_cut_in_the_table_and_whole_when_pointed_at(client, rep
     row = re.search(r"<tr class=.*?</tr>", client.get("/").text, re.S).group(0)
     assert f'<span class="mono small branch" title="{branch}">{branch}</span>' in row
     css = client.get("/static/app.css").text
-    assert re.search(r"\.data-table \.branch \{[^}]*max-width: 160px;[^}]*text-overflow: ellipsis", css)
+    assert re.search(r"\.data-table \.branch \{[^}]*max-width: min\(160px, [^}]*text-overflow: ellipsis", css)
 
 
 def test_the_ask_card_knows_the_picked_project(client, repo):
@@ -79,7 +80,7 @@ def test_the_ask_card_knows_the_picked_project(client, repo):
     client.post("/new", data={"name": "My App", "path": str(repo), **links})
     client.post("/new", data={"name": "Plain", "path": str(repo), "remote": "https://me:hush@example.com/x.git"})
     for place, params in (("/", {"p": "My App"}), ("/project", {"name": "My App"}), ("/details", {"p": "My App"})):
-        assert 'id="detail" data-project="My App"' in client.get(place, params=params).text
+        assert re.search(r'id="detail"[^>]* data-project="My App"', client.get(place, params=params).text)
     context = client.get("/ask-context", params={"p": "My App"}).text
     assert context.splitlines() == [
         "The project picked on the Projects page: My App.",
@@ -309,16 +310,16 @@ def test_a_click_shows_the_picked_projects_details(client, db, repo, tmp_path):
     assert re.search(r'<tr class="selected"[^>]*hx-get="project"[^>]*"name": "App"', page)
     assert 'hx-target="#detail"' in page and 'hx-push-url="?p=App"' in page
     detail = client.get("/project", params={"name": "app"}).text
-    assert detail.startswith('\n<section class="details card" id="detail">') or 'id="detail"' in detail
-    assert '<h2 class="text-heading">App</h2>' in detail and "the app" in detail and "origin.git" in detail
+    assert detail.count("<lo9i-card ") == 1 and 'id="detail" name="detail" heading="App"' in detail
+    assert "the app" in detail and "origin.git" in detail
     assert ">main</span>" in detail and "1 uncommitted change" in detail and "first" in detail
     assert 'onclick="openProject(this)">Details</button>' in detail and 'data-name="App"' in detail
     assert "Work on it" in detail and 'hx-get="edit"' in detail and "Remove" in detail and "web1" not in detail
     # Read again with ?p=, that one is picked; a name that's gone picks the first.
     zed = client.get("/?p=zed").text
-    assert re.search(r'<tr class="selected"[^>]*"name": "Zed"', zed) and '<h2 class="text-heading">Zed</h2>' in zed
+    assert re.search(r'<tr class="selected"[^>]*"name": "Zed"', zed) and 'name="detail" heading="Zed"' in zed
     assert "not a git repository" in zed
-    assert '<h2 class="text-heading">App</h2>' in client.get("/?p=gone").text
+    assert 'name="detail" heading="App"' in client.get("/?p=gone").text
     es = client.get("/project", params={"name": "App", "lang": "es"}).text
     assert "1 cambio sin commit" in es and "Trabajar en él" in es and "Último commit" in es
     assert client.get("/project", params={"name": "nope"}).status_code == 404
@@ -335,13 +336,13 @@ def test_laid_out_as_lo9is_devices_page(client, db, repo):
     # The page's title with its action on the right, above the cards; not in the table's card.
     head = re.search(r'<header class="page-head">(.*?)</header>', page, re.S).group(1)
     assert "<h1>Proyectos</h1>" in head and 'hx-get="new"' in head and "+ Agregar" in head
-    card = re.search(r'<section class="table-card card">(.*?)</section>', page, re.S).group(1)
+    card = re.search(r'(<lo9i-card name="projects".*?)</lo9i-card>', page, re.S).group(1)
     assert 'hx-get="new"' not in card
     assert (
-        '<h2 class="text-heading">Tus proyectos</h2>' in card
+        'heading="Tus proyectos"' in card
         and "Doble clic en uno para ver sus detalles y tickets." in card
     )
-    assert re.search(r'<span class="pill"[^>]*>1</span>', card)
+    assert re.search(r'<span slot="actions" class="pill"[^>]*>1</span>', card)
     assert "Your projects" in client.get("/?lang=en").text
 
 
@@ -426,7 +427,7 @@ def test_details_opens_the_picked_projects_page(client, repo):
     # Its name with the way back and Work on it, then the tickets (loading) and its details card without its actions.
     assert "<h1>App</h1>" in details and 'href="./?p=App"' in details and 'onclick="workOn(this)"' in details
     assert 'id="tickets"' in details and 'hx-trigger="load"' in details and "Reading tickets" in details
-    assert 'class="details card" id="detail"' in details and "askRemove(this" not in details
+    assert 'name="detail"' in details and "askRemove(this" not in details
     # One table for both trackers: no switch between them, the user's own first, the status filter not done.
     assert (
         ">GitHub</button>" not in details and ">Jira</button>" not in details and 'aria-label="Tracker"' not in details
@@ -627,7 +628,9 @@ def test_a_projects_page_lists_its_open_pull_requests_below_its_tickets(client, 
     details = client.get("/details", params={"p": "App"}).text
     # Below the tickets, loading after the page shows, the user's own first.
     assert details.index('id="tickets"') < details.index('id="prs"') < details.index('id="detail"')
-    assert '<div class="stack">' in details and "Open PRs" in details
+    cards = re.findall(r'<lo9i-card id="(tickets|prs)" [^>]*heading="([^"]+)" columns="rest" flush scrolls', details)
+    # Each up to the window's height, so a long list of tickets leaves the pull requests their own.
+    assert cards == [("tickets", "Open tickets"), ("prs", "Open PRs")] and '<lo9i-cards key="project">' in details
     assert '\'{"p": "App", "scope": "mine"}\' hx-trigger="load"' in details
     asked = []
 
@@ -795,20 +798,13 @@ def test_a_pull_requests_feedback_is_read_only_for_the_projects_own(client, repo
     assert client.get("/details/pr-feedback", params={"p": "App", "ref": "me/app#31"}).status_code == 502
 
 
-def test_a_long_list_of_tickets_leaves_the_pull_requests_their_half(client):
-    """Cards in a flex column shrink in proportion to their content, which left the pull requests without a row."""
-    css = client.get("/static/app.css").text
-    stack = re.search(r"^\.stack \{(.*?)\}", css, re.S | re.M)[1]
-    assert "display: grid" in stack and "grid-auto-rows: minmax(0, max-content)" in stack
-
-
 def test_the_projects_table_has_a_search_box_as_the_hosts_one(client, db, repo, tmp_path):
     # As the hosts plugin's: in the table's header beside the count, filtering the rows as it's typed in the page.
     client.post("/new", data={"name": "App", "path": str(repo), "description": "the shop", "github_repo": "me/app"})
     client.post("/new", data={"name": "Plain", "path": str(tmp_path), "jira_project": "DA"})
     page = client.get("/").text
     assert re.search(
-        r'<input id="filter" class="search" type="search" placeholder="Search projects…"[^>]*>\s*<span class="pill"',
+        r'<input slot="actions" id="filter" class="search" type="search" placeholder="Search projects…"[^>]*>\s*<span slot="actions" class="pill"',
         page,
     )
     assert '<tr hidden class="no-match"><td class="empty muted" colspan="5">No project matches.</td></tr>' in page

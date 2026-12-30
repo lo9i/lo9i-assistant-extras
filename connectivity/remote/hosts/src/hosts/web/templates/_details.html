@@ -1,21 +1,19 @@
 {# The host picked in the table (app.py's details): what checking it found, how it signs in, its terminal, changing,
    hiding and deleting it, its health (_health.html), and its tunnels, with their switches, Add, Edit and Delete (_tunnels.html, loaded into
    its card, which keeps itself current), and its files (Files, here and in a card of its own, opens its terminal
-   page with the Files panel open). An offline host's terminal can't connect, so Terminal is off then. #}
+   page with the Files panel open). An offline host's terminal can't connect, so Terminal is off then.
+   Four of the page's cards, each taking the place of the one there (hx-swap-oob) when another host is picked (table.js). #}
 {% set path = 'hosts/' ~ (h.name | urlencode) %}
 {% set offline = probe is not none and not probe.reachable %}
-<section class="details surface--glass" data-details="{{ h.name }}">
-  <header>
-    <h2 class="text-heading">{{ h.name }}</h2>
-    <div class="pills">
-      {# How many of its tunnels are on, kept current by its tunnels' card (_tunnels.html). #}
-      <span id="tunnels-count"></span>
-      {% if probe is none %}<span class="pill">Checking…</span>
-      {% elif probe.reachable and not probe.connected %}<span class="pill pill--accent">Online</span><span class="pill pill--warning" title="{{ probe.problem }}">Can't sign in</span>
-      {% elif probe.reachable %}<span class="pill pill--accent">Online</span>
-      {% else %}<span class="pill pill--danger" title="{{ probe.problem }}">Offline</span>{% endif %}
-    </div>
-  </header>
+<lo9i-card class="details" id="host" name="host" heading="{{ h.name }}" data-details="{{ h.name }}" hx-swap-oob="true">
+  <div slot="actions" class="pills">
+    {# How many of its tunnels are on, kept current by its tunnels' card (_tunnels.html). #}
+    <span id="tunnels-count"></span>
+    {% if probe is none %}<span class="pill">Checking…</span>
+    {% elif probe.reachable and not probe.connected %}<span class="pill pill--accent">Online</span><span class="pill pill--warning" title="{{ probe.problem }}">Can't sign in</span>
+    {% elif probe.reachable %}<span class="pill pill--accent">Online</span>
+    {% else %}<span class="pill pill--danger" title="{{ probe.problem }}">Offline</span>{% endif %}
+  </div>
   {% if probe is not none and probe.problem %}<p class="text-meta">{{ probe.problem }}</p>{% endif %}
   <dl>
     <dt class="micro-label">Address</dt>
@@ -54,24 +52,19 @@
     <button class="btn btn--sm btn--ghost" hx-delete="{{ path }}"
             hx-confirm="Delete the host “{{ h.name }}” and its tunnels? Your SSH config stays as it is.">Delete</button>
   </div>
-</section>
-<section class="details health-card surface--glass">
+</lo9i-card>
+<lo9i-card id="host-health" name="health" heading="Health" hx-swap-oob="true">
   <div hx-get="{{ path }}/health" hx-trigger="load" hx-swap="outerHTML"></div>
-</section>
-<section class="details tunnels-card surface--glass">
+</lo9i-card>
+<lo9i-card id="host-tunnels" name="tunnels" heading="Tunnels" flush hx-swap-oob="true">
   <div hx-get="{{ path }}/tunnels" hx-trigger="load" hx-swap="outerHTML"></div>
-</section>
+</lo9i-card>
 {# Its files: the Files panel beside its terminal (files.js), opened. #}
-<section class="details files-card surface--glass">
-  <header>
-    <div>
-      <h3 class="text-heading">Files</h3>
-      <p class="text-meta">Copy files and folders between this Mac and {{ h.name }}.</p>
-    </div>
-    {% if offline %}
-    <button class="btn btn--sm btn--neutral" disabled title="{{ h.name }} is offline: {{ probe.problem }}">Open</button>
-    {% else %}
-    <a class="btn btn--sm btn--neutral" href="{{ path }}?panel=files" target="_blank">Open</a>
-    {% endif %}
-  </header>
-</section>
+<lo9i-card id="host-files" name="files" heading="Files" hx-swap-oob="true">
+  {% if offline %}
+  <button slot="actions" class="btn btn--sm btn--neutral" disabled title="{{ h.name }} is offline: {{ probe.problem }}">Open</button>
+  {% else %}
+  <a slot="actions" class="btn btn--sm btn--neutral" href="{{ path }}?panel=files" target="_blank">Open</a>
+  {% endif %}
+  <p class="text-meta">Copy files and folders between this Mac and {{ h.name }}.</p>
+</lo9i-card>

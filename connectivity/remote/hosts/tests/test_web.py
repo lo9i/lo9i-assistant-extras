@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import signal
 import stat
 import sys
@@ -64,7 +65,7 @@ def test_a_checked_row_says_whether_it_answers_and_runs_the_session(client, ssh:
     assert '<span class="pill pill--accent">Online</span>' in details
     assert '<a class="btn btn--sm btn--neutral" href="hosts/pi"' in details
     # Files, beside Terminal and in its own card, opens the terminal page with the Files panel open.
-    assert details.count('href="hosts/pi?panel=files"') == 2 and "files-card" in details
+    assert details.count('href="hosts/pi?panel=files"') == 2 and 'name="files"' in details
     ssh.answers[herdr._PROBE] = answers(127)
     assert "No Herdr" in client.get("/hosts/pi/row").text
     ssh.answers[herdr._PROBE] = answers(255, err="ssh: Could not resolve hostname lo9i-pi.local")
@@ -105,7 +106,8 @@ def test_hidden_hosts_leave_the_table_until_asked_for(client):
 
 def test_the_host_picked_shows_on_the_right_the_first_until_one_is(client):
     page = client.get("/").text  # By name: nas first.
-    assert '<div id="details" class="stack">' in page and 'data-details="nas"' in page
+    cards = re.findall(r'<lo9i-card [^>]*?\bname="(\w+)"', page)
+    assert cards == ["hosts", "host", "health", "tunnels", "files"] and 'data-details="nas"' in page
     assert 'hx-get="hosts/nas/tunnels" hx-trigger="load"' in page  # Its tunnels, in their own card.
     page = client.get("/?host=pi").text
     assert 'data-details="pi"' in page and 'data-details="nas"' not in page

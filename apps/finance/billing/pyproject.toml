@@ -1,6 +1,6 @@
 [project]
 name = "billing"
-version = "0.6.2"
+version = "0.7.0"
 description = "Argentine electronic invoices authorized by ARCA (ex AFIP)"
 requires-python = ">=3.12"
 dependencies = [

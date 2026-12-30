@@ -10,7 +10,8 @@
   <link rel="stylesheet" href="/_lo9i/page.css">
   <link rel="stylesheet" href="{{ asset('app.css') }}">
   <script src="{{ asset('htmx.min.js') }}"></script>
-  {# lo9i's own, at its root and not versioned: lo9i serves it to every page (its docs/ask-card.md). #}
+  {# lo9i's own, at its root and not versioned: lo9i serves them to every page (its docs/page-cards.md and ask-card.md). #}
+  <script src="/_lo9i/card.js" defer></script>
   <script src="/_lo9i/ask-card.js" defer></script>
   <script src="{{ asset('ask.js') }}" defer></script>
 </head>
@@ -150,7 +151,7 @@
     window.addEventListener("focus", askWork);
     // The open pull requests' filters (_prs.html): rows already read are shown or hidden, all the filters at once, and
     // what's set is kept per project in this browser, for the next time the card is drawn (a reload, Mine | All).
-    const prFields = () => document.querySelector("#prs .toolbar");
+    const prFields = () => document.querySelector("#prs .pr-filters");
     const prFiltersKey = () => `projects:pr-filters:${document.getElementById("prs").dataset.project}`;
     function savedPrFilters() {
       try {
@@ -288,7 +289,7 @@
       shown.textContent = folder;
       shown.title = folder;
     }
-    // A click on a row picks it: it's marked, and its details show to the right (_project_detail.html). A double
+    // A click on a row picks it: it's marked, and its details show beside it (_project_detail.html). A double
     // click opens its page, with its tickets (openProject).
     function pick(row) {
       for (const other of row.parentElement.querySelectorAll("tr.selected")) other.classList.remove("selected");

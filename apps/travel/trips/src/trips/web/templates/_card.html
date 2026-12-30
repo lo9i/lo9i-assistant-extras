@@ -1,5 +1,5 @@
 {# A trip in the list: when it is, at its edge and in its pill; who goes, and how its budget is doing. #}
-<button class="trip-card card is-{{ r.phase }} {{ 'selected' if r.id == trip.id }}" {{ 'aria-current=true' if r.id == trip.id }}
+<button class="trip-pick is-{{ r.phase }} {{ 'selected' if r.id == trip.id }}" {{ 'aria-current=true' if r.id == trip.id }}
         hx-get="trips/{{ r.id }}" {{ m.redraws() }} hx-push-url="true">
   <span class="line"><strong>{{ r.name }}</strong><span class="pill phase">{{ t.countdown(r) }}</span></span>
   <span class="text-meta">{{ [r.destination if r.destination != r.name, t.days(r.start_date, r.end_date)] | select | join(' · ') or t('status_' ~ r.status) }}</span>

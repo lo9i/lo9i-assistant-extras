@@ -51,20 +51,20 @@ def runner(team):
     return Runner(Providers(env={}, clients={"copilot": team}), make_agent=FakeAgent())
 
 
-def headings(page: str) -> list[str]:
-    return re.findall(r'<section class="column" id="column-(\w+)">\s*<h2>([^<]+)', page)
+def headings(page: str) -> list[tuple[str, str]]:
+    return re.findall(r'heading="([^"]+)" flush class="lined" id="column-(\w+)"', page)
 
 
 def test_the_board_has_a_column_per_stage(client):
     page = client.get("/", headers={"X-Forwarded-Prefix": "/factory"}).text
     assert '<base href="/factory/">' in page
     assert headings(page) == [
-        ("waiting", "Waiting for you "),
-        ("spec", "Spec "),
-        ("plan", "Plan "),
-        ("build", "Build "),
-        ("review", "Review "),
-        ("done", "Done "),
+        ("Waiting for you", "waiting"),
+        ("Spec", "spec"),
+        ("Plan", "plan"),
+        ("Build", "build"),
+        ("Review", "review"),
+        ("Done", "done"),
     ]
     # No dragging: cards move only by approve and reject.
     assert "draggable" not in page
@@ -139,7 +139,7 @@ def test_a_running_task_reads_its_live_part_again(client, conn, project):
     live = client.get(f"/tasks/{t.id}/live", headers=HX)
     assert live.text.strip().startswith('<div id="live"') and "<html" not in live.text
     # The comment box stays outside it, so typing isn't lost.
-    assert page.index('class="comment-box"') > page.index("</aside>")
+    assert page.index('class="comment-box"') > page.index("</lo9i-cards>")
 
     service.pause(conn, t.id, "reached max_usd")
     assert client.get(f"/tasks/{t.id}/live", headers=HX).headers["HX-Refresh"] == "true"
@@ -156,8 +156,8 @@ def test_a_task_shows_its_progress_and_hides_the_debate_behind_a_toggle(client, 
     assert '<li class="step done">' in page and '<li class="step waiting current">' in page
     assert "Review &amp; tests" in page and "Final diff" in page
     assert '<p class="now-text">Waiting for your approval of the plan</p>' in page
-    assert page.index('class="stepper"') < page.index('class="panel now') < page.index('id="checkpoint"')
-    assert page.index('id="checkpoint"') < page.index('<section class="stage')
+    assert page.index('class="stepper"') < page.index('name="now"') < page.index('id="checkpoint"')
+    assert page.index('id="checkpoint"') < page.index('name="stage-')
     # The spec's outcome in short; every debate collapsed, kept so across refreshes.
     spec = page[page.index(f'id="stage-{service.stages(conn, t.id)[0].id}"') :]
     assert "picked the architect" in spec and "You approved it." in spec

@@ -6,11 +6,10 @@
   <h1>Hosts</h1>
 </header>
 <main class="screen">
-  <section class="table-card surface--glass">
-    <div class="empty">
-      <h2 class="text-heading">Your hosts can't be opened right now</h2>
+  <lo9i-cards key="locked">
+    <lo9i-card name="locked" heading="Your hosts can't be opened right now" columns="full">
       <p class="text-meta locked-text">{{ message }}</p>
-    </div>
-  </section>
+    </lo9i-card>
+  </lo9i-cards>
 </main>
 {% endblock %}

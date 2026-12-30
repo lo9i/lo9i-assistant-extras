@@ -4,17 +4,13 @@
 {% block title %}{{ t.name }} — Watchlist{% endblock %}
 {% block content %}
 <main class="page container">
+  <lo9i-cards key="title">
+  <lo9i-card name="about" heading="{{ t.name }}" columns="full">
+  <span slot="title">{{ t.name }}{% if t.year %}<span class="year">({{ t.year }})</span>{% endif %}</span>
+  {% if t.rating %}<span slot="actions" class="score"><span class="label">TMDB</span> {{ "%.1f" | format(t.rating) }}</span>{% endif %}
   <div class="detail">
-    <div class="side">
-      {{ poster_img(t) }}
-      {% if t.rating %}
-      <div class="score"><div class="label">TMDB</div><div>{{ "%.1f" | format(t.rating) }}</div></div>
-      {% endif %}
-    </div>
-
+    {{ poster_img(t) }}
     <div class="main">
-      <div>
-        <h1 class="big">{{ t.name }}{% if t.year %}<span class="year">({{ t.year }})</span>{% endif %}</h1>
         <div class="facts">
           {% if t.kind == 'movie' %}
             {% set left = days_until(t.released) %}
@@ -47,17 +43,19 @@
           <button class="btn btn--sm btn--quiet" hx-post="titles/{{ t.id }}/delete" hx-vals='{"back": "1"}'
                   hx-confirm="Remove {{ t.name }} from the watchlist?">Remove</button>
         </div>
-      </div>
 
-      {% if t.overview %}<div class="overview">{{ t.overview }}</div>{% endif %}
+      {% if t.overview %}<p class="overview">{{ t.overview }}</p>{% endif %}
 
       {% if t.genres %}
       <div class="tags">{% for g in t.genres %}<span class="text-xs muted" style="text-transform: uppercase; letter-spacing: 0.05em">#{{ g }}</span>{% endfor %}</div>
       {% endif %}
 
+    </div>
+  </div>
+  </lo9i-card>
+
       {% if t.kind == 'show' %}
-      <div class="box">
-        <div class="label">Progress</div>
+      <lo9i-card name="progress" heading="Progress" columns="half">
         <div class="progress">
           {% if t.watched_up_to %}
           <span>Watched up to <strong>{{ t.watched_up_to.code }}</strong></span>
@@ -68,16 +66,14 @@
           <button class="btn btn--xs btn--quiet" hx-post="titles/{{ t.id }}/progress" hx-confirm="Mark {{ t.name }} as not started?">Start over</button>
           {% endif %}
         </div>
-        <p class="text-xs muted" style="margin-top: 0.5rem">Open a season below to mark where you are.</p>
-      </div>
+        <p class="text-xs muted">Open a season to mark where you are.</p>
+      </lo9i-card>
       {% endif %}
 
-      {% include "_notes.html" %}
-    </div>
-  </div>
+      <lo9i-card name="notes" heading="Notes" columns="half">{% include "_notes.html" %}</lo9i-card>
 
   {% if t.kind == 'show' and t.seasons %}
-  <section class="seasons">
+  <lo9i-card name="seasons" heading="Seasons" columns="full" flush class="lined">
     {% for n, count in t.seasons | dictsort %}
     {% set seen = count if t.season and t.season > n else (t.episode if t.season == n else 0) %}
     <details class="season" hx-get="titles/{{ t.id }}/seasons/{{ n }}" hx-trigger="toggle once" hx-target="find .episodes" hx-swap="innerHTML">
@@ -85,7 +81,8 @@
       <div class="episodes"><p class="loading">Reading the episodes from TMDB…</p></div>
     </details>
     {% endfor %}
-  </section>
+  </lo9i-card>
   {% endif %}
+  </lo9i-cards>
 </main>
 {% endblock %}

@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="{{ asset('app.css') }}">
   {% block head %}{% endblock %}
   <script src="{{ asset('htmx.min.js') }}"></script>
+  {# lo9i's cards, served to every page (its docs/page-cards.md). #}
+  <script src="/_lo9i/card.js" defer></script>
 </head>
 {# No header of its own: lo9i's sidebar names the page, and each page has its top bar, as the app's do. #}
 <body class="{% block body_class %}{% endblock %}">

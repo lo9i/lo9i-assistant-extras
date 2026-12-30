@@ -21,12 +21,19 @@
     </select>
   </form>
 
-  <div class="tiles">
-    <div class="tile"><span>Total</span><strong>{{ totals.total | money }}</strong></div>
-    <div class="tile"><span>Paid</span><strong class="ok">{{ totals.paid | money }}</strong></div>
-    <div class="tile"><span>Pending</span><strong class="warn">{{ totals.pending | money }}</strong></div>
-  </div>
-  {% include "_add_bill.html" %}
+  {# Re-rendered after an add, which closes it. #}
+  <dialog id="add-bill-dialog" class="modal" onclick="if (event.target === this) this.close()">{% include "_add_bill.html" %}</dialog>
+
+  {# In the months' layout: every grid with the key shares it (lo9i's docs/page-cards.md). #}
+  <lo9i-cards key="bills">
+    <lo9i-card name="totals" heading="Totals" columns="full">
+      <dl class="totals">
+        <div><dt>Total</dt><dd>{{ totals.total | money }}</dd></div>
+        <div><dt>Paid</dt><dd class="ok">{{ totals.paid | money }}</dd></div>
+        <div><dt>Pending</dt><dd class="warn">{{ totals.pending | money }}</dd></div>
+      </dl>
+    </lo9i-card>
+  </lo9i-cards>
 
   {# A section per month, this month first, then the months ahead, then earlier unpaid ones; in each a card
      per asset with its bills that month (app.py's _month_sections). #}

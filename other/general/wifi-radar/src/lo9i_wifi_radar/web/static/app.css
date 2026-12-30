@@ -45,7 +45,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .bars i.on { background: var(--color-text-primary); }
 .net.current .bars i.on { background: var(--color-accent); }
 
-.notice-card { max-width: 40rem; padding: 20px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+/* Why there's nothing to show, in the cards' place: said on the page, not in a card. */
+.problem { max-width: 40rem; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; border-left: 3px solid var(--color-warn); }
+.problem[hidden] { display: none; }
 
 /* The charts (app.js draws them in SVG). The series' colors: the reference categorical palette's first four slots,
    stepped for each theme, in a fixed order; the light ones under 3:1 are named beside their value in the legend. */

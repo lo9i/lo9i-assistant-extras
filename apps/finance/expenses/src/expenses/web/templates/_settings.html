@@ -1,9 +1,11 @@
 <section id="settings">
   {% if banner %}<p class="banner">{{ banner }}</p>{% endif %}
+  <lo9i-cards key="settings">
+  <lo9i-card name="currency" heading="Currency and format" columns="half">
   {% if first %}
-  <p class="card">Pick the currency everything is in. There's one currency for all assets, obligations and bills.</p>
+  <p>Pick the currency everything is in. There's one currency for all assets, obligations and bills.</p>
   {% endif %}
-  <form class="card stack" hx-post="settings" hx-target="#settings" hx-swap="outerHTML">
+  <form class="stack" hx-post="settings" hx-target="#settings" hx-swap="outerHTML">
     <label>Currency
       <select name="currency" hx-get="settings/formats" hx-target="#locale-field" hx-swap="outerHTML">
         {% for code, name in choices %}
@@ -18,4 +20,6 @@
       {% if saved %}<span class="muted small">Saved: amounts look like {{ 45230.5 | money }}. <a href="./">Back to bills</a></span>{% endif %}
     </div>
   </form>
+  </lo9i-card>
+  </lo9i-cards>
 </section>

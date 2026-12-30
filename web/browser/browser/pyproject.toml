@@ -1,6 +1,6 @@
 [project]
 name = "lo9i-browser"
-version = "1.1.3"
+version = "1.2.0"
 description = "A browser of its own with a persistent profile, for lo9i to read and use pages the user signed in to"
 requires-python = ">=3.12"
 dependencies = ["mcp>=2.3.0", "playwright>=1.64", "starlette>=1.10.0", "uvicorn>=0.54.0", "websockets>=17.4"]

@@ -5,24 +5,15 @@
 :root[data-theme="light"] .term-card { background: #0f172a; }
 .mono { font-size: var(--font-size-xs); }
 .screen { max-width: 1600px; margin: 0 auto; padding: 0 16px 16px; }
-/* A table wider than its card scrolls sideways rather than losing its last columns. */
-.table-scroll { overflow: auto; min-height: 0; }
-.table-scroll .data-table { min-width: 520px; }
+lo9i-card > .data-table { min-width: 520px; }
 
-/* The app's list-and-details layout (its WEB.md): the table on the left, three quarters of the width, the
-   host picked on the right; stacked on narrow screens. */
-.split { --split-height: calc(100vh - 76px); }
-.column { min-width: 300px; }
+/* The host picked, in cards beside the table. */
 .details-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.details .pills { display: flex; align-items: center; gap: 6px; }
-.tunnels-card { padding: 0; gap: 0; overflow: hidden; }
-.tunnels-card .empty { padding: 24px 16px; }
-.toolbar .tools { display: flex; align-items: center; gap: 12px; }
+.pills { display: flex; align-items: center; gap: 6px; }
 .empty { padding: 40px 24px; text-align: center; color: var(--color-text-muted); }
 .empty a { text-decoration: underline; }
-.empty .text-heading { color: var(--color-text-primary); margin-bottom: 6px; }
 .empty-actions { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
-.locked-text { max-width: 32rem; margin: 0 auto; }
+.locked-text { max-width: 32rem; }
 .search { width: 16rem; }
 textarea.input { min-height: 5.5rem; }
 .mono-input { font-family: var(--font-mono); font-size: var(--font-size-xs); }
@@ -116,7 +107,6 @@ body.full { height: 100vh; min-height: 0; display: flex; flex-direction: column;
 }
 
 /* A host's health (_health.html): compact rows, red only for what's critical. */
-.health-card { padding: 0; }
 .health { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 14px; }
 .health .panel-head { padding: 0; border: 0; }
 .health-actions { flex: none; display: flex; align-items: center; gap: 6px; }
@@ -133,9 +123,12 @@ body.full { height: 100vh; min-height: 0; display: flex; flex-direction: column;
 .health-alert { margin-top: 4px; }
 .warn-text { color: var(--color-warning, #e0a030); }
 .health-panel .health { padding: 16px; }
-
-/* The host picked, its cards one under another. */
-.stack { display: flex; flex-direction: column; gap: 16px; }
+/* On the hosts page their cards name them (in a terminal's panels, their heads do). */
+lo9i-card .panel-head h2 { display: none; }
+lo9i-card .panel-head p { margin-top: 0; }
+lo9i-card .health { padding: 0; }
+lo9i-card[flush] .panel-head { padding: 0 16px 12px; }
+lo9i-card[flush] .empty { padding: 24px 16px; }
 
 /* The Files panel beside a terminal (files.js): this Mac and the host side by side, compact rows. */
 .files-panel { width: min(880px, 62vw); display: flex; flex-direction: column; overflow: hidden; }
@@ -190,6 +183,3 @@ body.full { height: 100vh; min-height: 0; display: flex; flex-direction: column;
   .files-panes { grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr); }
   .pane + .pane { border-left: 0; border-top: 1px solid var(--color-divider); }
 }
-.files-card { padding: 14px 16px; }
-.files-card h3 { margin: 0; font-size: var(--font-size-sm); }
-.files-card p { margin-top: 2px; }

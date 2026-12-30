@@ -10,13 +10,11 @@
 {%- endmacro %}
 {% set v = form or issuer %}
 {% set env = v.environment or issuer.environment %}
-<section id="settings" class="narrow">
-  <form class="stack" hx-post="settings" hx-target="#settings" hx-swap="outerHTML" hx-encoding="multipart/form-data" hx-disabled-elt="find .buttons button">
-    <div class="card section">
-      <header>
-        <h2>Your details</h2>
-        <p class="muted small">As your invoices show them. They're issued as IVA Responsable Inscripto.</p>
-      </header>
+<section id="settings">
+  <form class="stack" hx-post="settings" hx-target="#settings" hx-swap="outerHTML" hx-encoding="multipart/form-data" hx-disabled-elt="find .save button">
+    <lo9i-cards key="settings">
+    <lo9i-card name="details" heading="Your details" columns="half">
+      <p slot="sub" class="muted small">As your invoices show them. They're issued as IVA Responsable Inscripto.</p>
       <div class="form-grid">
         <label><span>CUIT</span><input name="cuit" value="{{ v.cuit or '' }}"><small class="hint">With or without dashes: 20-12345678-6.</small></label>
         <label><span>Razón social</span><input name="business_name" value="{{ v.business_name or '' }}"></label>
@@ -27,13 +25,10 @@
         <label><span>Payment due</span><input type="number" min="0" max="365" name="payment_days" value="{{ v.payment_days if v.payment_days not in (none, '') else 10 }}"><small class="hint">Days after the invoice's date.</small></label>
         <label class="wide"><span>Condición de venta</span><input name="sale_condition" value="{{ v.sale_condition or '' }}"></label>
       </div>
-    </div>
+    </lo9i-card>
 
-    <div class="card section" id="arca">
-      <header>
-        <h2>ARCA</h2>
-        <p class="muted small">Where invoices are issued, and the certificate ARCA gave you for each place. Browse to pick the files, which billing keeps a copy of, or type where they are.</p>
-      </header>
+    <lo9i-card name="arca" heading="ARCA" columns="half" id="arca">
+      <p slot="sub" class="muted small">Where invoices are issued, and the certificate ARCA gave you for each place. Browse to pick the files, which billing keeps a copy of, or type where they are.</p>
       <div class="choices">
         {% for key, name in ENVIRONMENTS.items() %}
         <label class="choice">
@@ -68,21 +63,20 @@
         {% endif %}
       </div>
       {% endfor %}
-    </div>
+    </lo9i-card>
+
+    <lo9i-card name="check" heading="Check with ARCA" columns="half">
+      <p slot="sub" class="muted small">Signs in with {{ ENVIRONMENTS[issuer.environment] }}'s certificate and reads the point of sale's last Factura A. Issues nothing.</p>
+      {# In the form with the other cards, but not of it: it checks what's saved, so it sends none of its fields. #}
+      <div class="buttons">
+        <button type="button" class="small" {{ 'disabled title="Save your details and certificate first"' if issuer.missing }} hx-post="settings/check" hx-params="none" hx-target="#check-result" hx-swap="innerHTML" hx-disabled-elt="this"><span class="idle">Check</span><span class="busy">Asking ARCA…</span></button>
+        <div id="check-result" class="check-result">{% if issuer.missing %}<span class="muted small">Needs {{ issuer.missing | map('field') | join(', ') }}.</span>{% endif %}</div>
+      </div>
+    </lo9i-card>
+    </lo9i-cards>
     {# What saving did, by the button that saved, since the form's top is often out of view by then. #}
     {% if banner %}<p class="banner">Not saved: {{ banner }}</p>{% endif %}
-    {% if saved %}<p class="notice">Saved.{% if issuer.ready %} Check it with ARCA below.{% else %} Issuing still needs {{ issuer.missing | map('field') | join(', ') }}.{% endif %}</p>{% endif %}
-    <div class="buttons"><button class="primary"><span class="idle">Save</span><span class="busy">Saving…</span></button></div>
+    {% if saved %}<p class="notice">Saved.{% if issuer.ready %} Check it with ARCA.{% else %} Issuing still needs {{ issuer.missing | map('field') | join(', ') }}.{% endif %}</p>{% endif %}
+    <div class="buttons save"><button class="primary"><span class="idle">Save</span><span class="busy">Saving…</span></button></div>
   </form>
-
-  <div class="card section">
-    <header>
-      <h2>Check with ARCA</h2>
-      <p class="muted small">Signs in with {{ ENVIRONMENTS[issuer.environment] }}'s certificate and reads the point of sale's last Factura A. Issues nothing.</p>
-    </header>
-    <div class="buttons">
-      <button class="small" {{ 'disabled title="Save your details and certificate first"' if issuer.missing }} hx-post="settings/check" hx-target="#check-result" hx-swap="innerHTML" hx-disabled-elt="this"><span class="idle">Check</span><span class="busy">Asking ARCA…</span></button>
-      <div id="check-result" class="check-result">{% if issuer.missing %}<span class="muted small">Needs {{ issuer.missing | map('field') | join(', ') }}.</span>{% endif %}</div>
-    </div>
-  </div>
 </section>

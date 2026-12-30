@@ -2,13 +2,11 @@
 {% from "_macros.html" import poster_img, release, airing, watched_button %}
 {% block content %}
 <main class="page container">
+  <lo9i-cards key="home">
 
   {% if up_next %}
-  <section>
-    <div class="section-head">
-      <h1>Up next</h1>
-      <p class="sub">{{ plural(up_next | length, 'show') }} with episodes you haven't watched.</p>
-    </div>
+  <lo9i-card name="up-next" heading="Up next" columns="full">
+    <p slot="sub" class="sub">{{ plural(up_next | length, 'show') }} with episodes you haven't watched.</p>
     <div class="row-scroll">
       {% for t in up_next %}
       <div class="poster-card">
@@ -23,23 +21,20 @@
       </div>
       {% endfor %}
     </div>
-  </section>
+  </lo9i-card>
   {% endif %}
 
   {% if has_channels %}
   {% include "_uploads.html" %}
   {% else %}
-  <section>
-    <div class="section-head"><h1>Latest videos</h1><p class="sub">No channels yet.</p></div>
-    <div class="empty">Follow YouTube channels on the <a href="channels">Channels</a> page.</div>
-  </section>
+  <lo9i-card name="videos" heading="Latest videos" columns="full">
+    <p slot="sub" class="sub">No channels yet.</p>
+    <p class="empty">Follow YouTube channels on the <a href="channels">Channels</a> page.</p>
+  </lo9i-card>
   {% endif %}
 
-  <section>
-    <div class="section-head">
-      <h1>Movies</h1>
-      <p class="sub">{% if movies %}{{ plural(movies | length, 'movie') }} to watch.{% else %}Add one with + Add.{% endif %}</p>
-    </div>
+  <lo9i-card name="movies" heading="Movies" columns="full">
+    <p slot="sub" class="sub">{% if movies %}{{ plural(movies | length, 'movie') }} to watch.{% else %}Add one with + Add.{% endif %}</p>
     {% if movies %}
     <div class="row-scroll">
       {% for t in movies %}
@@ -50,15 +45,12 @@
       {% endfor %}
     </div>
     {% else %}
-    <div class="empty">No movies to watch. Add one with <a href="#" onclick="openDialog('add-title'); return false">+ Add</a>.</div>
+    <p class="empty">No movies to watch. Add one with <a href="#" onclick="openDialog('add-title'); return false">+ Add</a>.</p>
     {% endif %}
-  </section>
+  </lo9i-card>
 
-  <section>
-    <div class="section-head">
-      <h1>Shows</h1>
-      <p class="sub">{% if shows %}{{ plural(shows | length, 'show') }} watching or to watch.{% else %}No shows yet.{% endif %}</p>
-    </div>
+  <lo9i-card name="shows" heading="Shows" columns="full">
+    <p slot="sub" class="sub">{% if shows %}{{ plural(shows | length, 'show') }} watching or to watch.{% else %}No shows yet.{% endif %}</p>
     {% if shows %}
     <div class="row-scroll">
       {% for t in shows %}
@@ -69,9 +61,10 @@
       {% endfor %}
     </div>
     {% else %}
-    <div class="empty">No shows yet. Add one with <a href="#" onclick="openDialog('add-title'); return false">+ Add</a>.</div>
+    <p class="empty">No shows yet. Add one with <a href="#" onclick="openDialog('add-title'); return false">+ Add</a>.</p>
     {% endif %}
-  </section>
+  </lo9i-card>
 
+  </lo9i-cards>
 </main>
 {% endblock %}
