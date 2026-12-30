@@ -342,7 +342,7 @@ def test_reports_compare_the_assets_in_one_chart(client, path):
         client.post("/bills", headers=HX, data={"asset_id": asset, "amount": amount, "due_date": today.isoformat(), "category": "tax"})
 
     html = client.get("/reports").text
-    chart = html.split('id="by-asset"')[1].split("</article>")[0]
+    chart = html.split('id="by-asset"')[1].split("</lo9i-card>")[0]
     # A color each, General's its own, the same in the legend and the bars.
     colors = re.findall(r'<li><span class="swatch ([\w-]+)"></span>([^<]+)</li>', chart)
     assert colors == [("series-1", "Auto"), ("series-2", "Boni"), ("series-none", "General")]

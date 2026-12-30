@@ -318,7 +318,7 @@ def test_the_page_knows_when_something_it_shows_changed(client, conn, trip):
 def test_every_number_of_the_budget_says_what_it_is(client, conn, trip):
     def card(lang: str, id: str = "budget") -> str:
         page = client.get("/trips/madrid", headers={"X-Trips-Language": lang}).text
-        return re.sub(r"\s+", " ", page[page.index(f'id="{id}"') : page.index("</section>", page.index(f'id="{id}"'))])
+        return re.sub(r"\s+", " ", page[page.index(f'id="{id}"') : page.index("</lo9i-card>", page.index(f'id="{id}"'))])
 
     assert "No budget<" in card("en") and "Nothing spent yet." in card("en")
     client.post("/trips/madrid/bookings/new", data=FLIGHT)
@@ -361,7 +361,7 @@ def test_what_moves_them_and_what_they_go_to_are_in_two_cards(client, conn, trip
 
     def card(id: str) -> str:
         start = page.index(f'id="{id}"')
-        return page[start : page.index("</section>", start)]
+        return page[start : page.index("</lo9i-card>", start)]
 
     rides, bookings = card("rides"), card("bookings")
     assert "Iberia" in rides and "Alsa" in rides and "Prado" not in rides and "USD 1,210.50" in rides

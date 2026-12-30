@@ -41,6 +41,7 @@ lo9i-card[flush]:not([collapsed])::part(header) { border-bottom: 1px solid var(-
 
 /* The Assets page: a card per asset, its form under its name while it's edited. */
 [slot="sub"].editing { margin-top: 10px; }
+.group:has(> .editing) > [slot="actions"] { display: none; }
 /* On a narrow card its buttons go under it. */
 .asset-cards .row .main { flex-basis: 240px; }
 .asset-cards .actions { margin-left: auto; }

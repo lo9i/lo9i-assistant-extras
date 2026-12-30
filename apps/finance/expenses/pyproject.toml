@@ -1,6 +1,6 @@
 [project]
 name = "expenses"
-version = "0.7.1"
+version = "0.8.0"
 description = "Track assets, recurring obligations and bills"
 requires-python = ">=3.12"
 dependencies = [

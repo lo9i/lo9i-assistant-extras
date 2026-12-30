@@ -163,7 +163,6 @@ main > .page-head { flex: none; width: 100%; }
 .dot { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, var(--color-bg-page)); }
 
 /* The cards beside the map. */
-.part-card { --card-title-room: 130px; }
 .part-card button.small { padding: 5px 10px; }
 .part-card p { margin: 0; }
 .part-card > .actions { flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; }
