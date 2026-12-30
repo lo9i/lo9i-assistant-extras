@@ -39,10 +39,21 @@
       hiding = setTimeout(() => (toast.hidden = true), ok ? 3500 : 8000);
     }
     document.body.addEventListener("billing:told", (e) => tell(e.detail.message, e.detail.ok));
-    // Settings says what saving did by its Save button: that's brought into view, even when Enter was pressed
-    // in a field near the top.
+    // A card of Settings says what saving it did by its Save button: that's brought into view, even when Enter was
+    // pressed in a field near the top.
     document.body.addEventListener("htmx:afterSwap", (e) => {
-      if (e.target.id === "settings") e.target.querySelector("form > .notice, form > .banner")?.scrollIntoView({ block: "center" });
+      e.target.querySelector?.("form[data-save] > .notice, form[data-save] > .banner")?.scrollIntoView({ block: "nearest" });
+    });
+    // Save, for what's there already (form[data-save]), is off until something differs from what was saved. A form
+    // that came back with an error (data-failed) can be sent again.
+    function changed(field) {
+      if (field.type === "file") return field.files.length > 0;
+      if (field.type === "radio") return field.checked !== field.defaultChecked;
+      return "defaultValue" in field && field.value !== field.defaultValue;
+    }
+    for (const event of ["input", "change"]) document.body.addEventListener(event, (e) => {
+      const form = e.target.closest("form[data-save]");
+      if (form) form.querySelector("button.primary").disabled = !("failed" in form.dataset) && ![...form.elements].some(changed);
     });
     document.body.addEventListener("htmx:responseError", (e) => tell(e.detail.xhr.responseText || "Something went wrong", false));
 

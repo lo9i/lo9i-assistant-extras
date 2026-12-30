@@ -512,14 +512,11 @@ def _settings_routes(app: FastAPI) -> None:
         with _db() as conn:
             return _page(request, "settings.html", "_settings.html", **_settings_ctx(conn))
 
-    @app.post("/settings", response_class=HTMLResponse)
-    async def save_settings(request: Request) -> HTMLResponse:
-        """The certificates first: one that's wrong saves nothing. A file picked with Browse wins over the path
-        typed beside it, which the page fills with the file's name."""
-        form, picked = await _settings_form(request)
+    @app.post("/settings/details", response_class=HTMLResponse)
+    async def save_details(request: Request) -> HTMLResponse:
+        form = dict(await request.form())
         with _db() as conn:
             try:
-                _save_certificates(conn, form, picked)
                 service.setup(
                     conn,
                     cuit_=_opt(form, "cuit"),
@@ -529,15 +526,27 @@ def _settings_routes(app: FastAPI) -> None:
                     activity_start=_opt(form, "activity_start"),
                     iibb=_opt(form, "iibb"),
                     point_of_sale=_int(form, "point_of_sale"),
-                    environment=_opt(form, "environment"),
                     payment_days=_int(form, "payment_days"),
                     sale_condition=_opt(form, "sale_condition"),
                 )
             except BillingError as e:
-                return _render(request, "_settings.html", **_settings_ctx(conn, form=form, banner=str(e)))
+                return _render(request, "_settings_details.html", **_settings_ctx(conn, form=form, banner=str(e)))
+            return _render(request, "_settings_saved.html", **_settings_ctx(conn, card="details", saved=True))
+
+    @app.post("/settings/arca", response_class=HTMLResponse)
+    async def save_arca(request: Request) -> HTMLResponse:
+        """The certificates first: one that's wrong saves nothing. A file picked with Browse wins over the path
+        typed beside it, which the page fills with the file's name."""
+        form, picked = await _arca_form(request)
+        with _db() as conn:
+            try:
+                _save_certificates(conn, form, picked)
+                service.setup(conn, environment=_opt(form, "environment"))
+            except BillingError as e:
+                return _render(request, "_settings_arca.html", **_settings_ctx(conn, form=form, banner=str(e)))
             finally:
                 certificate_files.forget_unused(service.settings(conn))
-            return _render(request, "_settings.html", **_settings_ctx(conn, saved=True))
+            return _render(request, "_settings_saved.html", **_settings_ctx(conn, card="arca", saved=True))
 
     @app.get("/settings/request/{environment}", response_class=HTMLResponse)
     def certificate_request(request: Request, environment: str) -> HTMLResponse:
@@ -571,7 +580,7 @@ _PICKS = {
 }
 
 
-async def _settings_form(request: Request) -> tuple[dict, dict[str, tuple[str, bytes]]]:
+async def _arca_form(request: Request) -> tuple[dict, dict[str, tuple[str, bytes]]]:
     """The fields typed, and each file picked by its input's name with its name and content. A picked file's path
     field, which holds only its name, is left out, so a form shown again shows the path saved."""
     form = dict(await request.form())

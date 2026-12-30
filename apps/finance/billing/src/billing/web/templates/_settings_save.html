@@ -1,0 +1,5 @@
+{# What saving the card did, by its Save, which is off until one of the card's fields differs from what was saved
+   (base.html). A form that came back with an error can be sent again as it is. #}
+{% if banner %}<p class="banner">Not saved: {{ banner }}</p>{% endif %}
+{% if saved %}<p class="notice">Saved.{% if issuer.ready %} Check it with ARCA.{% else %} Issuing still needs {{ issuer.missing | map('field') | join(', ') }}.{% endif %}</p>{% endif %}
+<div class="buttons"><button class="primary" {{ 'disabled' if not banner }}><span class="idle">Save</span><span class="busy">Saving…</span></button></div>

@@ -167,15 +167,17 @@ def test_settings_show_the_certificate(client):
 
 def test_a_key_of_another_certificate_saves_nothing(client, tmp_path):
     _, other = make_certificate(tmp_path, "other")
-    page = client.post("/settings", headers=HX, data={"business_name": "Changed", "key_homologacion": str(other)}).text
+    page = client.post(
+        "/settings/arca", headers=HX, data={"environment": "produccion", "key_homologacion": str(other)}
+    ).text
     assert "isn&#39;t the certificate&#39;s" in page
-    assert 'value="Ana Pérez Software"' in client.get("/settings").text
+    assert service.issuer(db.connect())["environment"] == "homologacion"
 
 
 def test_produccion_gets_its_certificate_without_switching(client, tmp_path):
     cert, key = make_certificate(tmp_path, "prod")
     page = client.post(
-        "/settings", headers=HX, data={"certificate_produccion": str(cert), "key_produccion": str(key)}
+        "/settings/arca", headers=HX, data={"certificate_produccion": str(cert), "key_produccion": str(key)}
     ).text
     assert "Saved." in page
     shown = service.issuer(db.connect())
@@ -193,7 +195,7 @@ def test_a_certificate_and_key_picked_with_browse_are_kept_only_for_the_user(cli
     }
     # The fields hold the files' names, as the page fills them; the files win.
     data = {"certificate_produccion": "arca.crt", "key_produccion": "arca.key"}
-    page = client.post("/settings", headers=HX, data=data, files=files).text
+    page = client.post("/settings/arca", headers=HX, data=data, files=files).text
     assert "Saved." in page
     kept = service.issuer(db.connect())["certificates"]["produccion"]
     folder = Path(path).parent / "certificates"
@@ -207,7 +209,7 @@ def test_a_certificate_and_key_picked_with_browse_are_kept_only_for_the_user(cli
 def test_a_picked_key_of_another_certificate_saves_nothing_and_isnt_kept(client, tmp_path, path):
     _, other = make_certificate(tmp_path, "other")
     files = {"key_file_homologacion": ("other.key", other.read_bytes())}
-    page = client.post("/settings", headers=HX, data={"key_homologacion": "other.key"}, files=files).text
+    page = client.post("/settings/arca", headers=HX, data={"key_homologacion": "other.key"}, files=files).text
     assert "isn&#39;t the certificate&#39;s" in page and 'value="other.key"' not in page
     assert list((Path(path).parent / "certificates").iterdir()) == []
     # Replacing a kept one removes it.
@@ -216,13 +218,13 @@ def test_a_picked_key_of_another_certificate_saves_nothing_and_isnt_kept(client,
         "certificate_file_produccion": ("a.crt", cert.read_bytes()),
         "key_file_produccion": ("a.key", key.read_bytes()),
     }
-    client.post("/settings", headers=HX, files=first)
+    client.post("/settings/arca", headers=HX, files=first)
     cert, key = make_certificate(tmp_path, "second")
     second = {
         "certificate_file_produccion": ("b.crt", cert.read_bytes()),
         "key_file_produccion": ("b.key", key.read_bytes()),
     }
-    client.post("/settings", headers=HX, files=second)
+    client.post("/settings/arca", headers=HX, files=second)
     kept = sorted(p.read_bytes() for p in (Path(path).parent / "certificates").iterdir())
     assert kept == sorted([cert.read_bytes(), key.read_bytes()])
 
@@ -312,12 +314,32 @@ def told(resp):
     return json.loads(resp.headers["HX-Trigger"])["billing:told"]
 
 
-def test_settings_say_what_saving_did_by_the_save_button(client):
-    resp = client.post("/settings", headers=HX, data={"business_name": "Ana Pérez SRL"})
-    assert resp.text.index("Saved.") > resp.text.index("Domicilio comercial")  # by the button, not above the form
-    assert resp.text.index("Saved.") < resp.text.index('<span class="idle">Save</span>')
-    failed = client.post("/settings", headers=HX, data={"cuit": "20-12345678-7"}).text
+def test_each_card_of_settings_has_its_own_save_off_until_it_changes(client):
+    page = client.get("/settings").text
+    assert page.count('<button class="primary" disabled>') == page.count("<form") == 2
+    assert 'hx-post="settings/details"' in page and 'hx-post="settings/arca"' in page and "Not saved" not in page
+
+
+def test_saving_a_card_of_settings_saves_and_draws_only_it(client):
+    data = {"business_name": "Ana Pérez SRL", "environment": "produccion"}
+    page = client.post("/settings/details", headers=HX, data=data).text
+    assert 'id="details"' in page and 'id="arca"' not in page  # what's typed there stays
+    assert 'id="check" hx-swap-oob="true"' in page
+    # By the button, not above the form.
+    assert page.index("Domicilio comercial") < page.index("Saved.") < page.index('<span class="idle">Save</span>')
+    shown = service.issuer(db.connect())
+    assert shown["business_name"] == "Ana Pérez SRL" and shown["environment"] == "homologacion"
+
+    page = client.post("/settings/arca", headers=HX, data={"business_name": "No", "environment": "produccion"}).text
+    assert 'id="arca"' in page and 'id="details"' not in page and "Saved." in page
+    shown = service.issuer(db.connect())
+    assert shown["business_name"] == "Ana Pérez SRL" and shown["environment"] == "produccion"
+
+
+def test_a_card_of_settings_that_isnt_saved_says_why_and_can_be_sent_again(client):
+    failed = client.post("/settings/details", headers=HX, data={"cuit": "20-12345678-7"}).text
     assert failed.index("Not saved: CUIT") > failed.index("Domicilio comercial")
+    assert 'value="20-12345678-7"' in failed and "data-failed" in failed and "disabled>" not in failed
 
 
 def test_customer_changes_say_what_they_did(client):

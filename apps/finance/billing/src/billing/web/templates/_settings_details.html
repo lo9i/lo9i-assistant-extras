@@ -1,0 +1,18 @@
+{# The issuer, saved on its own (app.py's save_details). #}
+{% set v = form or issuer %}
+<lo9i-card name="details" heading="Your details" columns="half" id="details">
+  <p slot="sub" class="muted small">As your invoices show them. They're issued as IVA Responsable Inscripto.</p>
+  <form class="stack" data-save {{ 'data-failed' if banner }} hx-post="settings/details" hx-target="closest lo9i-card" hx-swap="outerHTML" hx-disabled-elt="find .buttons button">
+    <div class="form-grid">
+      <label><span>CUIT</span><input name="cuit" value="{{ v.cuit or '' }}"><small class="hint">With or without dashes: 20-12345678-6.</small></label>
+      <label><span>Razón social</span><input name="business_name" value="{{ v.business_name or '' }}"></label>
+      <label class="wide"><span>Domicilio comercial</span><input name="address" value="{{ v.address or '' }}"></label>
+      <label><span>Inicio de actividades</span><input type="date" name="activity_start" value="{{ v.activity_start or '' }}"></label>
+      <label><span>Ingresos Brutos</span><input name="iibb" value="{{ v.iibb or '' }}"><small class="hint">Its number, or Exento.</small></label>
+      <label><span>Point of sale</span><input type="number" min="1" max="99998" name="point_of_sale" value="{{ v.point_of_sale or '' }}"><small class="hint">One of type RECE, for web services. In homologación any number works.</small></label>
+      <label><span>Payment due</span><input type="number" min="0" max="365" name="payment_days" value="{{ v.payment_days if v.payment_days not in (none, '') else 10 }}"><small class="hint">Days after the invoice's date.</small></label>
+      <label class="wide"><span>Condición de venta</span><input name="sale_condition" value="{{ v.sale_condition or '' }}"></label>
+    </div>
+    {% include "_settings_save.html" %}
+  </form>
+</lo9i-card>

@@ -1,0 +1,8 @@
+{# What's saved, tried with ARCA: drawn again with each card saved. #}
+<lo9i-card name="check" heading="Check with ARCA" columns="half" id="check"{% if saved %} hx-swap-oob="true"{% endif %}>
+  <p slot="sub" class="muted small">Signs in with {{ ENVIRONMENTS[issuer.environment] }}'s certificate and reads the point of sale's last Factura A. Issues nothing.</p>
+  <div class="buttons">
+    <button type="button" class="small" {{ 'disabled title="Save your details and certificate first"' if issuer.missing }} hx-post="settings/check" hx-target="#check-result" hx-swap="innerHTML" hx-disabled-elt="this"><span class="idle">Check</span><span class="busy">Asking ARCA…</span></button>
+    <div id="check-result" class="check-result">{% if issuer.missing %}<span class="muted small">Needs {{ issuer.missing | map('field') | join(', ') }}.</span>{% endif %}</div>
+  </div>
+</lo9i-card>

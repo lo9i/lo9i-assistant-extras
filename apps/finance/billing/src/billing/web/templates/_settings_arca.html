@@ -1,0 +1,51 @@
+{# The environment, and each one's certificate, saved on their own (app.py's save_arca): a path typed, or a file picked
+   with Browse, which is kept in the plugin's data folder (certificate_files.py) and fills the field with its name until saved. #}
+{# A file's path, and Browse to pick the file instead: its name shows in the field until it's saved. #}
+{% macro pick(name, saved, accept) -%}
+<span class="pick">
+  <input name="{{ name }}" value="{{ (form or {}).get(name) or saved or '' }}" spellcheck="false">
+  <button type="button" class="small" onclick="this.nextElementSibling.click()">Browse…</button>
+  <input type="file" name="{{ name.replace('_', '_file_', 1) }}" accept="{{ accept }}" hidden onchange="this.parentElement.querySelector('input:not([type=file])').value = this.files.length ? this.files[0].name : ''">
+</span>
+{%- endmacro %}
+{% set env = (form or issuer).environment or issuer.environment %}
+<lo9i-card name="arca" heading="ARCA" columns="half" id="arca">
+  <p slot="sub" class="muted small">Where invoices are issued, and the certificate ARCA gave you for each place. Browse to pick the files, which billing keeps a copy of, or type where they are.</p>
+  <form class="stack" data-save {{ 'data-failed' if banner }} hx-post="settings/arca" hx-target="closest lo9i-card" hx-swap="outerHTML" hx-encoding="multipart/form-data" hx-disabled-elt="find .buttons button">
+    <div class="choices">
+      {% for key, name in ENVIRONMENTS.items() %}
+      <label class="choice">
+        <input type="radio" name="environment" value="{{ key }}" {{ 'checked' if env == key }}>
+        <span><strong>{{ name }}</strong><small>{{ "ARCA's test environment: invoices have no fiscal value." if key == 'homologacion' else 'Real invoices, with fiscal value.' }}</small></span>
+      </label>
+      {% endfor %}
+    </div>
+    {% for key, name in ENVIRONMENTS.items() %}
+    {% set cert = issuer.certificates.get(key, {}) %}
+    <div class="env-block" data-env="{{ key }}">
+      <div class="env-title">
+        <strong>{{ name }} certificate</strong>
+        {% if cert.error %}<span class="chip bad">Can't read it</span>
+        {% elif cert.expired %}<span class="chip bad">Expired {{ cert.valid_until[:10] | day }}</span>
+        {% elif cert.subject and cert.key_path %}<span class="chip good">Valid until {{ cert.valid_until[:10] | day }}</span>
+        {% elif cert.subject %}<span class="chip">Needs its key</span>
+        {% else %}<span class="chip">Not set</span>{% endif %}
+      </div>
+      <div class="form-grid">
+        <label><span>Certificate</span>{{ pick('certificate_' ~ key, cert.certificate_path, '.crt,.pem,.cer') }}<small class="hint">The .crt from ARCA{{ ' (WSASS)' if key == 'homologacion' }}, or its full path, like /Users/you/arca/arca_{{ key[:4] }}.crt.</small></label>
+        <label><span>Private key</span>{{ pick('key_' ~ key, cert.key_path, '.key,.pem') }}<small class="hint">The key you made it with, or its full path.</small></label>
+      </div>
+      {% if cert.error %}<p class="error">{{ cert.error }}</p>
+      {% elif cert.subject and cert.cuit %}<p class="muted small">For CUIT {{ cert.cuit }}.</p>{% endif %}
+      {% if cert.key_path %}
+      <div class="request">
+        <button type="button" class="small" hx-get="settings/request/{{ key }}" hx-target="#request-{{ key }}" hx-swap="innerHTML">Create certificate request (CSR)</button>
+        <small class="hint">{{ 'For a new certificate' if cert.subject else 'For ARCA to issue the certificate' }}, from this key, your CUIT and razón social.</small>
+        <div class="request-made" id="request-{{ key }}"></div>
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% include "_settings_save.html" %}
+  </form>
+</lo9i-card>
