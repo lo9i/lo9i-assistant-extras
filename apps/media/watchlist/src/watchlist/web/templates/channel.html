@@ -4,8 +4,7 @@
 <main class="page container">
   <div class="head">
     <div>
-      <a href="channels" class="back">&larr; Channels</a>
-      <h1 style="margin-top: 0.25rem">{{ c.name }}</h1>
+      <h1>{{ c.name }}</h1>
       <p class="sub">{% if c.handle %}{{ c.handle }} · {% endif %}{{ plural(videos | length, 'latest upload') }}, read from YouTube.</p>
     </div>
     <div class="actions" style="margin-top: 0">

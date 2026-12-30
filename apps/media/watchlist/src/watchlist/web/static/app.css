@@ -13,7 +13,6 @@ main.page { padding-top: 16px; padding-bottom: 16px; display: flex; flex-directi
 h1 { font-size: var(--font-size-xl); line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
 .sub { margin-top: 4px; font-size: var(--font-size-sm); color: var(--color-text-muted); }
 .section-head { margin-bottom: 12px; }
-.back { display: inline-flex; gap: 4px; }
 .tag { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
 
 /* Surfaces: the app's glass, for tables, boxes and seasons. */
