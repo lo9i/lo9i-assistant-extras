@@ -60,8 +60,8 @@ async def test_the_cards_are_laid_out_by_lo9i():
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(Radar(scan))), base_url="http://page") as client:
         html = (await client.get("/")).text
-    assert '<script src="/_lo9i/cards.js" defer>' in html
-    # Each card is the grid's own child (six spaces), with a header to move it by.
-    grid = html.split('id="content" data-cards="radar">')[1]
-    cards = re.findall(r'^      <section [^>]*data-card="([a-z]+)"[^>]*>\n        <header', grid, re.M)
-    assert cards == ["networks", "signal", "channels", "devices", "stability"] and grid.count("<section") == 5
+    assert '<script src="/_lo9i/card.js" defer>' in html
+    # Each card is the grid's own child (six spaces), with a title.
+    grid = html.split('id="content" key="radar">')[1]
+    cards = re.findall(r'^      <lo9i-card [^>]*name="([a-z]+)"[^>]*>\n        <span slot="title"', grid, re.M)
+    assert cards == ["networks", "signal", "channels", "devices", "stability"] and grid.count("<lo9i-card ") == 5

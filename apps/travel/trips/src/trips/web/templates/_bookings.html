@@ -51,12 +51,12 @@
     {% if b.notes %}<p class="text-caption note">{{ b.notes }}</p>{% endif %}
   </article>
 {% endmacro %}
-<section class="card part-card" id="rides" data-card="rides" data-columns="half">
-  <header><h2 class="text-heading">{{ t('rides') }}</h2>{% set total = m.total(t, trip, RIDES) %}{% if total %}<span class="text-meta num">{{ t('total') }} <strong>{{ total }}</strong></span>{% endif %}{{ m.add(url ~ 'new?type=flight', t('add')) }}</header>
+<lo9i-card class="part-card" id="rides" name="rides" columns="half" heading="{{ t('rides') }}">
+  <div slot="actions" class="actions">{% set total = m.total(t, trip, RIDES) %}{% if total %}<span class="text-meta num">{{ t('total') }} <strong>{{ total }}</strong></span>{% endif %}{{ m.add(url ~ 'new?type=flight', t('add')) }}</div>
   {% for b in trip.bookings if b.type in RIDES %}{{ booking(b) }}{% else %}<p class="text-caption">{{ t('no_rides') }}</p>{% endfor %}
   {% if watching %}<p class="text-caption {{ 'warn' if watching in ('bad_key', 'used_up') }}">{{ t('watch_' ~ watching, example='IB6844') }}</p>{% endif %}
-</section>
-<section class="card part-card" id="bookings" data-card="bookings" data-columns="half">
-  <header><h2 class="text-heading">{{ t('bookings') }}</h2>{% set total = m.total(t, trip, BOOKINGS) %}{% if total %}<span class="text-meta num" title="{{ t('total') }}"><strong>{{ total }}</strong></span>{% endif %}<span class="adds">{{ m.add(url ~ 'new?type=hotel', t('add_lodging')) }}{{ m.add(url ~ 'new?type=museum', t('add_activity')) }}</span></header>
+</lo9i-card>
+<lo9i-card class="part-card" id="bookings" name="bookings" columns="half" heading="{{ t('bookings') }}">
+  <div slot="actions" class="actions">{% set total = m.total(t, trip, BOOKINGS) %}{% if total %}<span class="text-meta num" title="{{ t('total') }}"><strong>{{ total }}</strong></span>{% endif %}<span class="adds">{{ m.add(url ~ 'new?type=hotel', t('add_lodging')) }}{{ m.add(url ~ 'new?type=museum', t('add_activity')) }}</span></div>
   {% for b in trip.bookings if b.type in BOOKINGS %}{{ booking(b) }}{% else %}<p class="text-caption">{{ t('no_bookings') }}</p>{% endfor %}
-</section>
+</lo9i-card>

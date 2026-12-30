@@ -6,14 +6,9 @@
 .best-line { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .best-line strong { color: var(--color-text-primary); font-weight: 600; }
 
-/* The cards, in as many columns as fit: lo9i's cards.js places them, as wide as the user makes them. Each is a container,
-   so what it shows follows its own width. */
-.layout { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; align-items: start; }
-
-.card { position: relative; padding: 16px 0; min-width: 0; container-type: inline-size; }
-.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 0 16px 8px; }
-.card-head > .lo9i-card-tools { margin-left: auto; }
-.card-title { font-size: var(--font-size-sm); font-weight: 600; }
+/* The cards are lo9i's (its docs/page-cards.md), each a container, so what it shows follows its own width. */
+lo9i-card { --card-title-room: 120px; container-type: inline-size; }
+.chart-card::part(body) { padding-bottom: 14px; }
 .band-label { padding: 8px 16px 0; }
 
 /* A network per row: its bars, its name, what it is, its signal, and Connect. */
@@ -152,8 +147,6 @@ body.scanning .list-card::before {
 .verdict .text-meta { margin-top: 2px; }
 
 /* The devices on the network (devices.js): one line each, the router and this Mac first. */
-.devices-card { position: relative; }
-.devices-title { display: flex; align-items: baseline; gap: 10px; }
 .devices li { border-top: 1px solid var(--color-divider); }
 .device { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem minmax(0, 9rem) 8.5rem; align-items: center; gap: 12px; padding: 6px 16px; min-height: 40px; }
 .device-name { display: flex; align-items: center; gap: 8px; min-width: 0; }

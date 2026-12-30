@@ -47,11 +47,6 @@ main > .page-head { flex: none; width: 100%; }
 .trips { flex: none; display: flex; gap: 10px; overflow-x: auto; }
 .trip { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; container-type: inline-size; }
 .trip > * { flex: none; }
-/* As lo9i's cards.js lays them out from there on; the wide ones first, without it. */
-.parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; align-items: start; }
-.parts > * + * { margin-top: 0; }
-.parts > [data-columns="full"] { grid-column: 1 / -1; }
-
 .trip-card { flex: 0 0 270px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 5px; padding: 11px 14px 11px 16px; text-align: left; white-space: normal; font-weight: 400; box-shadow: inset 3px 0 0 var(--phase); overflow: hidden; }
 .trip-card:hover { background: var(--color-bg-card-hover); }
 .trip-card.selected { background: color-mix(in srgb, var(--color-text-primary) 9%, transparent); border-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent); }
@@ -91,13 +86,12 @@ main > .page-head { flex: none; width: 100%; }
 .bar span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); }
 .bar.is-over span { background: var(--color-danger); }
 
-/* The picked trip, over its map. */
-.overview { padding: 0; overflow: hidden; }
-.overview > * + * { margin-top: 0; }
-.overview > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px 12px; }
-.overview h2 .pill { margin-left: 0; }
-.overview h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: var(--font-size-lg); line-height: 1.25; }
-.overview header p { margin-top: 3px; }
+/* The picked trip, over its map: a card of lo9i's (its docs/page-cards.md), its name bigger than the others'. */
+.overview { --card-title-room: 260px; }
+.overview::part(title) { font-size: var(--font-size-lg); line-height: 1.25; }
+.overview [slot="title"] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.overview [slot="title"] .pill { margin-left: 0; }
+.overview [slot="sub"] { margin: 3px 0 0; }
 .map-box { position: relative; }
 .map-tools { position: absolute; z-index: 1; top: 10px; right: 10px; display: flex; align-items: center; gap: 8px; }
 #map-view, #map-size { background: var(--color-bg-page); }
@@ -169,12 +163,10 @@ main > .page-head { flex: none; width: 100%; }
 .dot { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, var(--color-bg-page)); }
 
 /* The cards beside the map. */
-.part-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 14px; min-width: 0; }
-.part-card > * + * { margin-top: 0; }
-.part-card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 30px; }
-.part-card > header h2 { flex: 1; }
+.part-card { --card-title-room: 130px; }
 .part-card button.small { padding: 5px 10px; }
 .part-card p { margin: 0; }
+.part-card > .actions { flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .rows li { min-height: 34px; }
 .rows li + li { border-top: 1px solid var(--color-divider); }
@@ -236,9 +228,7 @@ li + li .entry::before { content: ""; position: absolute; left: 60px; top: -9px;
 .calendars { display: grid; gap: 2px; max-height: 45dvh; overflow-y: auto; }
 .calendars .tick { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 5px 2px; }
 .calendars .tick input { width: auto; min-height: 0; margin: 0; accent-color: var(--color-accent); }
-.overview > header { flex-wrap: wrap; }
-.overview > header > div:first-child { flex: 1 1 260px; min-width: 0; }
-.overview .actions { flex-wrap: wrap; }
+.overview .actions { flex-wrap: wrap; justify-content: flex-end; }
 .overview .actions button.small { padding: 6px 10px; }
 .calendar-problem { margin: 0; padding: 0 16px 10px; }
 

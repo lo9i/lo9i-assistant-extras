@@ -1,7 +1,7 @@
 {# The trip day by day: the itinerary, with the bookings where they start and end (app.py's _timeline). #}
 {% set url = 'trips/' ~ trip.id %}
-<section class="card part-card" id="itinerary" data-card="itinerary" data-columns="half">
-  <header><h2 class="text-heading">{{ t('itinerary') }}</h2>{{ m.add(url ~ '/itinerary/new', t('add')) }}</header>
+<lo9i-card class="part-card" id="itinerary" name="itinerary" columns="half" heading="{{ t('itinerary') }}">
+  <div slot="actions" class="actions">{{ m.add(url ~ '/itinerary/new', t('add')) }}</div>
   {% for d in days %}
   <section class="day on-day-{{ d.color }} {{ 'is-today' if d.today }}">
     <header>
@@ -31,12 +31,11 @@
     </ol>
   </section>
   {% else %}<p class="text-caption">{{ t('no_items') }}</p>{% endfor %}
-</section>
+</lo9i-card>
 {# Its months (view.calendar): a day pointed at says what's on it, and one picked leaves only its places on the map (map.js). #}
 {% if calendar %}
 {% set icons = {'flight': 'flight', 'ride': 'bus', 'checkin': 'check', 'hotel': 'hotel', 'plan': 'place'} %}
-<section class="card part-card" id="calendar" data-card="calendar" data-columns="half">
-  <header><h2 class="text-heading">{{ t('calendar') }}</h2></header>
+<lo9i-card class="part-card" id="calendar" name="calendar" columns="half" heading="{{ t('calendar') }}">
   <div class="months">
     {% for month in calendar %}
     <div class="month">
@@ -70,5 +69,5 @@
     {% endfor %}
   </div>
   <div id="day-tip" role="tooltip" hidden></div>
-</section>
+</lo9i-card>
 {% endif %}

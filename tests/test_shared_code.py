@@ -150,7 +150,7 @@ def test_every_accepted_difference_is_still_there():
 
 
 # What lo9i serves every page (its docs/page-assets.md), by the name a copy of it in a plugin would have.
-PAGE_ASSETS = {"theme.js", "page.css", "cards.js", "ask-card.js"}
+PAGE_ASSETS = {"theme.js", "page.css", "card.js", "ask-card.js"}
 
 
 def _pages() -> list[Path]:

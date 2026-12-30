@@ -1,7 +1,6 @@
 {# Who goes, each with the document they travel with; amber when it expires within 6 months of the trip, red before. #}
 {% set abroad = trip.stays | selectattr('home_country') | rejectattr('country', 'none') | list | length and trip.stays | map(attribute='country') | select | reject('equalto', trip.stays[0].home_country) | list %}
-<section class="card part-card" id="travelers" data-card="travelers" data-columns="half">
-  <header><h2 class="text-heading">{{ t('documents') }}</h2></header>
+<lo9i-card class="part-card" id="travelers" name="travelers" columns="half" heading="{{ t('documents') }}">
   {% if trip.documents %}
   <ul class="rows">
     {% for d in trip.documents %}{% set url = 'trips/' ~ trip.id ~ '/document?traveler=' ~ d.traveler | urlencode %}
@@ -22,4 +21,4 @@
   <p class="text-caption">{{ t('entry_source') }} <a href="{{ ENTRY_SOURCE }}" target="_blank" rel="noopener">Passport Index</a>; <a href="{{ ENTRY_CONFIRM }}" target="_blank" rel="noopener">{{ t('entry_confirm') }}</a>.</p>
   {% elif abroad and trip.phase != 'past' and not trip.documents | selectattr('nationality') | list %}<p class="text-caption">{{ t('entry_missing') }}</p>{% endif %}
   {% else %}<p class="text-caption">{{ t('no_travelers') }}</p>{% endif %}
-</section>
+</lo9i-card>

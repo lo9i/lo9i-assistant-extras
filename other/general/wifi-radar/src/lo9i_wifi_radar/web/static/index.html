@@ -16,8 +16,8 @@
   <!-- lo9i's own, at its root and not versioned: lo9i serves it to every page (its docs/ask-card.md). -->
   <script src="/_lo9i/ask-card.js" defer></script>
   <script src="static/ask.js?v=__VERSION__" defer></script>
-  <!-- lo9i's too: the cards laid out as its Home's (its docs/page-cards.md). -->
-  <script src="/_lo9i/cards.js" defer></script>
+  <!-- lo9i's too: its cards (its docs/page-cards.md). -->
+  <script src="/_lo9i/card.js" defer></script>
 </head>
 <!-- No header of its own: lo9i's sidebar names the page, and it has a top bar, as the app's pages do. Text with
      data-t is written by app.js in the app's language. -->
@@ -40,64 +40,51 @@
       <button class="btn btn--neutral btn--sm" id="retry" type="button" data-t="checkAgain">Check again</button>
     </section>
 
-    <!-- The cards, which the user moves and resizes (lo9i's cards.js, loaded after the
-         scripts that write their titles, since it puts its grip in them). In this order lo9i puts the lists on the left and the
-         charts on the right. -->
-    <div class="layout" id="content" data-cards="radar">
-      <section class="card surface--glass list-card" data-card="networks" data-columns="2" aria-labelledby="networks-title">
-        <header class="card-head">
-          <h2 class="card-title" id="networks-title" data-t="networks">Networks around</h2>
-          <span class="text-meta" id="networks-count"></span>
-        </header>
+    <!-- lo9i's cards, which the user moves, resizes and collapses (its docs/page-cards.md). In this order it puts the lists
+         on the left and the charts on the right. -->
+    <lo9i-cards id="content" key="radar">
+      <lo9i-card flush class="list-card" name="networks" columns="2">
+        <span slot="title" data-t="networks">Networks around</span>
+        <span slot="actions" class="text-meta" id="networks-count"></span>
         <ul class="networks" id="networks"></ul>
-      </section>
+      </lo9i-card>
 
-      <section class="card surface--glass" data-card="signal" data-columns="half" aria-labelledby="signal-title">
-        <header class="card-head">
-          <h2 class="card-title" id="signal-title" data-t="signal">Signal</h2>
-          <span class="text-meta" data-t="signalHint">dBm, last 10 minutes</span>
-        </header>
+      <lo9i-card flush class="chart-card" name="signal" columns="half">
+        <span slot="title" data-t="signal">Signal</span>
+        <span slot="actions" class="text-meta" data-t="signalHint">dBm, last 10 minutes</span>
         <ul class="legend" id="signal-legend"></ul>
         <div class="chart" id="signal-chart"></div>
-      </section>
+      </lo9i-card>
 
-      <section class="card surface--glass" data-card="channels" data-columns="half" aria-labelledby="channels-title">
-        <header class="card-head">
-          <h2 class="card-title" id="channels-title" data-t="channels">Channels</h2>
-          <span class="text-meta" data-t="channelsHint">access points on each channel</span>
-        </header>
+      <lo9i-card flush class="chart-card" name="channels" columns="half">
+        <span slot="title" data-t="channels">Channels</span>
+        <span slot="actions" class="text-meta" data-t="channelsHint">access points on each channel</span>
         <p class="band-label micro-label">2.4 GHz</p>
         <div class="chart" id="channels-24"></div>
         <p class="band-label micro-label">5 GHz</p>
         <div class="chart" id="channels-5"></div>
-      </section>
+      </lo9i-card>
 
       <!-- The devices on the network (devices.js): listed on opening and on Refresh, never on a timer. -->
-      <section class="card surface--glass devices-card" id="devices" data-card="devices" data-columns="2" aria-labelledby="devices-title">
-        <header class="card-head">
-          <div class="devices-title">
-            <h2 class="card-title" id="devices-title">Devices</h2>
-            <span class="text-meta" id="devices-count"></span>
-          </div>
-          <button class="btn btn--ghost btn--sm" id="devices-button" type="button">Refresh</button>
-        </header>
+      <lo9i-card flush class="devices-card" id="devices" name="devices" columns="2">
+        <span slot="title" id="devices-title">Devices</span>
+        <span slot="actions" class="text-meta" id="devices-count"></span>
+        <button slot="actions" class="btn btn--ghost btn--sm" id="devices-button" type="button">Refresh</button>
         <div class="devices-progress" id="devices-progress" hidden>
           <div class="progress-bar" role="progressbar" aria-labelledby="devices-progress-text"><i id="devices-bar"></i></div>
           <span class="text-meta" id="devices-progress-text"></span>
         </div>
         <ul class="devices" id="devices-list"></ul>
         <p class="text-meta devices-note" id="devices-note"></p>
-      </section>
+      </lo9i-card>
 
       <!-- The stability test (stability.js): compact until it runs. -->
-      <section class="card surface--glass stability" id="stability" data-card="stability" data-columns="half" aria-labelledby="stability-title">
-        <header class="card-head">
-          <h2 class="card-title" id="stability-title">Stability test</h2>
-          <div class="stability-controls">
-            <div class="segmented" id="stability-seconds" role="radiogroup"></div>
-            <button class="btn btn--neutral btn--sm" id="stability-button" type="button">Start</button>
-          </div>
-        </header>
+      <lo9i-card flush class="stability chart-card" id="stability" name="stability" columns="half">
+        <span slot="title" id="stability-title">Stability test</span>
+        <div slot="actions" class="stability-controls">
+          <div class="segmented" id="stability-seconds" role="radiogroup"></div>
+          <button class="btn btn--neutral btn--sm" id="stability-button" type="button">Start</button>
+        </div>
         <p class="text-meta stability-hint" id="stability-hint"></p>
         <div id="stability-live" hidden>
           <ul class="counters" id="stability-counters"></ul>
@@ -107,8 +94,8 @@
           <div class="chart" id="stability-signal"></div>
         </div>
         <div class="verdict" id="stability-verdict" hidden></div>
-      </section>
-    </div>
+      </lo9i-card>
+    </lo9i-cards>
   </main>
 
   <div class="tooltip" id="tooltip" role="status" hidden></div>

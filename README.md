@@ -304,8 +304,9 @@ short text of what the page shows: include `/_lo9i/ask-card.js` and call `lo9i.o
 lo9i's `docs/ask-card.md`. lo9i draws it, a tab at the page's edge, the same on every page. trips, hosts,
 wifi-radar and projects do.
 
-Its cards can be moved and resized as lo9i's Home's, with the layout kept in lo9i: include `/_lo9i/cards.js` and
-name the layout with `data-cards`, as in lo9i's `docs/page-cards.md`. trips, expenses and wifi-radar do.
+Its cards are lo9i's own, the same as on its Home, moved, resized and collapsed by the user with the layout kept in lo9i:
+include `/_lo9i/card.js` and write them as `<lo9i-card>` in a `<lo9i-cards>`, as in lo9i's `docs/page-cards.md`. trips,
+expenses and wifi-radar do.
 
 Every page has lo9i's look and theme from lo9i itself: `/_lo9i/theme.js` and `/_lo9i/page.css`, as in lo9i's
 `docs/page-assets.md`. A plugin's own styles hold only what's its own; `tests/test_shared_code.py` fails on a page

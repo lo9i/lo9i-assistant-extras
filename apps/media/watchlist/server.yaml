@@ -4,7 +4,7 @@
 # web page listens.
 name: watchlist
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.3.10
+version: 0.3.11
 # The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}, 12 for the page assets.
 format: 12
 description: Movies and TV shows to watch, how far you are in each show, and the YouTube channels you follow

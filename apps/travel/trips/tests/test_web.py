@@ -485,19 +485,19 @@ def test_every_days_color_is_in_the_styles(client):
     assert f"--day-{DAY_COLORS}:" not in css
 
 
-def test_every_card_is_the_grids_own_with_a_header_to_move_it_by(client, trip):
+def test_every_card_is_the_grids_own_with_a_title(client, trip):
     client.post("/trips/madrid/bookings/new", data={"type": "flight", "provider": "Iberia", "start_date": "2027-05-01"})
     page = client.get("/trips/madrid").text
     parts = page[page.index('id="parts"') : page.index("<dialog")]
-    cards = re.findall(r'<section class="card[^>]* data-card="(\w+)" data-columns="(full|half)">\s*<header', parts)
+    cards = re.findall(r'<lo9i-card [^>]*name="(\w+)" columns="(full|half)" heading="[^"]+"', parts)
     assert [card for card, _ in cards] == [
         "map", "todos", "itinerary", "calendar", "rides", "bookings", "spots", "budget", "packing", "travelers",
     ]  # fmt: skip
     # None is inside another, or in a column of its own.
-    for at in re.finditer(r'<section class="card', parts):
+    for at in re.finditer(r"<lo9i-card ", parts):
         before = parts[: at.start()]
-        assert before.count("<section") == before.count("</section>") and before.count("<div") == before.count("</div>")
-    assert "/_lo9i/cards.js" in page
+        assert all(before.count(f"<{tag}") == before.count(f"</{tag}>") for tag in ("section", "div", "lo9i-card"))
+    assert "/_lo9i/card.js" in page
 
 
 def test_the_calendar_has_each_day_with_its_color_and_what_is_on_it(client, conn, monkeypatch):

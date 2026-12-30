@@ -372,23 +372,23 @@ def test_reports_page_without_bills(client):
     assert 'class="column' not in html and "nan" not in html
 
 
-def test_every_card_is_its_grids_own_with_a_header(client):
+def test_every_card_is_its_grids_own_with_a_title(client):
     client.post("/bills", headers=HX, data={"amount": "5", "due_date": "2026-10-10", "category": "tax"})
     client.post("/bills", headers=HX, data={"obligation_id": "1", "amount": "9", "due_date": "2026-10-11"})
 
-    def cards(path: str) -> tuple[list[tuple[str, str]], list[str]]:
+    def cards(path: str) -> tuple[list[str], list[str]]:
         html = client.get(path).text
-        assert '<script src="/_lo9i/cards.js" defer>' in html and "static/focused.js?v=" in html
-        grids = re.findall(r'id="([\w-]+)" data-cards="(\w+)"', html)
-        found = re.findall(r'<article class="card[^>]*data-card="([\w-]+)"[^>]*>\s*<header', html)
-        assert len(found) == html.count("<article")
+        assert '<script src="/_lo9i/card.js" defer>' in html and "static/focused.js?v=" in html
+        grids = re.findall(r'<lo9i-cards [^>]*key="(\w+)">\s*<lo9i-card ', html)
+        found = re.findall(r'<lo9i-card [^>]*name="([\w-]+)"[^>]*heading="[^"]+"', html)
+        assert len(found) == html.count("<lo9i-card ") == html.count("</lo9i-card>")
         return grids, found
 
     grids, found = cards("/?f_scope=all&f_status=")
     # The months share a layout, an asset's card with the same id in each.
-    assert ("cards-2026-10", "bills") in grids and {layout for _, layout in grids} == {"bills"}
+    assert grids and set(grids) == {"bills"}
     assert {"boni", "none"} <= set(found)
     grids, found = cards("/assets")
-    assert grids == [("asset-cards", "assets")] and "boni" in found
+    assert grids == ["assets"] and "boni" in found
     grids, found = cards("/reports")
-    assert grids == [("report-cards", "reports")] and found[:2] == ["monthly", "by-asset"]
+    assert grids == ["reports"] and found[:2] == ["monthly", "by-asset"]

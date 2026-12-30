@@ -1,6 +1,6 @@
 [project]
 name = "watchlist"
-version = "0.3.10"
+version = "0.3.11"
 description = "Track movies, TV shows and YouTube channels"
 requires-python = ">=3.12"
 dependencies = [

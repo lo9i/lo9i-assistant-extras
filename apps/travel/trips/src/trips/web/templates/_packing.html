@@ -1,11 +1,11 @@
 {# The packing list (packing.py); changing it draws only this card again. #}
 {% set url = 'trips/' ~ trip.id ~ '/packing' %}
-<section class="card part-card" id="packing" data-card="packing" data-columns="half">
-  <header>
-    <h2 class="text-heading">{{ t('packing') }}{% if trip.packing %} <span class="text-caption">{{ trip.packing | selectattr('done') | list | length }}/{{ trip.packing | length }}</span>{% endif %}</h2>
+<lo9i-card class="part-card" id="packing" name="packing" columns="half" heading="{{ t('packing') }}">
+  <span slot="title">{{ t('packing') }}{% if trip.packing %} <span class="text-caption">{{ trip.packing | selectattr('done') | list | length }}/{{ trip.packing | length }}</span>{% endif %}</span>
+  <div slot="actions" class="actions">
     {% if trip.packing or templates %}<button class="ghost small" {{ m.opens(url ~ '/templates') }}>{{ t('templates') }}</button>{% endif %}
     <button class="small" hx-post="{{ url }}/suggest" {{ m.repacks() }} title="{{ t('packing_suggest_hint') }}">{{ t('packing_suggest') }}</button>
-  </header>
+  </div>
   {% if trip.packing %}
   <ul class="pack">
     {% for p in trip.packing %}
@@ -20,4 +20,4 @@
     <input id="pack-item" name="item" placeholder="{{ t('packing_add') }}" aria-label="{{ t('packing_add') }}" maxlength="200" required autocomplete="off">
     <button class="small" type="submit" aria-label="{{ t('add') }}" title="{{ t('add') }}">{{ m.icon('add') }}</button>
   </form>
-</section>
+</lo9i-card>

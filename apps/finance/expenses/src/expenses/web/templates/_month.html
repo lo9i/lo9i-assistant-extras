@@ -37,23 +37,17 @@
       <span>{{ sec.month | month_name }}{% if now %} · this month{% elif sec.month < this_month %} · earlier{% endif %}</span>
       <span class="month-total">{{ sec.totals.total | money }}{% if sec.totals.pending and sec.totals.paid %} <span class="small warn">{{ sec.totals.pending | money }} pending</span>{% endif %}</span>
     </h2>
-    <div class="cards" id="cards-{{ sec.month }}" data-cards="bills">
+    <lo9i-cards key="bills">
       {% for c in sec.cards %}
-      <article class="card bill-card" id="card-{{ sec.month }}-{{ c.key }}" data-card="{{ c.key[:64] }}">
-        <header class="card-head">
-          <div class="main">
-            <div class="title"><h3>{{ c.name }}</h3>
-              {% if c.asset %}<span class="tag">{{ c.asset.kind }}</span>{% endif %}
-            </div>
-            {% if not c.asset and c.key == 'none' %}<div class="muted small">Not tied to an asset</div>{% endif %}
-          </div>
-          <div class="card-total">
-            <strong>{{ c.totals.total | money }}</strong>
-            {% if c.totals.pending and c.totals.paid %}<span class="small warn">{{ c.totals.pending | money }} pending</span>
-            {% elif c.totals.pending %}<span class="small muted">pending</span>
-            {% else %}<span class="small ok">paid</span>{% endif %}
-          </div>
-        </header>
+      <lo9i-card flush class="bill-card" id="card-{{ sec.month }}-{{ c.key }}" name="{{ c.key[:64] }}" heading="{{ c.name }}">
+        {% if c.asset %}<span slot="title">{{ c.name }} <span class="tag">{{ c.asset.kind }}</span></span>{% endif %}
+        {% if not c.asset and c.key == 'none' %}<div slot="sub" class="muted small">Not tied to an asset</div>{% endif %}
+        <div slot="actions" class="card-total">
+          <strong>{{ c.totals.total | money }}</strong>
+          {% if c.totals.pending and c.totals.paid %}<span class="small warn">{{ c.totals.pending | money }} pending</span>
+          {% elif c.totals.pending %}<span class="small muted">pending</span>
+          {% else %}<span class="small ok">paid</span>{% endif %}
+        </div>
         <div class="list">
           {% for b in c.bills %}
           {% set d = due(b, today) %}
@@ -74,9 +68,9 @@
           </div>
           {% endfor %}
         </div>
-      </article>
+      </lo9i-card>
       {% endfor %}
-    </div>
+    </lo9i-cards>
   </div>
   {% else %}
   <p class="empty">No bills here.</p>

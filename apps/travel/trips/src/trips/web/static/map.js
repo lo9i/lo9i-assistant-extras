@@ -440,8 +440,8 @@
     const parts = document.getElementById("parts");
     const drawn = page.getElementById("parts");
     if (!parts || !drawn || page.getElementById("trip").dataset.trip !== document.getElementById("trip").dataset.trip) return;
-    for (const old of parts.querySelectorAll(":scope > [data-card]:not(#overview)")) old.remove();
-    const cards = [...drawn.querySelectorAll(":scope > [data-card]:not(#overview)")].map((card) => document.adoptNode(card));
+    for (const old of parts.querySelectorAll(":scope > lo9i-card:not(#overview)")) old.remove();
+    const cards = [...drawn.querySelectorAll(":scope > lo9i-card:not(#overview)")].map((card) => document.adoptNode(card));
     parts.append(...cards);
     cards.forEach((card) => htmx.process(card));
     nameCountries();

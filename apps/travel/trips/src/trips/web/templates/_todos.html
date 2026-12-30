@@ -1,10 +1,11 @@
 {# What the trip still lacks (todos.py): each opens the form that solves it, or is said not to be needed. #}
 {% set url = 'trips/' ~ trip.id %}
 {% if trip.todos.open or trip.todos.dismissed %}
-<section class="card part-card" id="todos" data-card="todos" data-columns="full">
-  <header><h2 class="text-heading">{{ t('todos') }}{% if trip.todos.open %} <span class="text-caption">{{ trip.todos.open | length }}</span>{% endif %}</h2>
+<lo9i-card class="part-card" id="todos" name="todos" columns="full" heading="{{ t('todos') }}">
+  <span slot="title">{{ t('todos') }}{% if trip.todos.open %} <span class="text-caption">{{ trip.todos.open | length }}</span>{% endif %}</span>
+  <div slot="actions" class="actions">
     {% if trip.todos.dismissed %}<button class="ghost small" hx-post="{{ url }}/todos/restore" {{ m.redraws() }}>{{ t('todo_restore', n=trip.todos.dismissed | length | string) }}</button>{% endif %}
-  </header>
+  </div>
   {% if trip.todos.open %}
   <ul class="todos">
     {% for d in trip.todos.open %}
@@ -24,5 +25,5 @@
     {% endfor %}
   </ul>
   {% else %}<p class="text-caption">{{ t('todos_none') }}</p>{% endif %}
-</section>
+</lo9i-card>
 {% endif %}

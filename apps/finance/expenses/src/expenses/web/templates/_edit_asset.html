@@ -1,4 +1,5 @@
-<div class="group-head editing" id="asset-{{ asset.id }}">
+{# In the title bar, under the asset's name (_assets.html), so it shows in a collapsed card too. #}
+<div slot="sub" class="editing" id="asset-{{ asset.id }}">
   <form class="stack" hx-post="assets/{{ asset.id }}" hx-target="#assets" hx-swap="outerHTML">
     {% set v = form or asset %}
     {% include "_asset_fields.html" %}
