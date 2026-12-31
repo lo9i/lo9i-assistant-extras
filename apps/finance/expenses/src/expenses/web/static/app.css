@@ -44,7 +44,8 @@ lo9i-card[flush]:not([collapsed])::part(header) { border-bottom: 1px solid var(-
 
 /* The Assets page: a card per asset, its form under its name while it's edited. */
 [slot="sub"].editing { margin-top: 10px; }
-.group:has(> .editing) > [slot="actions"] { display: none; }
+.group:has(> .editing) > [slot="actions"], .group:has(> .asset-edit) > [slot="sub"] { display: none; }
+.asset-edit { padding: 12px 16px 16px; border-bottom: 1px solid var(--color-divider); }
 /* On a narrow card its buttons go under it. */
 .asset-cards .row .main { flex-basis: 240px; }
 /* The settings page's lists: short names, so their buttons stay beside them on a phone too. */

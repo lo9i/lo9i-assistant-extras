@@ -505,7 +505,7 @@ def _asset_routes(app: FastAPI) -> None:
         except ExpensesError as e:
             asset = service.get_asset(conn, id)
             return _form_error(
-                request, "_edit_asset.html", f"#asset-{id}", asset=asset, form=form, error=str(e),
+                request, "_edit_asset.html", f"#asset-edit-{id}", asset=asset, form=form, error=str(e),
                 kind_icons=_kind_icons(conn),
             )
         return _render(request, "_assets.html", **_assets_ctx(conn))
