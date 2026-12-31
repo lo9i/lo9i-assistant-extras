@@ -64,7 +64,7 @@ lo9i-card[flush]:not([collapsed])::part(header) { border-bottom: 1px solid var(-
 /* The asset stands out in a tinted band; its obligations sit below, indented on a thin line, in a lighter weight. */
 .asset-cards .group::part(header) { background: var(--color-tint); }
 .asset-cards .group::part(body) { padding: 4px 0 8px; }
-.asset-cards .list { margin: 0 16px 0 24px; border-left: 2px solid var(--color-divider); }
+.asset-cards .list { margin: 0 16px 0 24px; border-left: 3px solid var(--series, var(--color-divider)); }
 .asset-cards .list .row { padding: 8px 0 8px 12px; }
 .asset-cards .list .row .title { font-size: var(--font-size-sm); font-weight: 500; }
 .asset-cards .list .empty { padding-left: 12px; }
