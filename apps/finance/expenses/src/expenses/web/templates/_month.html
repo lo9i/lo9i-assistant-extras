@@ -52,7 +52,6 @@
         <div slot="actions" class="card-total">
           <strong>{{ c.totals.total | money_sums }}</strong>
           {% if c.totals.pending.values() | sum and c.totals.paid.values() | sum %}<span class="small warn">{{ c.totals.pending | money_sums }} pending</span>
-          {% elif c.bills | selectattr("status", "equalto", "pending") | list %}<span class="small muted">pending</span>
           {% else %}<span class="small ok">paid</span>{% endif %}
         </div>
         <div class="list">
