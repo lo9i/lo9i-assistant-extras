@@ -4,7 +4,9 @@ import os
 import sqlite3
 
 DEFAULT_CATEGORIES = ("utilities", "tax", "insurance", "transport", "housing", "other")
+DEFAULT_ASSET_KINDS = ("house", "car", "other")
 
+# The categories and asset_kinds tables, the lists the user manages, are made in _add_list.
 SCHEMA = """
 -- One row per setting, such as the currency (currency.py).
 CREATE TABLE IF NOT EXISTS settings (
@@ -15,14 +17,9 @@ CREATE TABLE IF NOT EXISTS settings (
 CREATE TABLE IF NOT EXISTS assets (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('house', 'car', 'other')),
+    kind TEXT NOT NULL REFERENCES asset_kinds(name) ON UPDATE CASCADE,
     notes TEXT NOT NULL DEFAULT '',
     metadata TEXT NOT NULL DEFAULT '{}',
-    created_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS categories (
-    name TEXT PRIMARY KEY,
     created_at TEXT NOT NULL
 );
 
@@ -102,8 +99,9 @@ class MissingDatabaseError(RuntimeError):
 
 def connect(path: str | None = None) -> sqlite3.Connection:
     """Open the database (`path`, or EXPENSES_DB) and make sure the schema
-    and default categories exist. There's no default: lo9i points EXPENSES_DB
-    at the server's data folder, outside its code, which updates replace."""
+    exists, with the default categories and asset kinds in a new one. The path
+    has no default: lo9i points EXPENSES_DB at the server's data folder,
+    outside its code, which updates replace."""
     path = path or os.environ.get("EXPENSES_DB")
     if not path:
         raise MissingDatabaseError("EXPENSES_DB must point at the database file")
@@ -111,15 +109,58 @@ def connect(path: str | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
+    _add_list(conn, "categories", DEFAULT_CATEGORIES)
+    _add_list(conn, "asset_kinds", DEFAULT_ASSET_KINDS)
     conn.executescript(SCHEMA)
     _add_currencies(conn)
+    _free_asset_kinds(conn)
     conn.executescript(VIEW)
-    with conn:
-        conn.executemany(
-            "INSERT OR IGNORE INTO categories (name, created_at) VALUES (?, datetime('now'))",
-            [(c,) for c in DEFAULT_CATEGORIES],
-        )
     return conn
+
+
+def _add_list(conn: sqlite3.Connection, table: str, defaults: tuple[str, ...]) -> None:
+    """A list of names the user manages. The defaults go in only when it's made, so one removed or renamed stays so."""
+    if _table_sql(conn, table):
+        return
+    with conn:
+        # The page and the MCP server may both get here: the second waits, then finds it done.
+        conn.execute("BEGIN IMMEDIATE")
+        if not _table_sql(conn, table):
+            conn.execute(f"CREATE TABLE {table} (name TEXT PRIMARY KEY, created_at TEXT NOT NULL)")
+            conn.executemany(
+                f"INSERT INTO {table} (name, created_at) VALUES (?, datetime('now'))", [(d,) for d in defaults]
+            )
+
+
+def _free_asset_kinds(conn: sqlite3.Connection) -> None:
+    """An assets table from before the kinds were a list only takes the three first ones: made again with its
+    rows, as SQLite can't drop a CHECK."""
+    if "CHECK (kind IN" not in _table_sql(conn, "assets"):
+        return
+    # Obligations and bills point at assets while it's replaced. Has no effect inside a transaction.
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            old = _table_sql(conn, "assets")
+            if "CHECK (kind IN" in old:
+                conn.execute(
+                    "CREATE TABLE assets_new (id TEXT PRIMARY KEY, name TEXT NOT NULL,"
+                    " kind TEXT NOT NULL REFERENCES asset_kinds(name) ON UPDATE CASCADE,"
+                    " notes TEXT NOT NULL DEFAULT '', metadata TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL)"
+                )
+                columns = "id, name, kind, notes, metadata, created_at"
+                conn.execute(f"INSERT INTO assets_new ({columns}) SELECT {columns} FROM assets")
+                conn.execute("DROP TABLE assets")
+                conn.execute("ALTER TABLE assets_new RENAME TO assets")
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+
+
+def _table_sql(conn: sqlite3.Connection, table: str) -> str:
+    """The statement that made the table, "" when there's none."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+    return row["sql"] if row else ""
 
 
 def _add_currencies(conn: sqlite3.Connection) -> None:

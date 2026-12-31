@@ -178,6 +178,22 @@ def test_delete_conflicts_show_a_banner(client):
     assert 'class="banner"' in r.text and "bill(s)" in r.text
 
 
+def test_asset_types(client):
+    html = client.post("/asset-kinds", headers=HX, data={"name": "Bank"}).text
+    assert html.count('<option value="bank" >') == 1  # The add form's.
+    assert '<option value="bank" >' in client.get("/assets/boni/edit", headers=HX).text
+    assert 'value="house"' in client.get("/asset-kinds/edit?name=house", headers=HX).text
+
+    r = client.post("/asset-kinds/rename", headers=HX, data={"name": "house", "new_name": "bank"})
+    assert r.headers["HX-Retarget"] == "this" and "already exists" in r.text and 'value="bank"' in r.text
+    html = client.post("/asset-kinds/rename", headers=HX, data={"name": "house", "new_name": "home"}).text
+    assert 'Boni <span class="tag">home</span>' in html
+
+    assert "used by 1 asset" in client.post("/asset-kinds/delete", headers=HX, data={"name": "home"}).text
+    html = client.post("/asset-kinds/delete", headers=HX, data={"name": "bank"}).text
+    assert 'class="banner"' not in html and "bank" not in html
+
+
 def test_categories(client):
     assert "gifts" in client.post("/categories", headers=HX, data={"name": "Gifts"}).text
     assert "gifts" not in client.post("/categories/delete", headers=HX, data={"name": "gifts"}).text

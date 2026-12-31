@@ -23,7 +23,6 @@ from .models import Asset, Bill, Obligation
 
 UNSET: Any = object()
 
-ASSET_KINDS = ("house", "car", "other")
 EVERY_MONTHS = (1, 2, 3, 6, 12)
 STATUSES = ("pending", "paid")
 
@@ -53,6 +52,11 @@ def _choice(value: Any, choices: tuple, field: str) -> Any:
     if value not in choices:
         raise ValidationError(f"{field} must be one of {list(choices)}, got {value!r}")
     return value
+
+
+def _list_name(name: str) -> str:
+    """How categories and asset kinds are written: lowercase, single spaces."""
+    return " ".join(name.lower().split())
 
 
 def _amount(a: float) -> float:
@@ -137,11 +141,15 @@ def _obligation(conn: sqlite3.Connection, id: int) -> Obligation:
 
 def _category(conn: sqlite3.Connection, name: str) -> str:
     """Normalized category name, created when it doesn't exist yet."""
-    name = " ".join(name.lower().split())
+    name = _list_name(name)
     if not name:
         raise ValidationError("category must not be empty")
     repo.insert_category(conn, name)
     return name
+
+
+def _asset_kind(conn: sqlite3.Connection, kind: str) -> str:
+    return _choice(_list_name(kind), tuple(repo.list_asset_kinds(conn)), "kind")
 
 
 def _currency(code: str) -> str:
@@ -173,7 +181,7 @@ def _match_obligation(ob: Obligation, asset_id: str | None, category: str | None
         raise ValidationError(
             f'obligation {ob.id} ({ob.name}) belongs to asset "{ob.asset_id}", not "{asset_id}"'
         )
-    if category is not None and " ".join(category.lower().split()) != ob.category:
+    if category is not None and _list_name(category) != ob.category:
         raise ValidationError(
             f'obligation {ob.id} ({ob.name}) has category "{ob.category}", not "{category}"'
         )
@@ -204,7 +212,7 @@ def add_asset(
 ) -> Asset:
     """The id is a slug of `id`, or of `name` when absent."""
     name = _required(name, "name")
-    _choice(kind, ASSET_KINDS, "kind")
+    kind = _asset_kind(conn, kind)
     asset_id = slugify(id or name)
     if not asset_id:
         raise ValidationError("id must contain letters or digits")
@@ -229,7 +237,7 @@ def update_asset(
     if name is not UNSET:
         fields["name"] = _required(name, "name")
     if kind is not UNSET:
-        fields["kind"] = _choice(kind, ASSET_KINDS, "kind")
+        fields["kind"] = _asset_kind(conn, kind)
     if notes is not UNSET:
         fields["notes"] = notes.strip()
     if metadata is not UNSET:
@@ -250,6 +258,52 @@ def remove_asset(conn: sqlite3.Connection, id: str) -> None:
         repo.delete_asset(conn, id)
 
 
+# --- Asset kinds ---
+
+
+def list_asset_kinds(conn: sqlite3.Connection) -> list[str]:
+    return repo.list_asset_kinds(conn)
+
+
+def add_asset_kind(conn: sqlite3.Connection, name: str) -> str:
+    """Idempotent."""
+    name = _new_asset_kind(name)
+    with conn:
+        repo.insert_asset_kind(conn, name)
+    return name
+
+
+def rename_asset_kind(conn: sqlite3.Connection, name: str, new_name: str) -> str:
+    """Its assets follow it."""
+    name, new_name = _list_name(name), _new_asset_kind(new_name)
+    kinds = repo.list_asset_kinds(conn)
+    if name not in kinds:
+        raise NotFound(f'asset type "{name}" not found, expected one of {kinds}')
+    if new_name != name:
+        if new_name in kinds:
+            raise Conflict(f'asset type "{new_name}" already exists')
+        with conn:
+            repo.rename_asset_kind(conn, name, new_name)
+    return new_name
+
+
+def remove_asset_kind(conn: sqlite3.Connection, name: str) -> None:
+    name = _list_name(name)
+    n = repo.count_asset_kind_uses(conn, name)
+    if n:
+        raise Conflict(f'asset type "{name}" is used by {n} asset(s)')
+    with conn:
+        if not repo.delete_asset_kind(conn, name):
+            raise NotFound(f'asset type "{name}" not found')
+
+
+def _new_asset_kind(name: str) -> str:
+    name = _list_name(name)
+    if not name:
+        raise ValidationError("asset type must not be empty")
+    return name
+
+
 # --- Categories ---
 
 
@@ -264,7 +318,7 @@ def add_category(conn: sqlite3.Connection, name: str) -> str:
 
 
 def remove_category(conn: sqlite3.Connection, name: str) -> None:
-    name = " ".join(name.lower().split())
+    name = _list_name(name)
     n = repo.count_category_uses(conn, name)
     if n:
         raise Conflict(f'category "{name}" is used by {n} obligation(s) or bill(s)')

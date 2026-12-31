@@ -42,5 +42,24 @@
     {% with group = g.key, form = none, error = none, open = false %}{% include "_add_obligation.html" %}{% endwith %}
   </lo9i-card>
   {% endfor %}
+  {# The types the assets above are of, as the Categories page's list. No asset's id has a "_". #}
+  <lo9i-card flush class="kinds" name="asset_types" heading="Asset types">
+  <p slot="sub" class="muted small">A type in use can't be deleted.</p>
+  <form class="inline" hx-post="asset-kinds" hx-target="#assets" hx-swap="outerHTML">
+    <input name="name" placeholder="New type" aria-label="New type" value="{{ kind_name or '' }}" required>
+    <button class="primary">Add</button>
+  </form>
+  <div class="list">
+    {% for k in kinds %}
+    <div class="row">
+      <div class="main"><div class="title">{{ k }}</div></div>
+      <div class="actions">
+        <button class="ghost small" hx-get="asset-kinds/edit" hx-vals='{"name": {{ k | tojson }}}' hx-target="closest .row" hx-swap="outerHTML">Edit</button>
+        <button class="ghost small" hx-post="asset-kinds/delete" hx-vals='{"name": {{ k | tojson }}}' hx-target="#assets" hx-swap="outerHTML" hx-confirm="Delete {{ k }}?">Delete</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  </lo9i-card>
   </lo9i-cards>
 </section>

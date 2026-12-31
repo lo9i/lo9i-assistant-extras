@@ -64,6 +64,32 @@ def delete_asset(conn: sqlite3.Connection, id: str) -> bool:
     return conn.execute("DELETE FROM assets WHERE id = ?", (id,)).rowcount > 0
 
 
+# --- Asset kinds ---
+
+
+def list_asset_kinds(conn: sqlite3.Connection) -> list[str]:
+    return [r[0] for r in conn.execute("SELECT name FROM asset_kinds ORDER BY name")]
+
+
+def insert_asset_kind(conn: sqlite3.Connection, name: str) -> None:
+    conn.execute(
+        "INSERT OR IGNORE INTO asset_kinds (name, created_at) VALUES (?, ?)", (name, now())
+    )
+
+
+def rename_asset_kind(conn: sqlite3.Connection, name: str, new_name: str) -> bool:
+    """The assets of the kind follow it (ON UPDATE CASCADE)."""
+    return conn.execute("UPDATE asset_kinds SET name = ? WHERE name = ?", (new_name, name)).rowcount > 0
+
+
+def count_asset_kind_uses(conn: sqlite3.Connection, name: str) -> int:
+    return _count(conn, "SELECT COUNT(*) FROM assets WHERE kind = ?", name)
+
+
+def delete_asset_kind(conn: sqlite3.Connection, name: str) -> bool:
+    return conn.execute("DELETE FROM asset_kinds WHERE name = ?", (name,)).rowcount > 0
+
+
 # --- Categories ---
 
 

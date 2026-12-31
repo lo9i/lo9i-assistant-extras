@@ -84,6 +84,7 @@ def test_only_read_tools_are_read_only():
     assert read_only == {
         "month_summary",
         "list_assets",
+        "list_asset_kinds",
         "list_categories",
         "list_obligations",
         "list_bills",
@@ -91,6 +92,21 @@ def test_only_read_tools_are_read_only():
         "today",
         "badge",
     }
+
+
+def test_asset_kinds():
+    added, asset, refused, renamed, assets, bad = call(
+        ("add_asset_kind", {"name": "Bank"}),
+        ("add_asset", {"name": "ICBC", "kind": "bank"}),
+        ("remove_asset_kind", {"name": "bank"}),
+        ("rename_asset_kind", {"name": "bank", "new_name": "banks"}),
+        ("list_assets", {}),
+        ("add_asset", {"name": "Boat", "kind": "boat"}),
+    )
+    assert added.content[0].text == "bank" and payload(asset)["kind"] == "bank"
+    assert refused.is_error and "used by 1 asset" in refused.content[0].text
+    assert renamed.content[0].text == "banks" and payload(assets)["kind"] == "banks"
+    assert bad.is_error and "'banks', 'car', 'house', 'other'" in bad.content[0].text
 
 
 def test_the_currency_is_the_one_of_the_users_country(monkeypatch):

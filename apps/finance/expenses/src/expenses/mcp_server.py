@@ -29,8 +29,9 @@ numbers; totals are a sum per currency, like {"ARS": 1200000, "USD": 350},
 never converted or added together. A card statement in pesos and dollars is
 two bills, one in each.
 
-- Assets are things owned that generate expenses: houses, cars (kind house,
-  car or other). Ids are slugs, e.g. "boni".
+- Assets are things owned that generate expenses: houses, cars, banks.
+  Their kind is one of a list the user manages (list_asset_kinds). Ids are
+  slugs, e.g. "boni".
 - Obligations are things paid repeatedly (Luz, ABL, Patente, Monotributo).
   They may belong to an asset or stand alone (taxes). With a due_day, a
   pending bill is created ahead of time for each scheduled month, its amount
@@ -155,7 +156,7 @@ def list_assets() -> list[dict]:
 @mcp.tool()
 def add_asset(
     name: str,
-    kind: Annotated[str, Field(description="house, car or other")] = "other",
+    kind: Annotated[str, Field(description="One of list_asset_kinds")] = "other",
     id: Annotated[str | None, Field(description="Slug id; derived from name when absent")] = None,
     notes: str = "",
     metadata: Annotated[
@@ -171,7 +172,7 @@ def add_asset(
 def update_asset(
     id: str,
     name: str | None = None,
-    kind: str | None = None,
+    kind: Annotated[str | None, Field(description="One of list_asset_kinds")] = None,
     notes: str | None = None,
     metadata: Annotated[
         dict[str, str] | None, Field(description="Replaces the stored object whole")
@@ -189,6 +190,38 @@ def remove_asset(id: str) -> str:
     with _db() as conn:
         service.remove_asset(conn, id)
     return f"removed asset {id}"
+
+
+# --- Asset kinds ---
+
+
+@mcp.tool(annotations=READ_ONLY)
+def list_asset_kinds() -> list[str]:
+    """All asset kinds (types), like house or car."""
+    with _db() as conn:
+        return service.list_asset_kinds(conn)
+
+
+@mcp.tool()
+def add_asset_kind(name: str) -> str:
+    """Create an asset kind. Idempotent."""
+    with _db() as conn:
+        return service.add_asset_kind(conn, name)
+
+
+@mcp.tool()
+def rename_asset_kind(name: str, new_name: str) -> str:
+    """Rename an asset kind, in its assets too."""
+    with _db() as conn:
+        return service.rename_asset_kind(conn, name, new_name)
+
+
+@mcp.tool()
+def remove_asset_kind(name: str) -> str:
+    """Delete an asset kind. Refused while assets use it."""
+    with _db() as conn:
+        service.remove_asset_kind(conn, name)
+    return f"removed asset kind {name}"
 
 
 # --- Categories ---

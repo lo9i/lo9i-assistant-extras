@@ -53,7 +53,6 @@ def asset_url(name: str) -> str:
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["asset"] = asset_url
 templates.env.globals["MONTHS"] = MONTHS
-templates.env.globals["ASSET_KINDS"] = service.ASSET_KINDS
 templates.env.globals["EVERY_MONTHS"] = service.EVERY_MONTHS
 
 
@@ -441,7 +440,8 @@ def _assets_ctx(conn: sqlite3.Connection, **extra: Any) -> dict[str, Any]:
     groups.append(
         {"key": NO_ASSET, "asset": None, "obligations": [o for o in obligations if o.asset_id is None]}
     )
-    return {"groups": groups, "categories": service.list_categories(conn), **_currency_ctx(conn), **extra}
+    return {"groups": groups, "categories": service.list_categories(conn), "kinds": service.list_asset_kinds(conn),
+            **_currency_ctx(conn), **extra}
 
 
 def _asset_args(form: dict) -> dict[str, Any]:
@@ -487,7 +487,7 @@ def _asset_routes(app: FastAPI) -> None:
     @app.get("/assets/{id}/edit", response_class=HTMLResponse)
     async def edit_asset(request: Request, id: str, conn: Conn) -> HTMLResponse:
         asset = service.get_asset(conn, id)
-        return _render(request, "_edit_asset.html", asset=asset, form=None)
+        return _render(request, "_edit_asset.html", asset=asset, form=None, kinds=service.list_asset_kinds(conn))
 
     @app.post("/assets/{id}", response_class=HTMLResponse)
     async def save_asset(request: Request, id: str, conn: Conn) -> HTMLResponse:
@@ -497,7 +497,8 @@ def _asset_routes(app: FastAPI) -> None:
         except ExpensesError as e:
             asset = service.get_asset(conn, id)
             return _form_error(
-                request, "_edit_asset.html", f"#asset-{id}", asset=asset, form=form, error=str(e)
+                request, "_edit_asset.html", f"#asset-{id}", asset=asset, form=form, error=str(e),
+                kinds=service.list_asset_kinds(conn),
             )
         return _render(request, "_assets.html", **_assets_ctx(conn))
 
@@ -505,6 +506,39 @@ def _asset_routes(app: FastAPI) -> None:
     async def delete_asset(request: Request, id: str, conn: Conn) -> HTMLResponse:
         try:
             service.remove_asset(conn, id)
+        except ExpensesError as e:
+            return _render(request, "_assets.html", **_assets_ctx(conn, banner=str(e)))
+        return _render(request, "_assets.html", **_assets_ctx(conn))
+
+    @app.post("/asset-kinds", response_class=HTMLResponse)
+    async def add_asset_kind(request: Request, conn: Conn) -> HTMLResponse:
+        name = _text(dict(await request.form()), "name")
+        try:
+            service.add_asset_kind(conn, name)
+        except ExpensesError as e:
+            return _render(request, "_assets.html", **_assets_ctx(conn, banner=str(e), kind_name=name))
+        return _render(request, "_assets.html", **_assets_ctx(conn))
+
+    @app.get("/asset-kinds/edit", response_class=HTMLResponse)
+    async def edit_asset_kind(request: Request, name: str, conn: Conn) -> HTMLResponse:
+        return _render(request, "_edit_asset_kind.html", kind=name, new_name=name)
+
+    @app.post("/asset-kinds/rename", response_class=HTMLResponse)
+    async def rename_asset_kind(request: Request, conn: Conn) -> HTMLResponse:
+        form = dict(await request.form())
+        name, new_name = _text(form, "name"), _text(form, "new_name")
+        try:
+            service.rename_asset_kind(conn, name, new_name)
+        except ExpensesError as e:
+            # "this": the form that asked.
+            return _form_error(request, "_edit_asset_kind.html", "this", kind=name, new_name=new_name, error=str(e))
+        return _render(request, "_assets.html", **_assets_ctx(conn))
+
+    @app.post("/asset-kinds/delete", response_class=HTMLResponse)
+    async def delete_asset_kind(request: Request, conn: Conn) -> HTMLResponse:
+        form = dict(await request.form())
+        try:
+            service.remove_asset_kind(conn, _text(form, "name"))
         except ExpensesError as e:
             return _render(request, "_assets.html", **_assets_ctx(conn, banner=str(e)))
         return _render(request, "_assets.html", **_assets_ctx(conn))

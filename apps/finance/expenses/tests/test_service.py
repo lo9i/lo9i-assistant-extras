@@ -45,6 +45,38 @@ def test_removing_an_asset_takes_its_obligations(conn):
         service.get_obligation(conn, luz.id)
 
 
+# --- Asset kinds ---
+
+
+def test_asset_kinds_are_the_users_list(conn):
+    assert service.list_asset_kinds(conn) == ["car", "house", "other"]
+    assert service.add_asset_kind(conn, "  Bank ") == service.add_asset_kind(conn, "bank") == "bank"
+    assert service.add_asset(conn, "ICBC", "Bank").kind == "bank"
+    assert service.update_asset(conn, "h", kind="bank").kind == "bank"
+    with pytest.raises(ValidationError, match="empty"):
+        service.add_asset_kind(conn, " ")
+
+
+def test_renaming_an_asset_kind_renames_it_in_its_assets(conn):
+    assert service.rename_asset_kind(conn, "house", "Home") == "home"
+    assert service.get_asset(conn, "h").kind == "home"
+    assert service.list_asset_kinds(conn) == ["car", "home", "other"]
+    assert service.rename_asset_kind(conn, "home", "HOME") == "home"
+    with pytest.raises(Conflict, match="already exists"):
+        service.rename_asset_kind(conn, "home", "car")
+    with pytest.raises(NotFound):
+        service.rename_asset_kind(conn, "house", "flat")
+
+
+def test_an_asset_kind_in_use_cannot_be_removed(conn):
+    with pytest.raises(Conflict, match="used by 1 asset"):
+        service.remove_asset_kind(conn, "house")
+    service.remove_asset_kind(conn, "car")
+    assert service.list_asset_kinds(conn) == ["house", "other"]
+    with pytest.raises(NotFound):
+        service.remove_asset_kind(conn, "car")
+
+
 # --- Categories ---
 
 
