@@ -65,12 +65,12 @@
               Due {{ b.due_date }} · {{ b.category }}{% if b.provider and b.obligation_id %} · {{ b.provider }}{% endif %}
             </div>
             <div class="actions">
+              <button class="ghost small" hx-get="bills/{{ b.id }}/edit" hx-include="#filters" hx-target="#bill-{{ b.id }}" hx-swap="outerHTML">Edit</button>
               {% if b.status == 'pending' %}
               <button class="primary small" hx-post="bills/{{ b.id }}/status" hx-vals='{"status": "paid"}' hx-include="#filters" hx-target="#month" hx-swap="outerHTML">Mark paid</button>
               {% else %}
               <button class="ghost small ok" title="Mark as pending" hx-post="bills/{{ b.id }}/status" hx-vals='{"status": "pending"}' hx-include="#filters" hx-target="#month" hx-swap="outerHTML">Paid ✓</button>
               {% endif %}
-              <button class="ghost small" hx-get="bills/{{ b.id }}/edit" hx-include="#filters" hx-target="#bill-{{ b.id }}" hx-swap="outerHTML">Edit</button>
             </div>
           </div>
           {% endfor %}
