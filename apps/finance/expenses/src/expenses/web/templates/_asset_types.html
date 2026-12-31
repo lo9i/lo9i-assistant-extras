@@ -1,0 +1,24 @@
+{% from "_macros.html" import icon, icon_button, icon_choices %}
+{# A card of the settings page, which its actions draw again alone. #}
+<lo9i-card flush class="kinds" id="asset-types" name="asset-types" heading="Asset types">
+<p slot="sub" class="muted small">What each asset is; its icon shows on the asset's cards. A type in use can't be deleted.</p>
+{% if kind_error %}<p class="error">{{ kind_error }}</p>{% endif %}
+<form class="inline" hx-post="asset-kinds" hx-target="#asset-types" hx-swap="outerHTML">
+  {{ icon_button(kind_icon_picked) }}
+  <input name="name" placeholder="New type" aria-label="New type" value="{{ kind_name or '' }}" required>
+  <button class="primary">Add</button>
+  {{ icon_choices(kind_icon_picked) }}
+</form>
+<div class="list">
+  {% for k, picked in kind_icons.items() %}
+  <div class="row">
+    <span class="kind-icon">{{ icon(picked) }}</span>
+    <div class="main"><div class="title">{{ k }}</div></div>
+    <div class="actions">
+      <button class="ghost small" hx-get="asset-kinds/edit" hx-vals='{"name": {{ k | tojson }}}' hx-target="closest .row" hx-swap="outerHTML">Edit</button>
+      <button class="ghost small" hx-post="asset-kinds/delete" hx-vals='{"name": {{ k | tojson }}}' hx-target="#asset-types" hx-swap="outerHTML" hx-confirm="Delete {{ k }}?">Delete</button>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+</lo9i-card>

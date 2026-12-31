@@ -9,6 +9,7 @@ main { max-width: 1600px; margin: 0 auto; padding: 0 16px 16px; }
 .totals { display: flex; flex-wrap: wrap; gap: 8px 40px; }
 .totals dt { color: var(--color-text-muted); font-size: var(--font-size-xs); }
 .totals dd { margin: 0; font-size: var(--font-size-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#categories > .error, .kinds > .error { margin: 12px 16px 0; }
 #categories .inline, .kinds .inline { padding: 12px 16px; border-bottom: 1px solid var(--color-divider); }
 .group .list { padding: 0; }
 .group .row { padding: 10px 0; }
@@ -45,8 +46,10 @@ lo9i-card[flush]:not([collapsed])::part(header) { border-bottom: 1px solid var(-
 [slot="sub"].editing { margin-top: 10px; }
 .group:has(> .editing) > [slot="actions"] { display: none; }
 /* On a narrow card its buttons go under it. */
-.asset-cards .group .row .main { flex-basis: 240px; }
-.kinds .row .main { flex-basis: 120px; }
+.asset-cards .row .main { flex-basis: 240px; }
+/* The settings page's lists: short names, so their buttons stay beside them on a phone too. */
+#categories .row .main, .kinds .row .main { flex-basis: 120px; }
+#categories .row .actions, .kinds .row .actions { width: auto; }
 /* A type's icon, on its assets' cards and in the types' list, and the ones to pick from, on a line of their own. */
 .kind-icon { display: inline-flex; flex: none; color: var(--color-text-muted); }
 .kinds form.inline { flex-wrap: wrap; }
@@ -58,10 +61,10 @@ lo9i-card[flush]:not([collapsed])::part(header) { border-bottom: 1px solid var(-
 /* The asset stands out in a tinted band; its obligations sit below, indented on a thin line, in a lighter weight. */
 .asset-cards .group::part(header) { background: var(--color-tint); }
 .asset-cards .group::part(body) { padding: 4px 0 8px; }
-.asset-cards .group .list { margin: 0 16px 0 24px; border-left: 2px solid var(--color-divider); }
-.asset-cards .group .list .row { padding: 8px 0 8px 12px; }
-.asset-cards .group .list .row .title { font-size: var(--font-size-sm); font-weight: 500; }
-.asset-cards .group .list .empty { padding-left: 12px; }
+.asset-cards .list { margin: 0 16px 0 24px; border-left: 2px solid var(--color-divider); }
+.asset-cards .list .row { padding: 8px 0 8px 12px; }
+.asset-cards .list .row .title { font-size: var(--font-size-sm); font-weight: 500; }
+.asset-cards .list .empty { padding-left: 12px; }
 .asset-cards .group > .sub { margin-left: 16px; margin-right: 16px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
 .grid .wide { grid-column: 1 / -1; }

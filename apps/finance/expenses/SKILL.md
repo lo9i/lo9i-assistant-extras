@@ -23,7 +23,7 @@ The data lives in the `expenses` MCP server; its tools are named `mcp__expenses_
 6. Write each amount with its own currency's symbol, the way the main currency's locale writes numbers, like the `example` in `month_summary` (es_AR: $45.230,50 and US$45.230,50; en_US: $45,230.50). Tools take and return plain numbers.
 7. If `month_summary` says no currency is known (the time zone names no country), ask the user which one and call `set_currency`. Changing it later is only for new bills and obligations: the existing ones keep their currency, and nothing is converted.
 
-Changes ask the user for approval unless they trust the server. For browsing and editing many bills at once, the user has the **Expenses** page in the web app's sidebar.
+Changes ask the user for approval unless they trust the server. For browsing and editing many bills at once, the user has the **Expenses** page in the web app's sidebar; the categories and asset types are in its Settings tab.
 
 ## Monthly review
 

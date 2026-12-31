@@ -21,5 +21,10 @@
     </div>
   </form>
   </lo9i-card>
+  {# Until a currency is picked, only that can be done. #}
+  {% if not first %}
+  {% include "_categories.html" %}
+  {% include "_asset_types.html" %}
+  {% endif %}
   </lo9i-cards>
 </section>

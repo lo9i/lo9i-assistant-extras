@@ -518,42 +518,6 @@ def _asset_routes(app: FastAPI) -> None:
             return _render(request, "_assets.html", **_assets_ctx(conn, banner=str(e)))
         return _render(request, "_assets.html", **_assets_ctx(conn))
 
-    @app.post("/asset-kinds", response_class=HTMLResponse)
-    async def add_asset_kind(request: Request, conn: Conn) -> HTMLResponse:
-        form = dict(await request.form())
-        name, icon = _text(form, "name"), _opt(form, "icon")
-        try:
-            service.add_asset_kind(conn, name, icon)
-        except ExpensesError as e:
-            return _render(request, "_assets.html", **_assets_ctx(conn, banner=str(e), kind_name=name, kind_icon_picked=icon))
-        return _render(request, "_assets.html", **_assets_ctx(conn))
-
-    @app.get("/asset-kinds/edit", response_class=HTMLResponse)
-    async def edit_asset_kind(request: Request, name: str, conn: Conn) -> HTMLResponse:
-        kind = service.get_asset_kind(conn, name)
-        return _render(request, "_edit_asset_kind.html", kind=kind.name, new_name=kind.name, icon=kind.icon)
-
-    @app.post("/asset-kinds/rename", response_class=HTMLResponse)
-    async def rename_asset_kind(request: Request, conn: Conn) -> HTMLResponse:
-        form = dict(await request.form())
-        name, new_name, icon = _text(form, "name"), _text(form, "new_name"), _opt(form, "icon")
-        try:
-            service.rename_asset_kind(conn, name, new_name, icon)
-        except ExpensesError as e:
-            # "this": the form that asked.
-            ctx = {"kind": name, "new_name": new_name, "icon": icon, "error": str(e)}
-            return _form_error(request, "_edit_asset_kind.html", "this", **ctx)
-        return _render(request, "_assets.html", **_assets_ctx(conn))
-
-    @app.post("/asset-kinds/delete", response_class=HTMLResponse)
-    async def delete_asset_kind(request: Request, conn: Conn) -> HTMLResponse:
-        form = dict(await request.form())
-        try:
-            service.remove_asset_kind(conn, _text(form, "name"))
-        except ExpensesError as e:
-            return _render(request, "_assets.html", **_assets_ctx(conn, banner=str(e)))
-        return _render(request, "_assets.html", **_assets_ctx(conn))
-
     @app.post("/obligations", response_class=HTMLResponse)
     async def add_obligation(request: Request, conn: Conn) -> HTMLResponse:
         form = dict(await request.form())
@@ -649,36 +613,6 @@ def _report_routes(app: FastAPI) -> None:
         return _page(request, "reports.html", "_reports.html", **ctx)
 
 
-# --- Categories ---
-
-
-def _category_routes(app: FastAPI) -> None:
-    def ctx(conn: sqlite3.Connection, **extra: Any) -> dict[str, Any]:
-        return {"categories": service.list_categories(conn), **extra}
-
-    @app.get("/categories", response_class=HTMLResponse)
-    async def categories(request: Request, conn: Conn) -> HTMLResponse:
-        return _page(request, "categories.html", "_categories.html", **ctx(conn))
-
-    @app.post("/categories", response_class=HTMLResponse)
-    async def add_category(request: Request, conn: Conn) -> HTMLResponse:
-        form = dict(await request.form())
-        try:
-            service.add_category(conn, _text(form, "name"))
-        except ExpensesError as e:
-            return _render(request, "_categories.html", **ctx(conn, banner=str(e), name=_text(form, "name")))
-        return _render(request, "_categories.html", **ctx(conn))
-
-    @app.post("/categories/delete", response_class=HTMLResponse)
-    async def delete_category(request: Request, conn: Conn) -> HTMLResponse:
-        form = dict(await request.form())
-        try:
-            service.remove_category(conn, _text(form, "name"))
-        except ExpensesError as e:
-            return _render(request, "_categories.html", **ctx(conn, banner=str(e)))
-        return _render(request, "_categories.html", **ctx(conn))
-
-
 # --- Settings ---
 
 
@@ -688,7 +622,7 @@ def _settings_ctx(request: Request, conn: sqlite3.Connection, **extra: Any) -> d
     has_bills = conn.execute("SELECT 1 FROM bills LIMIT 1").fetchone() is not None
     first = request.state.currency is None
     return {"nav": "settings", "chosen": chosen, "choices": currency.choices(chosen.locale), "first": first,
-            "has_bills": has_bills, **_formats_ctx(chosen.code, chosen.locale), **extra}
+            "has_bills": has_bills, **_lists_ctx(conn), **_formats_ctx(chosen.code, chosen.locale), **extra}
 
 
 def _formats_ctx(code: str, current: str) -> dict[str, Any]:
@@ -724,6 +658,75 @@ def _settings_routes(app: FastAPI) -> None:
         except ValidationError as e:
             return _render(request, "_settings.html", **_settings_ctx(request, conn, banner=str(e)))
         return _render(request, "_settings.html", **_settings_ctx(request, conn, saved=True))
+
+
+def _lists_ctx(conn: sqlite3.Connection, **extra: Any) -> dict[str, Any]:
+    """The lists the user manages, a card each."""
+    return {"categories": service.list_categories(conn), "kind_icons": _kind_icons(conn), **extra}
+
+
+def _list_routes(app: FastAPI) -> None:
+    """What the settings page's Categories and Asset types cards do. Each answers with its own card, so what's
+    being typed in the others stays."""
+
+    @app.post("/categories", response_class=HTMLResponse)
+    async def add_category(request: Request, conn: Conn) -> HTMLResponse:
+        form = dict(await request.form())
+        try:
+            service.add_category(conn, _text(form, "name"))
+        except ExpensesError as e:
+            return _render(request, "_categories.html", **_lists_ctx(conn, category_error=str(e), category_name=_text(form, "name")))
+        return _render(request, "_categories.html", **_lists_ctx(conn))
+
+    @app.post("/categories/delete", response_class=HTMLResponse)
+    async def delete_category(request: Request, conn: Conn) -> HTMLResponse:
+        form = dict(await request.form())
+        try:
+            service.remove_category(conn, _text(form, "name"))
+        except ExpensesError as e:
+            return _render(request, "_categories.html", **_lists_ctx(conn, category_error=str(e)))
+        return _render(request, "_categories.html", **_lists_ctx(conn))
+
+    @app.get("/asset-kinds", response_class=HTMLResponse)
+    async def asset_kinds(request: Request, conn: Conn) -> HTMLResponse:
+        """The card as it was, when a type's edit is cancelled."""
+        return _render(request, "_asset_types.html", **_lists_ctx(conn))
+
+    @app.post("/asset-kinds", response_class=HTMLResponse)
+    async def add_asset_kind(request: Request, conn: Conn) -> HTMLResponse:
+        form = dict(await request.form())
+        name, icon = _text(form, "name"), _opt(form, "icon")
+        try:
+            service.add_asset_kind(conn, name, icon)
+        except ExpensesError as e:
+            return _render(request, "_asset_types.html", **_lists_ctx(conn, kind_error=str(e), kind_name=name, kind_icon_picked=icon))
+        return _render(request, "_asset_types.html", **_lists_ctx(conn))
+
+    @app.get("/asset-kinds/edit", response_class=HTMLResponse)
+    async def edit_asset_kind(request: Request, name: str, conn: Conn) -> HTMLResponse:
+        kind = service.get_asset_kind(conn, name)
+        return _render(request, "_edit_asset_kind.html", kind=kind.name, new_name=kind.name, icon=kind.icon)
+
+    @app.post("/asset-kinds/rename", response_class=HTMLResponse)
+    async def rename_asset_kind(request: Request, conn: Conn) -> HTMLResponse:
+        form = dict(await request.form())
+        name, new_name, icon = _text(form, "name"), _text(form, "new_name"), _opt(form, "icon")
+        try:
+            service.rename_asset_kind(conn, name, new_name, icon)
+        except ExpensesError as e:
+            # "this": the form that asked.
+            ctx = {"kind": name, "new_name": new_name, "icon": icon, "error": str(e)}
+            return _form_error(request, "_edit_asset_kind.html", "this", **ctx)
+        return _render(request, "_asset_types.html", **_lists_ctx(conn))
+
+    @app.post("/asset-kinds/delete", response_class=HTMLResponse)
+    async def delete_asset_kind(request: Request, conn: Conn) -> HTMLResponse:
+        form = dict(await request.form())
+        try:
+            service.remove_asset_kind(conn, _text(form, "name"))
+        except ExpensesError as e:
+            return _render(request, "_asset_types.html", **_lists_ctx(conn, kind_error=str(e)))
+        return _render(request, "_asset_types.html", **_lists_ctx(conn))
 
 
 # --- Serving under lo9i ---
@@ -773,8 +776,8 @@ def create_app() -> FastAPI:
     _month_routes(app)
     _asset_routes(app)
     _report_routes(app)
-    _category_routes(app)
     _settings_routes(app)
+    _list_routes(app)
     return app
 
 

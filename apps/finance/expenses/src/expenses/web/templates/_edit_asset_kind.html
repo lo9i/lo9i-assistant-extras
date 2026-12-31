@@ -1,11 +1,11 @@
 {% from "_macros.html" import icon_button, icon_choices %}
-{# In place of the type's row (_assets.html). #}
-<form class="row" hx-post="asset-kinds/rename" hx-target="#assets" hx-swap="outerHTML">
+{# In place of the type's row (_asset_types.html). #}
+<form class="row" hx-post="asset-kinds/rename" hx-target="#asset-types" hx-swap="outerHTML">
   <input type="hidden" name="name" value="{{ kind }}">
   {{ icon_button(icon) }}
   <div class="main"><input name="new_name" aria-label="Name" value="{{ new_name }}" required autofocus></div>
   <div class="actions">
-    <button type="button" class="ghost small" hx-get="assets" hx-target="#assets" hx-swap="outerHTML">Cancel</button>
+    <button type="button" class="ghost small" hx-get="asset-kinds" hx-target="#asset-types" hx-swap="outerHTML">Cancel</button>
     <button class="primary small">Save</button>
   </div>
   {{ icon_choices(icon) }}

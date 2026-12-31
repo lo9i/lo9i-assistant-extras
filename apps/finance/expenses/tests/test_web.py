@@ -104,7 +104,7 @@ def test_pages_link_under_the_prefix_the_daemon_gives(client):
 
 
 def test_every_page_renders(client):
-    for url in ("/", "/?f_scope=all&f_status=paid", "/assets", "/reports", "/categories"):
+    for url in ("/", "/?f_scope=all&f_status=paid", "/assets", "/reports", "/settings"):
         r = client.get(url)
         assert r.status_code == 200, url
         assert "<nav" in r.text
@@ -178,20 +178,43 @@ def test_delete_conflicts_show_a_banner(client):
     assert 'class="banner"' in r.text and "bill(s)" in r.text
 
 
+def only_card(html):
+    """The id of the one card an action on the settings page draws again, which it swaps by that id."""
+    ids = re.findall(r'<lo9i-card [^>]*\bid="([\w-]+)"', html)
+    assert len(ids) == html.count("<lo9i-card ") == 1 and "<lo9i-cards" not in html
+    assert set(re.findall(r'hx-target="(#[\w-]+)"', html)) == {f"#{ids[0]}"}
+    return ids[0]
+
+
+def test_the_lists_are_cards_of_the_settings_page(client, tmp_path, monkeypatch):
+    page = client.get("/settings").text
+    assert re.findall(r'<lo9i-card [^>]*name="([\w-]+)"', page) == ["currency", "categories", "asset-types"]
+    assert 'href="categories"' not in page and client.get("/categories").status_code == 405
+    assert "asset-kinds" not in client.get("/assets").text
+    # Saving the currency keeps them.
+    assert 'id="categories"' in client.post("/settings", headers=HX, data={"currency": "ARS", "locale": "es_AR"}).text
+    # Only the currency until there's one.
+    monkeypatch.setenv("EXPENSES_DB", str(tmp_path / "new.db"))
+    assert 'id="categories"' not in client.get("/settings").text
+
+
 def test_asset_types(client):
     html = client.post("/asset-kinds", headers=HX, data={"name": "Bank"}).text
-    assert html.count('<option value="bank" >') == 1  # The add form's.
+    assert only_card(html) == "asset-types" and '<div class="title">bank</div>' in html
+    assert client.get("/assets").text.count('<option value="bank" >') == 1  # The add form's.
     assert '<option value="bank" >' in client.get("/assets/boni/edit", headers=HX).text
     assert 'value="house"' in client.get("/asset-kinds/edit?name=house", headers=HX).text
 
     r = client.post("/asset-kinds/rename", headers=HX, data={"name": "house", "new_name": "bank"})
     assert r.headers["HX-Retarget"] == "this" and "already exists" in r.text and 'value="bank"' in r.text
     html = client.post("/asset-kinds/rename", headers=HX, data={"name": "house", "new_name": "home"}).text
-    assert 'title="home" aria-label="home"' in html
+    assert only_card(html) == "asset-types" and '<div class="title">home</div>' in html
+    assert 'title="home" aria-label="home"' in client.get("/assets").text
 
     assert "used by 1 asset" in client.post("/asset-kinds/delete", headers=HX, data={"name": "home"}).text
     html = client.post("/asset-kinds/delete", headers=HX, data={"name": "bank"}).text
-    assert 'class="banner"' not in html and '<option value="bank"' not in html
+    assert 'class="error"' not in html and '<div class="title">bank</div>' not in html
+    assert only_card(client.get("/asset-kinds", headers=HX).text) == "asset-types"
 
 
 def test_an_assets_type_shows_as_its_icon_on_every_page(client):
@@ -209,7 +232,11 @@ def test_an_assets_type_shows_as_its_icon_on_every_page(client):
 
 
 def test_categories(client):
-    assert "gifts" in client.post("/categories", headers=HX, data={"name": "Gifts"}).text
+    html = client.post("/categories", headers=HX, data={"name": "Gifts"}).text
+    assert only_card(html) == "categories" and "gifts" in html
+    client.post("/bills", headers=HX, data={"amount": "5", "due_date": "2026-10-10", "category": "gym"})
+    refused = client.post("/categories/delete", headers=HX, data={"name": "gym"}).text
+    assert only_card(refused) == "categories" and 'class="error"' in refused
     assert "gifts" not in client.post("/categories/delete", headers=HX, data={"name": "gifts"}).text
 
 
