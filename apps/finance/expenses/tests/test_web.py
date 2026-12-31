@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from expenses import currency, db, service
+from expenses import currency, db, icons, service
 from expenses.web.app import create_app, listen
 
 HX = {"HX-Request": "true"}
@@ -187,11 +187,25 @@ def test_asset_types(client):
     r = client.post("/asset-kinds/rename", headers=HX, data={"name": "house", "new_name": "bank"})
     assert r.headers["HX-Retarget"] == "this" and "already exists" in r.text and 'value="bank"' in r.text
     html = client.post("/asset-kinds/rename", headers=HX, data={"name": "house", "new_name": "home"}).text
-    assert 'Boni <span class="tag">home</span>' in html
+    assert 'title="home" aria-label="home"' in html
 
     assert "used by 1 asset" in client.post("/asset-kinds/delete", headers=HX, data={"name": "home"}).text
     html = client.post("/asset-kinds/delete", headers=HX, data={"name": "bank"}).text
-    assert 'class="banner"' not in html and "bank" not in html
+    assert 'class="banner"' not in html and '<option value="bank"' not in html
+
+
+def test_an_assets_type_shows_as_its_icon_on_every_page(client):
+    client.post("/asset-kinds/rename", headers=HX, data={"name": "house", "new_name": "house", "icon": "building"})
+    client.post("/bills", headers=HX, data={"amount": "5", "due_date": "2026-10-12", "category": "tax", "asset_id": "boni"})
+    for url in ("/?f_scope=all&f_status=", "/assets", "/reports"):
+        html = client.get(url).text
+        shown = re.search(r'<span slot="icon"[^>]*title="house" aria-label="house">(.*?)</span>', html)
+        assert shown and icons.ICONS["building"] in shown[1]
+        assert '<span class="tag">house</span>' not in html
+    assert 'value="building" aria-label="building" checked' in client.get("/asset-kinds/edit?name=house", headers=HX).text
+    r = client.post("/asset-kinds", headers=HX, data={"name": "x", "icon": "nope"})
+    assert "icon must be one of" in r.text
+    assert client.get("/asset-kinds/edit?name=gone", headers=HX).status_code == 404
 
 
 def test_categories(client):
@@ -345,7 +359,7 @@ def test_reports_page(client):
     assert html.count('class="dot"') == 12 and html.count('class="line"') == 11 and 'id="monthly"' not in html
     boni, general = html.split('id="report-boni"')[1].split('id="report-none"')
     assert "$2.250,00" in boni and "<details" in boni and "Luz" in boni
-    assert "<svg" not in boni + general
+    assert 'class="plot"' not in boni + general
     assert "General" in general and "$250,00" in general and "One-off bills" in general
 
 

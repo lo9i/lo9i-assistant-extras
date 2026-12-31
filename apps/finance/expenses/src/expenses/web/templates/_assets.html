@@ -1,4 +1,4 @@
-{% from "_macros.html" import schedule %}
+{% from "_macros.html" import icon, icon_button, icon_choices, kind_icon, schedule %}
 <section id="assets">
   {% if banner %}<p class="banner">{{ banner }}</p>{% endif %}
   {# Re-rendered after an add, which closes it. #}
@@ -10,7 +10,7 @@
   {% if g.asset %}
   {% set a = g.asset %}
   <lo9i-card flush class="group" name="{{ g.key[:64] }}" heading="{{ a.name }}">
-    <span slot="title">{{ a.name }} <span class="tag">{{ a.kind }}</span></span>
+    {{ kind_icon(a.kind, kind_icons) }}
     <div slot="sub" id="asset-{{ a.id }}">
       {% for k, v in a.metadata.items() %}<div class="muted small">{{ k }}: {{ v }}</div>{% endfor %}
       {% if a.notes %}<div class="muted small">{{ a.notes }}</div>{% endif %}
@@ -46,12 +46,15 @@
   <lo9i-card flush class="kinds" name="asset_types" heading="Asset types">
   <p slot="sub" class="muted small">A type in use can't be deleted.</p>
   <form class="inline" hx-post="asset-kinds" hx-target="#assets" hx-swap="outerHTML">
+    {{ icon_button(kind_icon_picked) }}
     <input name="name" placeholder="New type" aria-label="New type" value="{{ kind_name or '' }}" required>
     <button class="primary">Add</button>
+    {{ icon_choices(kind_icon_picked) }}
   </form>
   <div class="list">
-    {% for k in kinds %}
+    {% for k, picked in kind_icons.items() %}
     <div class="row">
+      <span class="kind-icon">{{ icon(picked) }}</span>
       <div class="main"><div class="title">{{ k }}</div></div>
       <div class="actions">
         <button class="ghost small" hx-get="asset-kinds/edit" hx-vals='{"name": {{ k | tojson }}}' hx-target="closest .row" hx-swap="outerHTML">Edit</button>

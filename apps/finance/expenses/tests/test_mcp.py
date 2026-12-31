@@ -96,16 +96,16 @@ def test_only_read_tools_are_read_only():
 
 def test_asset_kinds():
     added, asset, refused, renamed, assets, bad = call(
-        ("add_asset_kind", {"name": "Bank"}),
+        ("add_asset_kind", {"name": "Bank", "icon": "piggy-bank"}),
         ("add_asset", {"name": "ICBC", "kind": "bank"}),
         ("remove_asset_kind", {"name": "bank"}),
         ("rename_asset_kind", {"name": "bank", "new_name": "banks"}),
         ("list_assets", {}),
         ("add_asset", {"name": "Boat", "kind": "boat"}),
     )
-    assert added.content[0].text == "bank" and payload(asset)["kind"] == "bank"
+    assert payload(added) == {"name": "bank", "icon": "piggy-bank"} and payload(asset)["kind"] == "bank"
     assert refused.is_error and "used by 1 asset" in refused.content[0].text
-    assert renamed.content[0].text == "banks" and payload(assets)["kind"] == "banks"
+    assert payload(renamed) == {"name": "banks", "icon": "piggy-bank"} and payload(assets)["kind"] == "banks"
     assert bad.is_error and "'banks', 'car', 'house', 'other'" in bad.content[0].text
 
 

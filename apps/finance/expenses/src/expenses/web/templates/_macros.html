@@ -14,3 +14,23 @@
 {%- endmacro %}
 
 {% macro filter_fields() -%}hx-include="#filters"{%- endmacro %}
+
+{# One of icons.py's. #}
+{% macro icon(name) -%}
+<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ (ICONS[name] if name in ICONS else ICONS[DEFAULT_ICON]) | safe }}</svg>
+{%- endmacro %}
+
+{# An asset's type as its icon, before the name in its card's title bar. #}
+{% macro kind_icon(kind, kind_icons) -%}
+<span slot="icon" class="kind-icon" role="img" title="{{ kind }}" aria-label="{{ kind }}">{{ icon(kind_icons[kind]) }}</span>
+{%- endmacro %}
+
+{# A type's icon: a button with the picked one, then the ones to pick from, which it shows and hides, in the same form. #}
+{% macro icon_button(picked) -%}
+<button type="button" class="ghost icon-pick" title="Pick an icon" aria-label="Pick an icon" aria-expanded="false" onclick="const icons = this.form.querySelector('.icons'); icons.hidden = !icons.hidden; this.setAttribute('aria-expanded', !icons.hidden)">{{ icon(picked) }}</button>
+{%- endmacro %}
+{% macro icon_choices(picked) -%}
+<div class="segmented icons" role="radiogroup" aria-label="Icon" hidden onchange="this.closest('form').querySelector('.icon-pick').innerHTML = event.target.nextElementSibling.innerHTML">
+  {% for name in ICONS %}<label title="{{ name | replace('-', ' ') }}"><input type="radio" name="icon" value="{{ name }}" aria-label="{{ name | replace('-', ' ') }}" {{ 'checked' if name == picked }}><span>{{ icon(name) }}</span></label>{% endfor %}
+</div>
+{%- endmacro %}

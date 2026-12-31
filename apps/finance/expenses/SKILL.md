@@ -7,7 +7,7 @@ The data lives in the `expenses` MCP server; its tools are named `mcp__expenses_
 
 ## The model
 
-- **Assets** are things owned that generate expenses: houses, cars, banks. Ids are slugs, like `boni`. Their `kind` is one of a list the user manages (`list_asset_kinds`): if none fits, `add_asset_kind`; `rename_asset_kind` changes it in its assets too, and one in use can't be removed.
+- **Assets** are things owned that generate expenses: houses, cars, banks. Ids are slugs, like `boni`. Their `kind` is one of a list the user manages (`list_asset_kinds`): if none fits, `add_asset_kind`; `rename_asset_kind` changes it in its assets too, or only its icon. Each has an `icon`, shown on its assets' cards: pick the one that fits best from those the tools list. One in use can't be removed.
 - **Obligations** are things paid repeatedly (Luz, ABL, Patente, Monotributo). They belong to an asset or stand alone (taxes). With a `due_day`, a pending bill is created ahead of time for each scheduled month, its amount fixed (`expected_amount`) or estimated from the last real bill. Its bills are in its `currency`.
 - **Bills** are single payments. Adding a bill for an obligation and month that already has one updates that bill: that's how a real bill replaces the estimate. A one-off bill needs a `category` instead of an obligation. Each has its `currency`.
 - **Totals** are a sum per currency, like `{"ARS": 1200000, "USD": 350}`. Never convert them or add them together: give one per currency, as "$1.200.000 · US$350".

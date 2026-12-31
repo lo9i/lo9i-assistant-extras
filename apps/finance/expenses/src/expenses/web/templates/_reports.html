@@ -1,4 +1,4 @@
-{% from "_macros.html" import schedule %}
+{% from "_macros.html" import kind_icon, schedule %}
 {% from "_charts.html" import grouped_chart, line_chart with context %}
 <section id="reports">
   {# The charts, two per currency, then a card per asset, as on the Assets page: its total, and its obligations' months on expand. The user
@@ -17,7 +17,7 @@
   {% endfor %}
   {% for g in groups %}
   <lo9i-card flush class="group" id="report-{{ g.asset.id if g.asset else 'none' }}" name="{{ ('asset-' ~ (g.asset.id if g.asset else 'none'))[:64] }}" heading="{{ g.asset.name if g.asset else 'General' }}">
-    {% if g.asset %}<span slot="title">{{ g.asset.name }} <span class="tag">{{ g.asset.kind }}</span></span>
+    {% if g.asset %}{{ kind_icon(g.asset.kind, kind_icons) }}
     {% else %}<div slot="sub" class="muted small">Not tied to an asset</div>{% endif %}
     <div slot="actions" class="card-total"><strong>{{ g.total | money_sums }}</strong><span class="muted small">12 months</span></div>
     {% if g.lines %}

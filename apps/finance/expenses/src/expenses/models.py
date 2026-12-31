@@ -4,6 +4,15 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
+class AssetKind:
+    """What an asset is, from the user's list: house, car, bank."""
+
+    name: str
+    # One of icons.ICONS.
+    icon: str
+
+
+@dataclass(frozen=True)
 class Asset:
     """Something owned that generates expenses: a house, a car."""
 

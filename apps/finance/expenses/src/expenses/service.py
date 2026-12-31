@@ -17,9 +17,9 @@ from datetime import date
 from typing import Any
 
 from . import currency as currencies
-from . import recurring, repo
+from . import icons, recurring, repo
 from .errors import Conflict, NotFound, ValidationError
-from .models import Asset, Bill, Obligation
+from .models import Asset, AssetKind, Bill, Obligation
 
 UNSET: Any = object()
 
@@ -149,7 +149,15 @@ def _category(conn: sqlite3.Connection, name: str) -> str:
 
 
 def _asset_kind(conn: sqlite3.Connection, kind: str) -> str:
-    return _choice(_list_name(kind), tuple(repo.list_asset_kinds(conn)), "kind")
+    return _choice(_list_name(kind), _kind_names(conn), "kind")
+
+
+def _kind_names(conn: sqlite3.Connection) -> tuple[str, ...]:
+    return tuple(k.name for k in repo.list_asset_kinds(conn))
+
+
+def _icon(name: str) -> str:
+    return _choice(name.strip().lower(), tuple(icons.ICONS), "icon")
 
 
 def _currency(code: str) -> str:
@@ -261,30 +269,39 @@ def remove_asset(conn: sqlite3.Connection, id: str) -> None:
 # --- Asset kinds ---
 
 
-def list_asset_kinds(conn: sqlite3.Connection) -> list[str]:
+def list_asset_kinds(conn: sqlite3.Connection) -> list[AssetKind]:
     return repo.list_asset_kinds(conn)
 
 
-def add_asset_kind(conn: sqlite3.Connection, name: str) -> str:
-    """Idempotent."""
-    name = _new_asset_kind(name)
-    with conn:
-        repo.insert_asset_kind(conn, name)
-    return name
-
-
-def rename_asset_kind(conn: sqlite3.Connection, name: str, new_name: str) -> str:
-    """Its assets follow it."""
-    name, new_name = _list_name(name), _new_asset_kind(new_name)
-    kinds = repo.list_asset_kinds(conn)
+def get_asset_kind(conn: sqlite3.Connection, name: str) -> AssetKind:
+    name = _list_name(name)
+    kinds = {k.name: k for k in repo.list_asset_kinds(conn)}
     if name not in kinds:
-        raise NotFound(f'asset type "{name}" not found, expected one of {kinds}')
-    if new_name != name:
-        if new_name in kinds:
-            raise Conflict(f'asset type "{new_name}" already exists')
-        with conn:
-            repo.rename_asset_kind(conn, name, new_name)
-    return new_name
+        raise NotFound(f'asset type "{name}" not found, expected one of {list(kinds)}')
+    return kinds[name]
+
+
+def add_asset_kind(conn: sqlite3.Connection, name: str, icon: str | None = None) -> AssetKind:
+    """Idempotent: one that's there keeps its icon. Without an `icon`, its name's, or a plain one."""
+    name = _new_asset_kind(name)
+    icon = icons.for_kind(name) if icon is None else _icon(icon)
+    with conn:
+        repo.insert_asset_kind(conn, name, icon)
+    return get_asset_kind(conn, name)
+
+
+def rename_asset_kind(
+    conn: sqlite3.Connection, name: str, new_name: str | None = None, icon: str | None = None
+) -> AssetKind:
+    """Its assets follow it. What's absent stays as it is."""
+    kind = get_asset_kind(conn, name)
+    new_name = kind.name if new_name is None else _new_asset_kind(new_name)
+    icon = kind.icon if icon is None else _icon(icon)
+    if new_name != kind.name and new_name in _kind_names(conn):
+        raise Conflict(f'asset type "{new_name}" already exists')
+    with conn:
+        repo.update_asset_kind(conn, kind.name, new_name, icon)
+    return get_asset_kind(conn, new_name)
 
 
 def remove_asset_kind(conn: sqlite3.Connection, name: str) -> None:

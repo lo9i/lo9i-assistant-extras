@@ -5,7 +5,7 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
-from .models import Asset, Bill, Obligation
+from .models import Asset, AssetKind, Bill, Obligation
 
 
 def now() -> str:
@@ -67,19 +67,19 @@ def delete_asset(conn: sqlite3.Connection, id: str) -> bool:
 # --- Asset kinds ---
 
 
-def list_asset_kinds(conn: sqlite3.Connection) -> list[str]:
-    return [r[0] for r in conn.execute("SELECT name FROM asset_kinds ORDER BY name")]
+def list_asset_kinds(conn: sqlite3.Connection) -> list[AssetKind]:
+    return [AssetKind(**dict(r)) for r in conn.execute("SELECT name, icon FROM asset_kinds ORDER BY name")]
 
 
-def insert_asset_kind(conn: sqlite3.Connection, name: str) -> None:
+def insert_asset_kind(conn: sqlite3.Connection, name: str, icon: str) -> None:
     conn.execute(
-        "INSERT OR IGNORE INTO asset_kinds (name, created_at) VALUES (?, ?)", (name, now())
+        "INSERT OR IGNORE INTO asset_kinds (name, icon, created_at) VALUES (?, ?, ?)", (name, icon, now())
     )
 
 
-def rename_asset_kind(conn: sqlite3.Connection, name: str, new_name: str) -> bool:
-    """The assets of the kind follow it (ON UPDATE CASCADE)."""
-    return conn.execute("UPDATE asset_kinds SET name = ? WHERE name = ?", (new_name, name)).rowcount > 0
+def update_asset_kind(conn: sqlite3.Connection, name: str, new_name: str, icon: str) -> None:
+    """The assets of the kind follow its name (ON UPDATE CASCADE)."""
+    conn.execute("UPDATE asset_kinds SET name = ?, icon = ? WHERE name = ?", (new_name, icon, name))
 
 
 def count_asset_kind_uses(conn: sqlite3.Connection, name: str) -> int:

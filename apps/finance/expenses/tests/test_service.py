@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 
 from expenses import currency, db, repo, service
+from expenses.models import AssetKind
 from expenses.service import Conflict, NotFound, ValidationError
 
 TODAY = date(2026, 10, 1)
@@ -48,9 +49,13 @@ def test_removing_an_asset_takes_its_obligations(conn):
 # --- Asset kinds ---
 
 
+def kinds(conn):
+    return [k.name for k in service.list_asset_kinds(conn)]
+
+
 def test_asset_kinds_are_the_users_list(conn):
-    assert service.list_asset_kinds(conn) == ["car", "house", "other"]
-    assert service.add_asset_kind(conn, "  Bank ") == service.add_asset_kind(conn, "bank") == "bank"
+    assert kinds(conn) == ["car", "house", "other"]
+    assert service.add_asset_kind(conn, "  Bank ") == service.add_asset_kind(conn, "bank", "ship") == AssetKind("bank", "landmark")
     assert service.add_asset(conn, "ICBC", "Bank").kind == "bank"
     assert service.update_asset(conn, "h", kind="bank").kind == "bank"
     with pytest.raises(ValidationError, match="empty"):
@@ -58,21 +63,30 @@ def test_asset_kinds_are_the_users_list(conn):
 
 
 def test_renaming_an_asset_kind_renames_it_in_its_assets(conn):
-    assert service.rename_asset_kind(conn, "house", "Home") == "home"
+    assert service.rename_asset_kind(conn, "house", "Home") == AssetKind("home", "house")
     assert service.get_asset(conn, "h").kind == "home"
-    assert service.list_asset_kinds(conn) == ["car", "home", "other"]
-    assert service.rename_asset_kind(conn, "home", "HOME") == "home"
+    assert kinds(conn) == ["car", "home", "other"]
+    assert service.rename_asset_kind(conn, "home", "HOME", "building") == AssetKind("home", "building")
     with pytest.raises(Conflict, match="already exists"):
         service.rename_asset_kind(conn, "home", "car")
     with pytest.raises(NotFound):
         service.rename_asset_kind(conn, "house", "flat")
 
 
+def test_an_asset_kinds_icon_is_one_of_the_set(conn):
+    assert service.add_asset_kind(conn, "boat", "ship").icon == "ship"
+    assert service.add_asset_kind(conn, "club").icon == "package"
+    assert service.rename_asset_kind(conn, "club", icon="user") == AssetKind("club", "user")
+    for change in (service.add_asset_kind, service.rename_asset_kind):
+        with pytest.raises(ValidationError, match="icon must be one of"):
+            change(conn, "club", icon="nope")
+
+
 def test_an_asset_kind_in_use_cannot_be_removed(conn):
     with pytest.raises(Conflict, match="used by 1 asset"):
         service.remove_asset_kind(conn, "house")
     service.remove_asset_kind(conn, "car")
-    assert service.list_asset_kinds(conn) == ["house", "other"]
+    assert kinds(conn) == ["house", "other"]
     with pytest.raises(NotFound):
         service.remove_asset_kind(conn, "car")
 

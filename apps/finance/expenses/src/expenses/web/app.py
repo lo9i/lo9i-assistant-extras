@@ -32,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 
-from .. import currency, db, recurring, reports, service
+from .. import currency, db, icons, recurring, reports, service
 from ..models import Asset, Bill, Obligation
 from ..errors import ExpensesError, ValidationError
 from .charts import chart
@@ -54,6 +54,8 @@ templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["asset"] = asset_url
 templates.env.globals["MONTHS"] = MONTHS
 templates.env.globals["EVERY_MONTHS"] = service.EVERY_MONTHS
+templates.env.globals["ICONS"] = icons.ICONS
+templates.env.globals["DEFAULT_ICON"] = icons.DEFAULT
 
 
 class NoCurrency(Exception):
@@ -265,6 +267,11 @@ def _labels(conn: sqlite3.Connection) -> tuple[dict[int, Obligation], dict[str, 
     return obligations, assets
 
 
+def _kind_icons(conn: sqlite3.Connection) -> dict[str, str]:
+    """Each asset type's icon, which its assets' cards show."""
+    return {k.name: k.icon for k in service.list_asset_kinds(conn)}
+
+
 def _month_sections(bills: list[Bill], assets: list[Asset], this_month: str) -> list[dict[str, Any]]:
     """The bills by month, this month first, then the months ahead, then earlier ones (newest first); in
     each month a card per asset that has bills there, in the assets' order, then one for bills of no asset."""
@@ -335,6 +342,7 @@ def _month_ctx(conn: sqlite3.Connection, filters: Filters, **extra: Any) -> dict
         "totals": service.totals(bills),
         "obligations": obligations,
         "assets": assets,
+        "kind_icons": _kind_icons(conn),
         "categories": service.list_categories(conn),
         **_currency_ctx(conn),
         "add": {},
@@ -440,7 +448,7 @@ def _assets_ctx(conn: sqlite3.Connection, **extra: Any) -> dict[str, Any]:
     groups.append(
         {"key": NO_ASSET, "asset": None, "obligations": [o for o in obligations if o.asset_id is None]}
     )
-    return {"groups": groups, "categories": service.list_categories(conn), "kinds": service.list_asset_kinds(conn),
+    return {"groups": groups, "categories": service.list_categories(conn), "kind_icons": _kind_icons(conn),
             **_currency_ctx(conn), **extra}
 
 
@@ -487,7 +495,7 @@ def _asset_routes(app: FastAPI) -> None:
     @app.get("/assets/{id}/edit", response_class=HTMLResponse)
     async def edit_asset(request: Request, id: str, conn: Conn) -> HTMLResponse:
         asset = service.get_asset(conn, id)
-        return _render(request, "_edit_asset.html", asset=asset, form=None, kinds=service.list_asset_kinds(conn))
+        return _render(request, "_edit_asset.html", asset=asset, form=None, kind_icons=_kind_icons(conn))
 
     @app.post("/assets/{id}", response_class=HTMLResponse)
     async def save_asset(request: Request, id: str, conn: Conn) -> HTMLResponse:
@@ -498,7 +506,7 @@ def _asset_routes(app: FastAPI) -> None:
             asset = service.get_asset(conn, id)
             return _form_error(
                 request, "_edit_asset.html", f"#asset-{id}", asset=asset, form=form, error=str(e),
-                kinds=service.list_asset_kinds(conn),
+                kind_icons=_kind_icons(conn),
             )
         return _render(request, "_assets.html", **_assets_ctx(conn))
 
@@ -512,26 +520,29 @@ def _asset_routes(app: FastAPI) -> None:
 
     @app.post("/asset-kinds", response_class=HTMLResponse)
     async def add_asset_kind(request: Request, conn: Conn) -> HTMLResponse:
-        name = _text(dict(await request.form()), "name")
+        form = dict(await request.form())
+        name, icon = _text(form, "name"), _opt(form, "icon")
         try:
-            service.add_asset_kind(conn, name)
+            service.add_asset_kind(conn, name, icon)
         except ExpensesError as e:
-            return _render(request, "_assets.html", **_assets_ctx(conn, banner=str(e), kind_name=name))
+            return _render(request, "_assets.html", **_assets_ctx(conn, banner=str(e), kind_name=name, kind_icon_picked=icon))
         return _render(request, "_assets.html", **_assets_ctx(conn))
 
     @app.get("/asset-kinds/edit", response_class=HTMLResponse)
     async def edit_asset_kind(request: Request, name: str, conn: Conn) -> HTMLResponse:
-        return _render(request, "_edit_asset_kind.html", kind=name, new_name=name)
+        kind = service.get_asset_kind(conn, name)
+        return _render(request, "_edit_asset_kind.html", kind=kind.name, new_name=kind.name, icon=kind.icon)
 
     @app.post("/asset-kinds/rename", response_class=HTMLResponse)
     async def rename_asset_kind(request: Request, conn: Conn) -> HTMLResponse:
         form = dict(await request.form())
-        name, new_name = _text(form, "name"), _text(form, "new_name")
+        name, new_name, icon = _text(form, "name"), _text(form, "new_name"), _opt(form, "icon")
         try:
-            service.rename_asset_kind(conn, name, new_name)
+            service.rename_asset_kind(conn, name, new_name, icon)
         except ExpensesError as e:
             # "this": the form that asked.
-            return _form_error(request, "_edit_asset_kind.html", "this", kind=name, new_name=new_name, error=str(e))
+            ctx = {"kind": name, "new_name": new_name, "icon": icon, "error": str(e)}
+            return _form_error(request, "_edit_asset_kind.html", "this", **ctx)
         return _render(request, "_assets.html", **_assets_ctx(conn))
 
     @app.post("/asset-kinds/delete", response_class=HTMLResponse)
@@ -633,6 +644,7 @@ def _report_routes(app: FastAPI) -> None:
                 for code in reports.currencies(bills, today, main)
             ],
             "groups": groups,
+            "kind_icons": _kind_icons(conn),
         }
         return _page(request, "reports.html", "_reports.html", **ctx)
 

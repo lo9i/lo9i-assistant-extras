@@ -1,7 +1,7 @@
 <div class="grid">
   <label>Name <input name="name" value="{{ v.name or '' }}" required></label>
   <label>Type
-    <select name="kind">{% for k in kinds %}<option value="{{ k }}" {{ 'selected' if (v.kind or 'other') == k }}>{{ k }}</option>{% endfor %}</select>
+    <select name="kind">{% for k in kind_icons %}<option value="{{ k }}" {{ 'selected' if (v.kind or 'other') == k }}>{{ k }}</option>{% endfor %}</select>
   </label>
   <label class="wide"><span>Details <span class="hint">one per line, "key: value"</span></span>
     <textarea name="metadata" rows="2" placeholder="address: Guayaquil 172">{{ v.metadata if v.metadata is string else (v.metadata or {}) | metadata_text }}</textarea>

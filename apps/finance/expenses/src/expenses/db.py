@@ -3,6 +3,8 @@
 import os
 import sqlite3
 
+from . import icons
+
 DEFAULT_CATEGORIES = ("utilities", "tax", "insurance", "transport", "housing", "other")
 DEFAULT_ASSET_KINDS = ("house", "car", "other")
 
@@ -111,6 +113,7 @@ def connect(path: str | None = None) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode = WAL")
     _add_list(conn, "categories", DEFAULT_CATEGORIES)
     _add_list(conn, "asset_kinds", DEFAULT_ASSET_KINDS)
+    _add_kind_icons(conn)
     conn.executescript(SCHEMA)
     _add_currencies(conn)
     _free_asset_kinds(conn)
@@ -130,6 +133,18 @@ def _add_list(conn: sqlite3.Connection, table: str, defaults: tuple[str, ...]) -
             conn.executemany(
                 f"INSERT INTO {table} (name, created_at) VALUES (?, datetime('now'))", [(d,) for d in defaults]
             )
+
+
+def _add_kind_icons(conn: sqlite3.Connection) -> None:
+    """Each asset kind's icon: its name's, for those from before they had one."""
+    if _has_column(conn, "asset_kinds", "icon"):
+        return
+    with conn:
+        # As in _add_list: the second one waits.
+        conn.execute("BEGIN IMMEDIATE")
+        if not _has_column(conn, "asset_kinds", "icon"):
+            conn.execute(f"ALTER TABLE asset_kinds ADD COLUMN icon TEXT NOT NULL DEFAULT '{icons.DEFAULT}'")
+            conn.executemany("UPDATE asset_kinds SET icon = ? WHERE name = ?", [(i, k) for k, i in icons.BY_KIND.items()])
 
 
 def _free_asset_kinds(conn: sqlite3.Connection) -> None:
@@ -165,16 +180,16 @@ def _table_sql(conn: sqlite3.Connection, table: str) -> str:
 
 def _add_currencies(conn: sqlite3.Connection) -> None:
     """Bills and obligations from before each had a currency of its own were in the main one."""
-    if _has_currency(conn, "bills") and _has_currency(conn, "obligations"):
+    if _has_column(conn, "bills", "currency") and _has_column(conn, "obligations", "currency"):
         return
     with conn:
         # The page and the MCP server may both get here: the second waits, then finds it done.
         conn.execute("BEGIN IMMEDIATE")
         for table in ("bills", "obligations"):
-            if not _has_currency(conn, table):
+            if not _has_column(conn, table, "currency"):
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN currency TEXT")
                 conn.execute(f"UPDATE {table} SET currency = (SELECT value FROM settings WHERE key = 'currency')")
 
 
-def _has_currency(conn: sqlite3.Connection, table: str) -> bool:
-    return any(column["name"] == "currency" for column in conn.execute(f"PRAGMA table_info({table})"))
+def _has_column(conn: sqlite3.Connection, table: str, name: str) -> bool:
+    return any(column["name"] == name for column in conn.execute(f"PRAGMA table_info({table})"))

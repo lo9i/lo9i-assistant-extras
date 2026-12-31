@@ -16,7 +16,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import currency, db, recurring, service
+from . import currency, db, icons, recurring, service
 from . import today as today_list
 from .errors import ExpensesError
 
@@ -195,25 +195,29 @@ def remove_asset(id: str) -> str:
 # --- Asset kinds ---
 
 
+KindIcon = Annotated[str | None, Field(description=f"One of: {', '.join(icons.ICONS)}")]
+
+
 @mcp.tool(annotations=READ_ONLY)
-def list_asset_kinds() -> list[str]:
-    """All asset kinds (types), like house or car."""
+def list_asset_kinds() -> list[dict]:
+    """All asset kinds (types), like house or car, each with its icon."""
     with _db() as conn:
-        return service.list_asset_kinds(conn)
+        return [asdict(k) for k in service.list_asset_kinds(conn)]
 
 
 @mcp.tool()
-def add_asset_kind(name: str) -> str:
-    """Create an asset kind. Idempotent."""
+def add_asset_kind(name: str, icon: KindIcon = None) -> dict:
+    """Create an asset kind. Idempotent; one that exists keeps its icon."""
     with _db() as conn:
-        return service.add_asset_kind(conn, name)
+        return asdict(service.add_asset_kind(conn, name, icon))
 
 
 @mcp.tool()
-def rename_asset_kind(name: str, new_name: str) -> str:
-    """Rename an asset kind, in its assets too."""
+def rename_asset_kind(name: str, new_name: str | None = None, icon: KindIcon = None) -> dict:
+    """Rename an asset kind, in its assets too, or change its icon. Omitted
+    fields stay as they are."""
     with _db() as conn:
-        return service.rename_asset_kind(conn, name, new_name)
+        return asdict(service.rename_asset_kind(conn, name, new_name, icon))
 
 
 @mcp.tool()

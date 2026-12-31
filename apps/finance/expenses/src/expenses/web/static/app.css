@@ -47,6 +47,13 @@ lo9i-card[flush]:not([collapsed])::part(header) { border-bottom: 1px solid var(-
 /* On a narrow card its buttons go under it. */
 .asset-cards .group .row .main { flex-basis: 240px; }
 .kinds .row .main { flex-basis: 120px; }
+/* A type's icon, on its assets' cards and in the types' list, and the ones to pick from, on a line of their own. */
+.kind-icon { display: inline-flex; flex: none; color: var(--color-text-muted); }
+.kinds form.inline { flex-wrap: wrap; }
+.kinds form.inline input[name="name"] { flex: 1 1 120px; width: auto; }
+.kinds .icon-pick { flex: none; padding: 8px; }
+.kinds .icons { flex: 1 0 100%; display: grid; grid-template-columns: repeat(8, 1fr); }
+.kinds .icons span { display: flex; justify-content: center; padding: 6px 0; }
 .asset-cards .actions { margin-left: auto; }
 /* The asset stands out in a tinted band; its obligations sit below, indented on a thin line, in a lighter weight. */
 .asset-cards .group::part(header) { background: var(--color-tint); }

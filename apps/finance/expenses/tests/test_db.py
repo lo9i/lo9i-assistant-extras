@@ -11,7 +11,21 @@ def test_removed_defaults_stay_removed(tmp_path):
     conn.close()
     conn = db.connect(path)
     assert "tax" not in service.list_categories(conn)
-    assert service.list_asset_kinds(conn) == ["house", "other"]
+    assert [k.name for k in service.list_asset_kinds(conn)] == ["house", "other"]
+    conn.close()
+
+
+def test_asset_kinds_from_before_they_had_icons_get_their_names(tmp_path):
+    path = str(tmp_path / "e.db")
+    conn = db.connect(path)
+    for name in ("bank", "club"):
+        service.add_asset_kind(conn, name)
+    conn.execute("ALTER TABLE asset_kinds DROP COLUMN icon")
+    conn.close()
+    conn = db.connect(path)
+    assert {k.name: k.icon for k in service.list_asset_kinds(conn)} == {
+        "bank": "landmark", "car": "car", "club": "package", "house": "house", "other": "package"
+    }
     conn.close()
 
 
