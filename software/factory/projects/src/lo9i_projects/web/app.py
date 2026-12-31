@@ -49,7 +49,7 @@ from typing import Annotated, Any
 from urllib.parse import quote, urlencode, urlsplit
 
 from fastapi import Depends, FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
@@ -305,6 +305,22 @@ def _tickets_error(t: Words, e: tickets.TicketsError, tracker: str) -> str:
     if e.kind == "unavailable":
         return t("tickets_no_plugin", tracker=t(tracker))
     return t("tickets_failed", tracker=t(tracker), why=str(e))
+
+
+def _item_routes(app: FastAPI) -> None:
+    @app.get("/open/{place}")
+    def open_project(request: Request, conn: Conn, place: str) -> Response:
+        """A project's own page, or the Projects page for one that's gone: where lo9i's sidebar opens it
+        (mcp_server.py's page_items), with the theme and language it asks for kept."""
+        project = store.at(conn, place)
+        asked = {**request.query_params, **({"p": project["name"]} if project else {})}
+        page = "details" if project else ""
+        return RedirectResponse(f"{request.scope.get('root_path', '')}/{page}?{urlencode(asked)}", 303)
+
+    @app.post("/used", status_code=204)
+    def used(conn: Conn, name: Text) -> None:
+        """The user opened it (base.html's showsProject)."""
+        store.used(conn, store.get(conn, name)["name"])
 
 
 def _detail_routes(app: FastAPI) -> None:
@@ -604,6 +620,7 @@ def create_app() -> FastAPI:
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.add_middleware(ForwardedPrefix)
     _routes(app)
+    _item_routes(app)
     _detail_routes(app)
     _feedback_route(app)
     return app

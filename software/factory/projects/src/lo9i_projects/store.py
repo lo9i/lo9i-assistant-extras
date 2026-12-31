@@ -1,6 +1,7 @@
 """The projects, in SQLite (PROJECTS_DB, in the plugin's data folder)."""
 
 import difflib
+import hashlib
 import os
 import re
 import sqlite3
@@ -24,7 +25,8 @@ CREATE TABLE IF NOT EXISTS projects (
     jira_board TEXT,
     jira_site TEXT,
     main_branch TEXT,
-    environment TEXT
+    environment TEXT,
+    last_used TEXT
 );
 """
 # Columns added after the table was first made, added to an older database when it's opened (its projects kept).
@@ -35,6 +37,8 @@ ADDED = {
     "jira_site": "TEXT",
     "main_branch": "TEXT",
     "environment": "TEXT",
+    # When it was last opened on the page, or worked on (used).
+    "last_used": "TEXT",
 }
 FIELDS = (
     "name",
@@ -238,6 +242,26 @@ def get(conn: sqlite3.Connection, name: str) -> dict:
         names = [r["name"] for r in conn.execute("SELECT name FROM projects ORDER BY name")]
         raise ProjectError(f"no project named {name!r}; the projects are: {', '.join(names) or 'none'}")
     return _linked(conn, dict(row))
+
+
+def used(conn: sqlite3.Connection, name: str) -> None:
+    """The project was opened on the page, or worked on, now: it goes first under Projects in lo9i's sidebar."""
+    with conn:
+        conn.execute("UPDATE projects SET last_used = ? WHERE name = ?", (datetime.now(UTC).isoformat(), name.strip()))
+
+
+def place(name: str) -> str:
+    """The project in a path of the page (open/<place>), which takes only letters, digits, - and a few more (lo9i's
+    docs/page-items.md): its name, or for one with anything else, what's left of it and a digest that tells it apart."""
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60]
+    if slug == name.lower():
+        return slug
+    return "--".join(part for part in (slug, hashlib.sha256(name.encode()).hexdigest()[:10]) if part)
+
+
+def at(conn: sqlite3.Connection, asked: str) -> dict | None:
+    """The project at a place (`place`), or None."""
+    return next((p for p in list_all(conn) if place(p["name"]) == asked), None)
 
 
 def owning(conn: sqlite3.Connection, folder: str) -> dict | None:

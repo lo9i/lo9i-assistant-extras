@@ -79,9 +79,11 @@ def add_project(
     """Add a project to the user's list, linked to its GitHub repository (issues and PRs) and its Jira project
     (tickets) when it has them."""
     with _db() as conn:
-        return store.add(
+        project = store.add(
             conn, name, path, remote, description, host, github_repo, jira_project, jira_board, main_branch, environment
         )
+        store.used(conn, project["name"])
+        return store.get(conn, project["name"])
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -148,7 +150,9 @@ def update_project(
             raise ToolError(f"can't clear {field!r}; clearable: {sorted(store.CLEARABLE)}")
         changes[field] = None
     with _db() as conn:
-        return store.update(conn, name, changes)
+        project = store.update(conn, name, changes)
+        store.used(conn, project["name"])
+        return store.get(conn, project["name"])
 
 
 @mcp.tool()
@@ -164,15 +168,37 @@ def project_status(name: str) -> dict:
     changes, and the last commit."""
     with _db() as conn:
         project = store.get(conn, name)
+        store.used(conn, project["name"])
         return {"name": project["name"], "path": project["path"]} | git.status(project["path"])
 
 
 @mcp.tool(annotations=READ_ONLY)
 def task_environment(folder: str) -> dict:
-    """The variables coding tasks in a folder run with, by name: its project's. lo9i asks as a task starts."""
+    """The variables coding tasks in a folder run with, by name: its project's. lo9i asks as a task starts,
+    which is work on that project."""
     with _db() as conn:
         project = store.owning(conn, folder)
+        if project:
+            store.used(conn, project["name"])
         return {"env": store.variables(project) if project else {}}
+
+
+@mcp.tool(annotations=READ_ONLY)
+def page_items() -> dict:
+    """The projects, with when each was last used, for lo9i's sidebar. Only lo9i calls this (`items:` under `page:` in
+    server.yaml); the assistant never gets it."""
+    with _db() as conn:
+        return {"items": [_item(project) for project in store.list_all(conn)]}
+
+
+def _item(project: dict) -> dict:
+    return {
+        "id": project["name"],
+        "name": project["name"],
+        "path": f"open/{store.place(project['name'])}",
+        "about": project["path"],
+        "used_at": project["last_used"],
+    }
 
 
 def main() -> None:

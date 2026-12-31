@@ -29,10 +29,10 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlencode
 
 from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -106,6 +106,19 @@ def _hosts_routes(app: FastAPI) -> None:
             request, "hosts.html", hosts=shown, hidden_count=hidden_count, showing_hidden=hidden, tunnels_of=tunnels_of,
             probes=request.app.state.probes, selected=selected,
         )  # fmt: skip
+
+    @app.get("/open/{name}")
+    async def open_host(request: Request, name: str) -> Response:
+        """The page with the host picked: where lo9i's sidebar opens it (mcp_server.py's page_items), with the theme
+        and language it asks for kept."""
+        asked = urlencode({**request.query_params, "host": name})
+        return RedirectResponse(f"{request.scope.get('root_path', '')}/?{asked}", 303)
+
+    @app.post("/hosts/{name}/used", status_code=204)
+    async def used(name: str) -> None:
+        """The user opened it (items.js)."""
+        await service.host(name)
+        await service.used(name)
 
     @app.get("/hosts/{name}/details", response_class=HTMLResponse)
     async def details(request: Request, name: str) -> HTMLResponse:

@@ -60,6 +60,7 @@
     picked = host;
     mark();
     show(host);
+    showsHost(host, true);
     const url = new URL(location.href);
     url.searchParams.set("host", host);
     history.replaceState(null, "", url);
@@ -130,6 +131,8 @@
 
   search.addEventListener("input", filter);
   mark();
+  // One the address names was opened; the first, picked with none named, only shows.
+  showsHost(picked, picked !== null && picked === new URLSearchParams(location.search).get("host"));
   check();
   document.body.addEventListener("htmx:afterSettle", () => {
     filter();

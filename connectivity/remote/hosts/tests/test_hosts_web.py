@@ -1,6 +1,7 @@
 """The hosts page's own hosts: adding, changing and deleting them, importing the SSH config's again, and what it
 shows when they can't be read. The forms come into its dialog; a saved one has the page load again."""
 
+import asyncio
 import json
 from urllib.parse import urlencode
 
@@ -109,3 +110,14 @@ def test_hosts_that_cant_be_read_say_why_in_plain_words(client, monkeypatch):
     assert "lo9i didn&#39;t give the hosts plugin its key" in page.text and "Traceback" not in page.text
     partial = client.get("/hosts/pi/details", headers={"HX-Request": "true"})
     assert partial.status_code == 503 and partial.text.startswith("lo9i didn't give the hosts plugin its key")
+
+
+def test_lo9is_sidebar_opens_a_host_picked_and_the_page_says_it_was_used(client):
+    opened = client.get("/open/pi?theme=dark&lang=es", headers={"X-Forwarded-Prefix": "/hosts"}, follow_redirects=False)
+    assert opened.status_code == 303 and opened.headers["location"] == "/hosts/?theme=dark&lang=es&host=pi"
+    page = client.get("/open/pi").text
+    assert 'data-details="pi"' in page and page.index("static/items.js") < page.index("static/table.js")
+    assert "static/items.js" in client.get("/hosts/pi").text  # Its terminal, opened in a tab of its own.
+    assert client.post("/hosts/pi/used").status_code == 204
+    assert client.post("/hosts/elsewhere/used").status_code == 404
+    assert list(asyncio.run(service.last_used())) == ["pi"]

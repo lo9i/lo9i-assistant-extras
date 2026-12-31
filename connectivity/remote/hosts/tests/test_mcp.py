@@ -69,6 +69,25 @@ async def test_a_command_comes_back_with_its_output_and_exit_code(ssh: FakeSsh, 
     assert result == {"output": "/dev/root 30G 9G", "exit_code": 0, "still_running": False}
 
 
+async def test_lo9is_sidebar_gets_the_hosts_shown_and_when_each_was_last_used(ssh: FakeSsh):
+    async def items():
+        return {i["id"]: i for i in (await call("page_items", {})).structured_content["items"]}
+
+    assert (await items())["pi"] == {
+        "id": "pi", "name": "pi", "path": "open/pi", "about": "lo9i@lo9i-pi.local", "used_at": None,
+    }  # fmt: skip
+    ssh.answers[herdr._SCREEN] = answers(127)
+    await call("read_screen", {"host": "pi"})  # It couldn't be used.
+    assert (await items())["pi"]["used_at"] is None
+    ssh.answers[herdr._SCREEN] = answers(out="$")
+    assert not (await call("read_screen", {"host": "pi"})).is_error
+    conn = db.connect()
+    db.set_hidden(conn, "nas", True)
+    conn.close()
+    after = await items()
+    assert list(after) == ["pi"] and after["pi"]["used_at"]
+
+
 async def test_hidden_or_unknown_hosts_are_not_reached(ssh: FakeSsh):
     conn = db.connect()
     db.set_hidden(conn, "nas", True)

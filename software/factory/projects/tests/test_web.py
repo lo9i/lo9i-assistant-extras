@@ -847,3 +847,17 @@ def test_a_jira_boards_link_in_the_form_shows_the_board_in_the_card(client, db, 
     assert "isn&#39;t a Jira board" in bad
     alone = client.post("/edit", data=data | {"jira_project": "", "jira_board": "2542"}).text
     assert "A Jira board needs its Jira project too." in alone
+
+
+def test_lo9is_sidebar_opens_a_projects_page_and_the_page_says_it_was_used(client, db, tmp_path):
+    client.post("/new", data={"name": "My app", "path": str(tmp_path)})
+    place = store.place("My app")
+    opened = client.get(f"/open/{place}?lang=es", headers={"X-Forwarded-Prefix": "/projects"}, follow_redirects=False)
+    assert opened.status_code == 303 and opened.headers["location"] == "/projects/details?lang=es&p=My+app"
+    assert "<h1>My app</h1>" in client.get(f"/open/{place}").text
+    gone = client.get("/open/gone", follow_redirects=False)
+    assert gone.headers["location"].startswith("/?")
+    assert projects(db)["My app"]["last_used"] is None  # Only the page's own script says it was opened.
+    assert client.post("/used", data={"name": "My app"}).status_code == 204
+    assert projects(db)["My app"]["last_used"]
+    assert client.post("/used", data={"name": "gone"}).status_code == 404

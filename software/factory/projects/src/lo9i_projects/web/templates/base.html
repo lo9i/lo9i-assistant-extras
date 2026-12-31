@@ -33,6 +33,18 @@
     }
     // Errors outside forms come back as plain text; show them instead of failing silently.
     document.body.addEventListener("htmx:responseError", (e) => toast(e.detail.xhr.responseText || {{ t('error') | tojson }}));
+    // The project the page shows, for lo9i's sidebar, which lists them under Projects, the last used first (lo9i's
+    // docs/page-items.md): the web app around the page marks it there, and one the user opened (`used`) is kept as used
+    // now, which has the sidebar list them again.
+    function showsProject(name, used) {
+      if (window.parent !== window) window.parent.postMessage({ type: "lo9i:item", id: name }, "*");
+      if (name && used) fetch("used", { method: "POST", body: new URLSearchParams({ name }), keepalive: true });
+    }
+    // As the page loads: a project's own page was opened for it; the Projects page picks one by itself.
+    showsProject(
+      document.getElementById("detail")?.dataset.project ?? null,
+      location.pathname.endsWith("/details"),
+    );
     // "Work on it": lo9i's web app, this page's frame, opens a new conversation handed to Claude Code in the
     // folder (lo9i's clients/web lib/pages.ts, HAND_TO_AGENT). It answers from the user's first message there.
     function workOn(button) {
@@ -294,6 +306,7 @@
     function pick(row) {
       for (const other of row.parentElement.querySelectorAll("tr.selected")) other.classList.remove("selected");
       row.classList.add("selected");
+      showsProject(row.dataset.name, true);
     }
     // Removing asks in the details first.
     function askRemove(button, asking) {

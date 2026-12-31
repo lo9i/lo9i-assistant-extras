@@ -112,6 +112,7 @@ async def run_command(
         run = await _herdr().run(host, command, timeout_seconds)
     except (HerdrError, *_PROBLEMS) as e:
         raise ToolError(str(e)) from None
+    await service.used(host)
     return {"output": run.output, "exit_code": run.exit_code, "still_running": run.exit_code is None} | (
         {"note": "The start of the output scrolled out of the terminal before it was read."} if run.truncated else {}
     )
@@ -131,9 +132,11 @@ async def read_screen(
     with user_pane the pane the user has in front."""
     await _shown(host)
     try:
-        return await _herdr().screen(host, lines, user_pane)
+        screen = await _herdr().screen(host, lines, user_pane)
     except (HerdrError, *_PROBLEMS) as e:
         raise ToolError(str(e)) from None
+    await service.used(host)
+    return screen
 
 
 def _host(h: Host, probe: Probe | None) -> dict[str, Any]:
@@ -161,6 +164,27 @@ async def ssh_hosts(name: str = "") -> dict[str, Any]:
 
 
 @mcp.tool(annotations=READ_ONLY)
+async def page_items() -> dict[str, Any]:
+    """Only lo9i calls this (`items:` under `page:` in server.yaml); the assistant never gets it. The hosts shown on
+    the Hosts page, with when each was last used, for lo9i's sidebar."""
+    try:
+        hosts, used = await service.shown_hosts(), await service.last_used()
+    except _PROBLEMS as e:
+        raise ToolError(str(e)) from None
+    return {"items": [_page_item(h, used.get(h.name)) for h in hosts]}
+
+
+def _page_item(h: Host, used_at: str | None) -> dict[str, Any]:
+    return {
+        "id": h.name,
+        "name": h.name,
+        "path": f"open/{h.name}",
+        "about": str(h.address or ""),
+        "used_at": used_at,
+    }
+
+
+@mcp.tool(annotations=READ_ONLY)
 async def list_tunnels(
     host: Annotated[str | None, Field(description="Only this host's (a name from list_hosts)")] = None,
 ) -> list[dict[str, Any]]:
@@ -181,7 +205,7 @@ async def start_tunnel(
     reconnects when the connection drops, until stopped. Gives back its state; list_tunnels a few seconds
     later says whether it came up."""
     t = await _tunnel(host, tunnel)
-    return await _page("POST", f"/api/hosts/{quote(host, safe='')}/tunnels/{t['id']}/start")
+    return await _using(host, "POST", f"/tunnels/{t['id']}/start")
 
 
 @mcp.tool()
@@ -191,7 +215,7 @@ async def stop_tunnel(
 ) -> dict[str, Any]:
     """Switches off one of the user's tunnels: its ssh stops, and whatever used its port loses it."""
     t = await _tunnel(host, tunnel)
-    return await _page("POST", f"/api/hosts/{quote(host, safe='')}/tunnels/{t['id']}/stop")
+    return await _using(host, "POST", f"/tunnels/{t['id']}/stop")
 
 
 @mcp.tool()
@@ -231,7 +255,7 @@ async def create_tunnel(
         "name": name, "type": type, "listen_port": listen_port, "target_host": target_host,
         "target_port": target_port, "start": start,
     }  # fmt: skip
-    return await _page("POST", f"/api/hosts/{quote(host, safe='')}/tunnels", asked)
+    return await _using(host, "POST", "/tunnels", asked)
 
 
 @mcp.tool(annotations=ToolAnnotations(destructive_hint=True))
@@ -242,7 +266,7 @@ async def delete_tunnel(
     """Deletes one of the user's tunnels, as Delete on the Hosts page does: stopped first if it's on. Only when
     the user asks for exactly that."""
     t = await _tunnel(host, tunnel)
-    return await _page("DELETE", f"/api/hosts/{quote(host, safe='')}/tunnels/{t['id']}")
+    return await _using(host, "DELETE", f"/tunnels/{t['id']}")
 
 
 async def _tunnels(host: str | None) -> list[dict[str, Any]]:
@@ -264,6 +288,13 @@ async def _tunnel(host: str, name: str) -> dict[str, Any]:
             return t
     known = ", ".join(t["name"] for t in found) or "none"
     raise ToolError(f"{host} has no tunnel named {name!r}. Its tunnels are: {known}.")
+
+
+async def _using(host: str, method: str, path: str, body: Any = None) -> Any:
+    """What the page answers about the host's tunnels, which is using the host."""
+    answer = await _page(method, f"/api/hosts/{quote(host, safe='')}{path}", body)
+    await service.used(host)
+    return answer
 
 
 async def _page(method: str, path: str, body: Any = None) -> Any:
@@ -342,6 +373,7 @@ async def list_files(
                 folder, entries = await asyncio.to_thread(r.list_folder, path)
     except (files.FilesError, *_PROBLEMS) as e:
         raise ToolError(str(e)) from None
+    await service.used(host)
     out: dict[str, Any] = {"side": side, "path": folder, "entries": [e.to_dict() for e in entries[:_MAX_ENTRIES]]}
     if len(entries) > _MAX_ENTRIES:
         out["note"] = f"Only the first {_MAX_ENTRIES} of {len(entries)} entries."
@@ -385,6 +417,7 @@ async def copy_files(
             where = target.resolve(destination)
     except (files.FilesError, *_PROBLEMS) as e:
         raise ToolError(str(e)) from None
+    await service.used(host)
     return {"destination": where, "files": done.files, "folders": done.folders, "bytes": done.bytes} | (
         {"skipped": done.skipped} if done.skipped else {}
     )

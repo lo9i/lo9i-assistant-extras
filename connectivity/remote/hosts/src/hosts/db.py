@@ -1,8 +1,9 @@
 """What the plugin keeps, in SQLite at HOSTS_DB (lo9i sets it to its data folder,
 ~/.lo9i/data/hosts/hosts.db): the hosts, each one's name readable and its details (details.py) encrypted with
-the plugin's key (vault.py), whether the user hid it and when they last opened its terminal; and their tunnels
-(tunnels.py); and which hosts the health checks watch (`monitored`, health/). The hosts were imported once from
-the user's SSH config (service.py); since then they're only these.
+the plugin's key (vault.py), whether the user hid it, when they last opened its terminal and when it was last used
+(opened on the page, or by the assistant's tools); their tunnels (tunnels.py); and which hosts the health checks
+watch (`monitored`, health/). The hosts were imported once from the user's SSH config (service.py); since then
+they're only these.
 
 A database from before the plugin kept its hosts has rows for hosts only hidden or opened, with no details:
 they aren't hosts until the import gives them some, keeping what the user set.
@@ -43,6 +44,8 @@ _MIGRATIONS = (
     "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     # Whether the health checks watch it (its switch on the Hosts page): off until the user turns it on.
     "ALTER TABLE hosts ADD COLUMN monitored INTEGER NOT NULL DEFAULT 0",
+    # When it was last used: picked on the page, or by one of the tools.
+    "ALTER TABLE hosts ADD COLUMN last_used TEXT",
 )
 _TUNNEL = "SELECT id, host, name, kind, listen_port, target_host, target_port FROM tunnels"
 
@@ -187,6 +190,19 @@ def connected(conn: sqlite3.Connection, name: str, when: datetime | None = None)
             "ON CONFLICT(name) DO UPDATE SET last_connected = excluded.last_connected",
             (name, moment),
         )
+
+
+def used(conn: sqlite3.Connection, name: str, when: datetime | None = None) -> None:
+    """The host was opened on the page, or used by a tool; nothing for one the list doesn't have."""
+    with conn:
+        conn.execute("UPDATE hosts SET last_used = ? WHERE name = ?", ((when or datetime.now(UTC)).isoformat(), name))
+
+
+def last_used(conn: sqlite3.Connection) -> dict[str, str]:
+    """ISO times in UTC, by host: the last time it was used, its terminal opened included."""
+    rows = conn.execute("SELECT name, last_used, last_connected FROM hosts")
+    times = {name: [t for t in found if t] for name, *found in rows}
+    return {name: max(found, key=datetime.fromisoformat) for name, found in times.items() if found}
 
 
 def tunnels(conn: sqlite3.Connection, host: str | None = None) -> list[Tunnel]:

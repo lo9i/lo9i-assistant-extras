@@ -6,6 +6,7 @@ import pytest
 from conftest import run
 from mcp import Client
 
+from lo9i_projects import store
 from lo9i_projects.mcp_server import mcp
 
 
@@ -35,7 +36,8 @@ def test_the_tools_and_which_only_read():
             return (await client.list_tools()).tools
 
     read_only = {t.name for t in asyncio.run(tools()) if t.annotations and t.annotations.read_only_hint}
-    assert read_only == {"list_projects", "get_project", "find_project", "project_status", "task_environment"}
+    reading = {"list_projects", "get_project", "find_project", "project_status"}
+    assert read_only == reading | {"task_environment", "page_items"}
 
 
 def test_a_project_from_adding_to_removing(repo):
@@ -139,3 +141,27 @@ def test_a_jira_board_from_its_link_or_its_own_field(repo):
     assert (payload(added)["jira_project"], payload(added)["jira_board"]) == ("DA", "2542")
     assert payload(boarded)["jira_board"] == "77" and payload(cleared)["jira_board"] is None
     assert payload(cleared)["jira_project"] == "DA" and bad.is_error and "isn't a Jira board" in bad.content[0].text
+
+
+def test_lo9is_sidebar_gets_the_projects_and_when_each_was_last_worked_on(tmp_path):
+    for name in ("app", "My site"):
+        (tmp_path / name).mkdir()
+        store_add(name, tmp_path / name)
+
+    def used():
+        return {i["id"]: i["used_at"] for i in payload(call(("page_items", {}))[0])["items"]}
+
+    assert used() == {"app": None, "My site": None}
+    call(("get_project", {"name": "app"}), ("task_environment", {"folder": str(tmp_path)}))
+    assert used() == {"app": None, "My site": None}
+    call(("task_environment", {"folder": str(tmp_path / "app")}))  # A coding task starts there.
+    assert used()["app"] and not used()["My site"]
+    item = payload(call(("page_items", {}))[0])["items"][0]
+    assert (item["name"], item["path"], item["about"]) == ("app", "open/app", str((tmp_path / "app").resolve()))
+
+
+def store_add(name, path):
+    """A project added before it was kept when each was used."""
+    conn = store.connect()
+    store.add(conn, name, str(path))
+    conn.close()

@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import UTC, datetime
 
 import pytest
 
@@ -64,6 +65,19 @@ def test_a_hosts_tunnels_have_names_of_their_own():
     other = db.save_tunnel(conn, Tunnel(None, "pi", "Other", "socks", 1080))
     with pytest.raises(DuplicateTunnelError):
         db.save_tunnel(conn, Tunnel(other.id, "pi", "Web", "socks", 1080))
+
+
+def test_a_host_was_last_used_when_it_was_picked_or_its_terminal_opened_whichever_was_later():
+    conn = db.connect(":memory:")
+    for name in ("pi", "nas", "web"):
+        db.add_host(conn, name, "token")
+    early, late = datetime(2026, 11, 4, 10, tzinfo=UTC), datetime(2026, 11, 4, 11, tzinfo=UTC)
+    db.connected(conn, "pi", early)
+    db.used(conn, "pi", late)
+    db.connected(conn, "nas", late)
+    db.used(conn, "nas", early)
+    db.used(conn, "gone", late)
+    assert {n: datetime.fromisoformat(t) for n, t in db.last_used(conn).items()} == {"pi": late, "nas": late}
 
 
 def test_only_the_three_types_are_kept():

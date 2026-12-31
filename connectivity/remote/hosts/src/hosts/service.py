@@ -107,6 +107,16 @@ async def connected(name: str) -> None:
     await asyncio.to_thread(_db, db.connected, name)
 
 
+async def used(name: str) -> None:
+    """Now: it goes first under Hosts in lo9i's sidebar."""
+    await asyncio.to_thread(_db, db.used, name)
+
+
+async def last_used() -> dict[str, str]:
+    """When each host was last used, for those that were."""
+    return await asyncio.to_thread(_db, db.last_used)
+
+
 async def tunnels(host: str | None = None) -> list[Tunnel]:
     """A host's tunnels, or every host's."""
     return await asyncio.to_thread(_db, db.tunnels, host)

@@ -1,3 +1,4 @@
+import re
 import sqlite3
 
 import pytest
@@ -208,3 +209,12 @@ def test_an_older_database_gets_the_board_columns_with_its_projects_kept(tmp_pat
     p = store.get(conn, "App")
     assert (p["jira_project"], p["jira_board"], p["github_repo"]) == ("DA", None, "me/app")
     conn.close()
+
+
+def test_a_projects_place_is_its_name_or_one_a_path_takes(conn, tmp_path):
+    assert store.place("App") == "app"
+    spaced, dashed = store.place("My app"), store.place("my-app")
+    assert dashed == "my-app" and spaced.startswith("my-app--") and store.place("日本") != store.place("日")
+    assert all(re.fullmatch(r"[A-Za-z0-9-]{1,100}", store.place(n)) for n in ("a/b ../c?", "日本", "x" * 300))
+    store.add(conn, "My app", str(tmp_path))
+    assert store.at(conn, spaced)["name"] == "My app" and store.at(conn, "my-app") is None
