@@ -1,14 +1,17 @@
-"""The one currency everything is in, and how amounts are written.
+"""The main currency, the ones bills and obligations are in, and how amounts are written.
 
 The first time it's needed, it's the one of the country the user lives in, found from the time zone
 lo9i runs the plugin with (TZ), or from the browser's region when the zone names no country. It's
 kept in the settings table; the user changes it on the settings page or through set_currency.
-Changing it relabels every amount: nothing is converted.
+
+Each bill and obligation has a currency of its own, the main one unless it says otherwise, and keeps it when
+the main one changes. Nothing is converted, and amounts in two currencies are never added. All of them are
+written as the main one's locale does: US$ 350,00 in es_AR.
 """
 
 import os
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from functools import cache
 from pathlib import Path
@@ -26,7 +29,7 @@ from babel.numbers import (
     parse_decimal,
 )
 
-from .service import ValidationError
+from .errors import ValidationError
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,17 @@ class Currency:
     code: str
     # How numbers are written, like es_AR (45.230,50) or en_US (45,230.50).
     locale: str
+
+    def of(self, code: str | None) -> "Currency":
+        """Another currency, written the same way; this one without a code."""
+        return replace(self, code=code) if code else self
+
+    def format_sums(self, sums: dict[str, float]) -> str:
+        """An amount per currency (service.Sums), this one first: "$1.200.000,00 · US$350,00". Those that add up
+        to nothing are left out, unless all do."""
+        codes = sorted(sums, key=lambda code: (code != self.code, code))
+        shown = [code for code in codes if sums[code]] or codes[:1]
+        return " · ".join(self.of(code).format(sums[code]) for code in shown) or self.format(0)
 
     def format(self, amount: float) -> str:
         """With the currency's symbol: "$ 45.230,50" for ARS in es_AR."""
@@ -98,7 +112,8 @@ def get(conn: sqlite3.Connection) -> Currency | None:
 
 def set(conn: sqlite3.Connection, code: str, locale: str | None = None) -> Currency:
     """Raises ValidationError for an unknown currency or locale. Without a locale, the current one is
-    kept, or the one most used with the currency."""
+    kept, or the one most used with the currency. Bills and obligations keep theirs; the ones from before any
+    currency was known take this one."""
     code = code.strip().upper()
     if not known(code):
         raise ValidationError(f"{code} isn't an ISO 4217 currency code, like ARS, USD or EUR")
@@ -109,6 +124,8 @@ def set(conn: sqlite3.Connection, code: str, locale: str | None = None) -> Curre
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
             [("currency", chosen.code), ("locale", chosen.locale)],
         )
+        for table in ("bills", "obligations"):
+            conn.execute(f"UPDATE {table} SET currency = ? WHERE currency IS NULL", (chosen.code,))
     return chosen
 
 
@@ -156,6 +173,23 @@ def choices(locale: str) -> list[tuple[str, str]]:
     """Every currency (code, name), named in `locale`, by name."""
     names = Locale.parse(locale).currencies
     return sorted(((c, names.get(c, c)) for c in list_currencies()), key=lambda item: item[1].lower())
+
+
+def picks(conn: sqlite3.Connection, main: Currency) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """What a bill's currency is picked from, as `choices`: the usual ones (the main one, US dollars and those
+    bills or obligations are in), then the others in use somewhere today."""
+    used = conn.execute("SELECT currency FROM bills UNION SELECT currency FROM obligations ORDER BY 1").fetchall()
+    usual = list(dict.fromkeys([main.code, "USD", *(row[0] for row in used if row[0])]))
+    every = choices(main.locale)
+    names = dict(every)
+    return [(c, names[c]) for c in usual], [(c, name) for c, name in every if c in _in_use() and c not in usual]
+
+
+@cache
+def _in_use() -> frozenset[str]:
+    """Every currency that's legal tender in some region now."""
+    regions = get_global("territory_currencies").values()
+    return frozenset(entry[0] for history in regions for entry in history if _uses(history, entry[0]))
 
 
 def locale_for(code: str) -> str:

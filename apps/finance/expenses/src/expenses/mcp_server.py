@@ -18,13 +18,16 @@ from pydantic import Field
 
 from . import currency, db, recurring, service
 from . import today as today_list
-from .service import UNSET
+from .errors import ExpensesError
 
 INSTRUCTIONS = """\
-Tracks expenses, all in one currency: the one of the user's country unless
-they chose another. month_summary says which (currency and locale) and
-amounts are plain numbers in it. If it says none is known, ask the user and
-call set_currency.
+Tracks expenses. Each bill and obligation is in one currency: the main one
+unless it says otherwise. The main one is that of the user's country unless
+they chose another; month_summary says which (currency and locale). If it
+says none is known, ask the user and call set_currency. Amounts are plain
+numbers; totals are a sum per currency, like {"ARS": 1200000, "USD": 350},
+never converted or added together. A card statement in pesos and dollars is
+two bills, one in each.
 
 - Assets are things owned that generate expenses: houses, cars (kind house,
   car or other). Ids are slugs, e.g. "boni".
@@ -54,9 +57,10 @@ def _db() -> Iterator[sqlite3.Connection]:
     Service errors reach the model as tool errors it can act on."""
     conn = db.connect()
     try:
+        currency.ensure(conn)  # Before anything is added, which would have none.
         recurring.generate(conn)
         yield conn
-    except service.ExpensesError as e:
+    except ExpensesError as e:
         raise ToolError(f"{type(e).__name__}: {e}") from None
     finally:
         conn.close()
@@ -106,7 +110,8 @@ def badge(
 @mcp.tool(annotations=READ_ONLY)
 def month_summary() -> dict:
     """This month's bills plus unpaid ones from earlier months, with totals
-    overall, by category and by asset."""
+    overall, by category and by asset, each a sum per currency. `currency` is
+    the main one; each bill has its own."""
     with _db() as conn:
         bills = service.month_bills(conn)
         chosen = currency.ensure(conn)
@@ -131,8 +136,8 @@ def set_currency(
         str | None, Field(description="How numbers are written, like es_AR or en_US; absent keeps the current one")
     ] = None,
 ) -> dict:
-    """Choose the one currency every amount is in. Changing it relabels
-    existing amounts; nothing is converted."""
+    """Choose the main currency, which new bills and obligations are in unless
+    they say otherwise. The existing ones keep theirs; nothing is converted."""
     with _db() as conn:
         return _currency(currency.set(conn, currency_code, locale))
 
@@ -237,6 +242,7 @@ def add_obligation(
     expected_amount: Annotated[
         float | None, Field(description="Fixed amount; omit to estimate from the last bill")
     ] = None,
+    currency: Annotated[str | None, Field(description="ISO 4217, like USD, its bills' too; omit for the main one")] = None,
     notes: str = "",
     metadata: Annotated[
         dict[str, str] | None, Field(description='e.g. {"client_number": "0012345"}')
@@ -256,6 +262,7 @@ def add_obligation(
                 every_months=every_months,
                 anchor_month=anchor_month,
                 expected_amount=expected_amount,
+                currency=currency,
             )
         )
 
@@ -270,6 +277,7 @@ def update_obligation(
     every_months: int | None = None,
     anchor_month: int | None = None,
     expected_amount: float | None = None,
+    currency: Annotated[str | None, Field(description="ISO 4217; pending bills made ahead follow it, the others keep theirs")] = None,
     notes: str | None = None,
     metadata: Annotated[
         dict[str, str] | None, Field(description="Replaces the stored object whole")
@@ -294,6 +302,7 @@ def update_obligation(
             every_months=every_months,
             anchor_month=anchor_month,
             expected_amount=expected_amount,
+            currency=currency,
             notes=notes,
             metadata=metadata,
         )
@@ -345,6 +354,7 @@ def add_bill(
         str | None,
         Field(description="YYYY-MM billing month, obligation bills only. Defaults to due_date's"),
     ] = None,
+    currency: Annotated[str | None, Field(description="ISO 4217, like USD; omit for the obligation's (it can't differ), or the main one for a one-off")] = None,
     provider: str = "",
     notes: str = "",
 ) -> dict:
@@ -360,6 +370,7 @@ def add_bill(
                 category=category,
                 period=period,
                 provider=provider,
+                currency=currency,
                 notes=notes,
             )
         )
@@ -375,6 +386,7 @@ def update_bill(
     asset_id: str | None = None,
     category: str | None = None,
     period: str | None = None,
+    currency: Annotated[str | None, Field(description="ISO 4217; an obligation's bill can only take the obligation's")] = None,
     provider: str | None = None,
     notes: str | None = None,
     clear: Annotated[
@@ -398,6 +410,7 @@ def update_bill(
             category=category,
             period=period,
             provider=provider,
+            currency=currency,
             notes=notes,
         )
         return asdict(service.update_bill(conn, id, **changes))

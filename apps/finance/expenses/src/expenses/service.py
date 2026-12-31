@@ -12,10 +12,13 @@ import math
 import re
 import sqlite3
 import unicodedata
+from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
+from . import currency as currencies
 from . import recurring, repo
+from .errors import Conflict, NotFound, ValidationError
 from .models import Asset, Bill, Obligation
 
 UNSET: Any = object()
@@ -24,21 +27,10 @@ ASSET_KINDS = ("house", "car", "other")
 EVERY_MONTHS = (1, 2, 3, 6, 12)
 STATUSES = ("pending", "paid")
 
-
-class ExpensesError(Exception):
-    pass
-
-
-class ValidationError(ExpensesError):
-    pass
-
-
-class NotFound(ExpensesError):
-    pass
-
-
-class Conflict(ExpensesError):
-    pass
+# An amount per currency code, like {"ARS": 1200000, "USD": 350}: never added together.
+Sums = dict[str, float]
+# The code in Sums of bills from before any currency is known.
+NO_CURRENCY = "(none)"
 
 
 # --- Input checks ---
@@ -150,6 +142,28 @@ def _category(conn: sqlite3.Connection, name: str) -> str:
         raise ValidationError("category must not be empty")
     repo.insert_category(conn, name)
     return name
+
+
+def _currency(code: str) -> str:
+    code = code.strip().upper()
+    if not currencies.known(code):
+        raise ValidationError(f"{code!r} isn't an ISO 4217 currency code, like ARS, USD or EUR")
+    return code
+
+
+def _main_currency(conn: sqlite3.Connection) -> str | None:
+    """What a bill or obligation is in unless it says otherwise."""
+    main = currencies.get(conn)
+    return main.code if main else None
+
+
+def _match_currency(ob: Obligation, currency: str | None) -> None:
+    """An obligation is in one currency, its bills' too: a statement in two is two bills."""
+    if currency != ob.currency:
+        raise ValidationError(
+            f"obligation {ob.id} ({ob.name}) is in {ob.currency or 'no currency yet'}, not {currency}: use an"
+            f" obligation in {currency}, or make it a one-off bill"
+        )
 
 
 def _match_obligation(ob: Obligation, asset_id: str | None, category: str | None) -> None:
@@ -294,16 +308,18 @@ def add_obligation(
     every_months: int = 1,
     anchor_month: int | None = None,
     expected_amount: float | None = None,
+    currency: str | None = None,
     today: date | None = None,
 ) -> Obligation:
     """With a `due_day`, any bill the obligation makes due is created right
-    away."""
+    away. Its bills are in its `currency`, the main one when absent."""
     name = _required(name, "name")
     if due_day is not None:
         _int_in(due_day, 1, 31, "due_day")
     anchor_month = _schedule(every_months, anchor_month)
     if expected_amount is not None:
         expected_amount = _amount(expected_amount)
+    currency = _main_currency(conn) if currency is None else _currency(currency)
     with conn:
         if asset_id is not None:
             asset_id = _asset_id(conn, asset_id)
@@ -320,6 +336,7 @@ def add_obligation(
             every_months=every_months,
             anchor_month=anchor_month,
             expected_amount=expected_amount,
+            currency=currency,
         )
         if due_day is not None:
             recurring._generate(conn, today or date.today())
@@ -339,12 +356,14 @@ def update_obligation(
     every_months: int = UNSET,
     anchor_month: int | None = UNSET,
     expected_amount: float | None = UNSET,
+    currency: str = UNSET,
     today: date | None = None,
 ) -> Obligation:
     """`due_day=None` stops it repeating. `expected_amount=None` goes back to
     estimating from the last bill. `metadata` replaces the stored object.
     `asset_id=None` makes it of no asset; its bills follow it to the new asset.
-    Pending bills made ahead of time follow a new due day or fixed amount."""
+    Pending bills made ahead of time follow a new due day, fixed amount or
+    currency; the other bills keep the currency they were in."""
     cur = get_obligation(conn, id)
     fields: dict[str, Any] = {}
     if asset_id is not UNSET:
@@ -364,6 +383,8 @@ def update_obligation(
         fields["due_day"] = None if due_day is None else _int_in(due_day, 1, 31, "due_day")
     if expected_amount is not UNSET:
         fields["expected_amount"] = None if expected_amount is None else _amount(expected_amount)
+    if currency is not UNSET:
+        fields["currency"] = _currency(currency)
     if every_months is not UNSET or anchor_month is not UNSET:
         every = cur.every_months if every_months is UNSET else every_months
         anchor = cur.anchor_month if anchor_month is UNSET else anchor_month
@@ -380,13 +401,17 @@ def update_obligation(
 
 
 def _reschedule_bills(conn: sqlite3.Connection, before: Obligation, fields: dict[str, Any], today: date) -> None:
-    """Pending bills from this month on take a new due day or fixed amount,
-    where they still have the schedule's: the old due date, an estimate or
-    the old fixed amount. A date or amount the user gave stays."""
+    """Pending bills from this month on take a new due day, fixed amount or
+    currency, where they still have the schedule's: the old due date, an
+    estimate or the old fixed amount. A date or amount the user gave stays,
+    an amount with its currency."""
     new_day = fields.get("due_day")
     day_changed = new_day is not None and before.due_day is not None and new_day != before.due_day
     amount_changed = "expected_amount" in fields and fields["expected_amount"] != before.expected_amount
-    if not (day_changed or amount_changed):
+    expected = fields.get("expected_amount", before.expected_amount)
+    currency = fields.get("currency", before.currency)
+    currency_changed = currency != before.currency
+    if not (day_changed or amount_changed or currency_changed):
         return
     for b in repo.list_bills(conn, status="pending"):
         if b.obligation_id != before.id or b.period < recurring.period_of(today):
@@ -395,9 +420,14 @@ def _reschedule_bills(conn: sqlite3.Connection, before: Obligation, fields: dict
         year, month = int(b.period[:4]), int(b.period[5:])
         if day_changed and b.due_date == recurring.due_date_in(year, month, before.due_day).isoformat():
             changes["due_date"] = recurring.due_date_in(year, month, new_day).isoformat()
-        if amount_changed and (b.estimated or b.amount == before.expected_amount):
-            expected = fields["expected_amount"]
+        scheduled = b.currency == before.currency and (b.estimated or b.amount == before.expected_amount)
+        if (amount_changed or currency_changed) and scheduled:
             changes |= {"estimated": True} if expected is None else {"amount": expected, "estimated": False}
+            if currency_changed:
+                changes["currency"] = currency
+                if expected is None:
+                    # An amount in the old currency says nothing about the new one.
+                    changes["amount"] = repo.last_confirmed_amount(conn, before.id, b.period, currency) or 0.0
         repo.update_bill(conn, b.id, changes)
 
 
@@ -444,22 +474,32 @@ def month_bills(
 
 def totals(bills: list[Bill]) -> dict[str, Any]:
     """Total, paid and pending amounts, plus totals by category and by asset
-    ("(none)" for bills without one)."""
-    by_category: dict[str, float] = {}
-    by_asset: dict[str, float] = {}
+    ("(none)" for bills without one). Each is a sum per currency, never one of
+    several: {"ARS": 1200000, "USD": 350}. The first three have every currency
+    of the bills, also with 0."""
+    by_category: dict[str, list[Bill]] = {}
+    by_asset: dict[str, list[Bill]] = {}
     for b in bills:
-        by_category[b.category] = by_category.get(b.category, 0) + b.amount
-        asset = b.asset_id or "(none)"
-        by_asset[asset] = by_asset.get(asset, 0) + b.amount
-    total = sum(b.amount for b in bills)
-    paid = sum(b.amount for b in bills if b.status == "paid")
+        by_category.setdefault(b.category, []).append(b)
+        by_asset.setdefault(b.asset_id or "(none)", []).append(b)
+    total = sums(bills)
+    paid = dict.fromkeys(total, 0.0) | sums(b for b in bills if b.status == "paid")
     return {
-        "total": round(total, 2),
-        "paid": round(paid, 2),
-        "pending": round(total - paid, 2),
-        "by_category": {k: round(v, 2) for k, v in sorted(by_category.items())},
-        "by_asset": {k: round(v, 2) for k, v in sorted(by_asset.items())},
+        "total": total,
+        "paid": paid,
+        "pending": {code: round(amount - paid[code], 2) for code, amount in total.items()},
+        "by_category": {k: sums(v) for k, v in sorted(by_category.items())},
+        "by_asset": {k: sums(v) for k, v in sorted(by_asset.items())},
     }
+
+
+def sums(bills: Iterable[Bill]) -> Sums:
+    """What the bills add up to in each currency they're in, by code."""
+    found: Sums = {}
+    for b in bills:
+        code = b.currency or NO_CURRENCY
+        found[code] = found.get(code, 0.0) + b.amount
+    return {code: round(amount, 2) for code, amount in sorted(found.items())}
 
 
 def get_bill(conn: sqlite3.Connection, id: int) -> Bill:
@@ -480,6 +520,7 @@ def add_bill(
     period: str | None = None,
     provider: str = "",
     notes: str = "",
+    currency: str | None = None,
 ) -> Bill:
     """Create a bill.
 
@@ -489,8 +530,13 @@ def add_bill(
     ahead of time), that bill is updated instead: this is the real bill
     arriving, so the amount stops being an estimate.
 
-    Without one, `category` is required and `asset_id` is optional."""
+    Without one, `category` is required and `asset_id` is optional.
+
+    `currency` is the obligation's, which it can't differ from, or the main
+    one for a one-off, when absent."""
     amount = _amount(amount)
+    if currency is not None:
+        currency = _currency(currency)
     due_date = _date(due_date)
     provider, notes = provider.strip(), notes.strip()
 
@@ -503,6 +549,7 @@ def add_bill(
             id = repo.insert_bill(
                 conn,
                 amount=amount,
+                currency=currency or _main_currency(conn),
                 due_date=due_date,
                 asset_id=None if asset_id is None else _asset_id(conn, asset_id),
                 category=_category(conn, category),
@@ -513,12 +560,15 @@ def add_bill(
 
         ob = _obligation(conn, obligation_id)
         _match_obligation(ob, asset_id, category)
+        if currency is not None:
+            _match_currency(ob, currency)
         period = _period(period) if period is not None else due_date[:7]
         existing = repo.find_period_bill(conn, ob.id, period)
         if existing is None:
             id = repo.insert_bill(
                 conn,
                 amount=amount,
+                currency=ob.currency,
                 due_date=due_date,
                 obligation_id=ob.id,
                 period=period,
@@ -527,7 +577,12 @@ def add_bill(
             )
             return get_bill(conn, id)
 
-        fields: dict[str, Any] = {"amount": amount, "due_date": due_date, "estimated": False}
+        fields: dict[str, Any] = {
+            "amount": amount,
+            "currency": ob.currency,
+            "due_date": due_date,
+            "estimated": False,
+        }
         # Blank text fields keep what the bill already has.
         if provider:
             fields["provider"] = provider
@@ -550,6 +605,7 @@ def update_bill(
     due_date: str = UNSET,
     status: str = UNSET,
     notes: str = UNSET,
+    currency: str = UNSET,
 ) -> Bill:
     """Partial update. `obligation_id=None` turns the bill into a one-off,
     keeping the asset and category it had through the obligation.
@@ -557,9 +613,14 @@ def update_bill(
     A changed amount is a real one, so it clears `estimated`. Moving to
     "paid" stamps `paid_at`, moving back to "pending" clears it. Moving the
     due date keeps the period, so a bill due a day into the next month stays
-    in its own month."""
+    in its own month.
+
+    An obligation's bill can only change to the obligation's currency, but
+    keeps the one it was in when the obligation's changed after it."""
     cur = get_bill(conn, id)
     fields: dict[str, Any] = {}
+    if currency is not UNSET:
+        fields["currency"] = _currency(currency)
     if due_date is not UNSET:
         fields["due_date"] = _date(due_date)
     if amount is not UNSET:
@@ -586,6 +647,9 @@ def update_bill(
                 None if asset_id is UNSET else asset_id,
                 None if category is UNSET else category,
             )
+            final_currency = fields.get("currency", cur.currency)
+            if final_obligation != cur.obligation_id or final_currency != cur.currency:
+                _match_currency(ob, final_currency)
             if period is not UNSET and period is not None:
                 final_period = _period(period)
             else:

@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from expenses import db, repo, service
+from expenses import currency, db, repo, service
 from expenses.service import Conflict, NotFound, ValidationError
 
 TODAY = date(2026, 10, 1)
@@ -269,3 +269,89 @@ def test_the_database_path_is_required(monkeypatch):
     monkeypatch.delenv("EXPENSES_DB", raising=False)
     with pytest.raises(db.MissingDatabaseError):
         db.connect()
+
+
+# --- Currencies ---
+
+
+@pytest.fixture
+def pesos(conn):
+    currency.set(conn, "ARS")
+
+
+def test_a_bill_is_in_the_main_currency_or_the_one_given(conn, pesos):
+    assert service.add_bill(conn, 10, "2026-10-01", category="tax").currency == "ARS"
+    dollars = service.add_bill(conn, 10, "2026-10-01", category="tax", currency=" usd ")
+    assert dollars.currency == "USD"
+    assert service.update_bill(conn, dollars.id, currency="EUR").currency == "EUR"
+    assert service.update_bill(conn, dollars.id, amount=5).currency == "EUR"
+    with pytest.raises(ValidationError, match="ISO 4217"):
+        service.add_bill(conn, 10, "2026-10-01", category="tax", currency="PESOS")
+
+
+def test_an_obligations_bills_are_in_its_currency(conn, pesos):
+    visa = ob(conn, "Visa USD", due_day=10, expected_amount=350, currency="USD")
+    assert repo.find_period_bill(conn, visa.id, "2026-10").currency == "USD"
+    with pytest.raises(ValidationError, match="is in USD, not ARS"):
+        service.add_bill(conn, 9000, "2026-10-10", obligation_id=visa.id, currency="ARS")
+    assert repo.find_period_bill(conn, visa.id, "2026-10").amount == 350
+    assert service.add_bill(conn, 400, "2026-11-10", obligation_id=visa.id).currency == "USD"
+    # A bill in pesos can't become its bill without becoming one in dollars.
+    one_off = service.add_bill(conn, 5, "2026-12-10", category="tax")
+    with pytest.raises(ValidationError, match="is in USD, not ARS"):
+        service.update_bill(conn, one_off.id, obligation_id=visa.id)
+    assert service.update_bill(conn, one_off.id, obligation_id=visa.id, currency="USD").currency == "USD"
+
+
+def test_bills_made_ahead_follow_a_new_currency_and_the_others_keep_theirs(conn, pesos):
+    visa = ob(conn, "Visa", due_day=10)
+    paid = service.add_bill(conn, 90_000, "2026-09-10", obligation_id=visa.id)
+    service.update_obligation(conn, visa.id, name="Visa", today=TODAY)
+    assert repo.find_period_bill(conn, visa.id, "2026-10").amount == 90_000
+
+    service.update_obligation(conn, visa.id, currency="USD", today=TODAY)
+    ahead = repo.find_period_bill(conn, visa.id, "2026-10")
+    # Not US$ 90.000: what it cost in pesos is no estimate.
+    assert (ahead.currency, ahead.amount, ahead.estimated) == ("USD", 0, True)
+    assert service.get_bill(conn, paid.id).currency == "ARS"
+    # The old one can still be edited in its own currency.
+    assert service.update_bill(conn, paid.id, currency="ARS", notes="x").notes == "x"
+
+    service.update_obligation(conn, visa.id, expected_amount=300, currency="EUR", today=TODAY)
+    ahead = repo.find_period_bill(conn, visa.id, "2026-10")
+    assert (ahead.currency, ahead.amount, ahead.estimated) == ("EUR", 300, False)
+
+
+def test_totals_are_a_sum_per_currency(conn, pesos):
+    service.add_bill(conn, 1000, "2026-10-01", category="tax", asset_id="h")
+    dollars = service.add_bill(conn, 350, "2026-10-01", category="tax", currency="USD")
+    service.update_bill(conn, dollars.id, status="paid")
+    found = service.totals(service.list_bills(conn))
+    assert found == {
+        "total": {"ARS": 1000, "USD": 350},
+        "paid": {"ARS": 0, "USD": 350},
+        "pending": {"ARS": 1000, "USD": 0},
+        "by_category": {"tax": {"ARS": 1000, "USD": 350}},
+        "by_asset": {"(none)": {"USD": 350}, "h": {"ARS": 1000}},
+    }
+
+
+def test_a_database_from_before_currencies_is_all_in_the_main_one(tmp_path):
+    path = str(tmp_path / "old.db")
+    conn = db.connect(path)
+    currency.set(conn, "ARS")
+    luz = service.add_obligation(conn, "Luz", "utilities")
+    service.add_bill(conn, 100, "2026-09-10", obligation_id=luz.id)
+    service.add_bill(conn, 7, "2026-09-10", category="tax")
+    conn.executescript(
+        "DROP VIEW bills_v; ALTER TABLE bills DROP COLUMN currency; ALTER TABLE obligations DROP COLUMN currency;"
+        # The view it had, which names no currency.
+        "CREATE VIEW bills_v AS SELECT id, amount FROM bills;"
+    )
+    conn.close()
+
+    for _ in range(2):  # Opened again, nothing changes.
+        conn = db.connect(path)
+        assert [(b.amount, b.currency) for b in service.list_bills(conn)] == [(100, "ARS"), (7, "ARS")]
+        assert service.get_obligation(conn, luz.id).currency == "ARS"
+        conn.close()

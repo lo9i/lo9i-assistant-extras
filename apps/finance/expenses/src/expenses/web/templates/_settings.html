@@ -3,10 +3,10 @@
   <lo9i-cards key="settings">
   <lo9i-card name="currency" heading="Currency and format" columns="half">
   {% if first %}
-  <p>Pick the currency everything is in. There's one currency for all assets, obligations and bills.</p>
+  <p>Pick your main currency. Bills and obligations are in it unless you pick another on them.</p>
   {% endif %}
   <form class="stack" hx-post="settings" hx-target="#settings" hx-swap="outerHTML">
-    <label>Currency
+    <label>Main currency
       <select name="currency" hx-get="settings/formats" hx-target="#locale-field" hx-swap="outerHTML">
         {% for code, name in choices %}
         <option value="{{ code }}" {{ 'selected' if code == chosen.code }}>{{ name }} ({{ code }})</option>
@@ -14,7 +14,7 @@
       </select>
     </label>
     {% include "_locale_field.html" %}
-    {% if has_bills %}<p class="muted small">Changing the currency relabels every amount; nothing is converted.</p>{% endif %}
+    {% if has_bills %}<p class="muted small">Bills and obligations you already have keep their currency; new ones start in this one. Nothing is converted.</p>{% endif %}
     <div class="actions">
       <button class="primary">Save</button>
       {% if saved %}<span class="muted small">Saved: amounts look like {{ 45230.5 | money }}. <a href="./">Back to bills</a></span>{% endif %}

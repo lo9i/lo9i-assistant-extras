@@ -17,14 +17,14 @@
 {% if not g.asset %}series-none{% else %}series-{{ i % 8 + 1 }}{% if i >= 8 %} again{% endif %}{% endif %}
 {%- endmacro %}
 
-{# The months' totals (reports.Month) as a line, with a dot each. #}
-{% macro line_chart(c, months) -%}
+{# The months' totals (reports.Month) in a currency as a line, with a dot each. #}
+{% macro line_chart(c, months, code, suffix) -%}
 <div class="chart line-chart">
   <div class="plot">
   <svg height="{{ c.base + 28 }}" role="img" aria-label="Monthly spending, last {{ months | length }} months">
     {% for amount, y in c.ticks %}
     <line class="grid-line{% if not amount %} base{% endif %}" x1="0" x2="100%" y1="{{ y }}" y2="{{ y }}"/>
-    <text class="tick" x="-8" y="{{ y + 4 }}">{{ amount | money_compact }}</text>
+    <text class="tick" x="-8" y="{{ y + 4 }}">{{ amount | money_compact(code) }}</text>
     {% endfor %}
     {% for m in c.marks[1:] %}
     {% set before = c.marks[loop.index0] %}
@@ -40,12 +40,12 @@
     {% set m = c.marks[loop.index0] %}
     {# Under a dot near the top, so it stays in the card. #}
     {% set below = m.y < 80 %}
-    <div class="zone" id="spent-{{ month.month }}" tabindex="-1">
+    <div class="zone" id="spent{{ suffix }}-{{ month.month }}" tabindex="-1">
       <span class="zone-dot" style="left: {{ m.center }}%; top: {{ m.y }}px"></span>
       {% call tip(m, m.y + 12 if below else m.y - 12, below) %}
       <div class="muted">{{ month.month | month_short }}</div>
-      <strong>{{ month.total | money }}</strong>
-      <div class="muted">{{ month.change | money_change }} ({% if month.ratio is none %}—{% else %}{{ month.ratio | percent_change }}{% endif %}) vs previous</div>
+      <strong>{{ month.total | money(code) }}</strong>
+      <div class="muted">{{ month.change | money_change(code) }} ({% if month.ratio is none %}—{% else %}{{ month.ratio | percent_change }}{% endif %}) vs previous</div>
       {% endcall %}
     </div>
     {% endfor %}
@@ -56,7 +56,7 @@
 
 {# A bar per group (reports.Group) in each of `months`, side by side, in the groups' colors, which the legend names.
    Where they don't fit, the plot scrolls beside its amounts, and the tips stay at the card's top (app.css). #}
-{% macro grouped_chart(c, months, groups) -%}
+{% macro grouped_chart(c, months, groups, code) -%}
 <ul class="legend">
   {% for g in groups %}<li><span class="swatch {{ series(g, loop.index0) }}"></span>{{ g.asset.name if g.asset else "General" }}</li>{% endfor %}
 </ul>
@@ -64,7 +64,7 @@
   <svg class="axis" height="{{ c.base + 28 }}" aria-hidden="true">
     {% for amount, y in c.ticks %}
     <line class="grid-line{% if not amount %} base{% endif %}" x1="64" x2="100%" y1="{{ y }}" y2="{{ y }}"/>
-    <text class="tick" x="56" y="{{ y + 4 }}">{{ amount | money_compact }}</text>
+    <text class="tick" x="56" y="{{ y + 4 }}">{{ amount | money_compact(code) }}</text>
     {% endfor %}
   </svg>
   <div class="scroll">
@@ -89,7 +89,7 @@
     <div class="zone" tabindex="-1">
       {% call tip(m, m.y + 8 if below else m.y - 8, below) %}
       <div class="muted"><span class="swatch {{ series(g, loop.index0) }}"></span>{{ g.asset.name if g.asset else "General" }} · {{ month | month_short }}</div>
-      <strong>{{ m.value | money }}</strong>
+      <strong>{{ m.value | money(code) }}</strong>
       {% endcall %}
     </div>
     {% endfor %}

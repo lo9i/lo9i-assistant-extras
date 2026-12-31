@@ -40,6 +40,8 @@ class Obligation:
     anchor_month: int | None
     # Fixed amount (e.g. rent). Unset = estimate from the last bill.
     expected_amount: float | None
+    # ISO 4217, for its amount and its bills. None only while no main currency is known.
+    currency: str | None
     created_at: str
 
     @classmethod
@@ -60,6 +62,8 @@ class Bill:
     estimated: bool
     provider: str
     amount: float
+    # ISO 4217. None only while no main currency is known.
+    currency: str | None
     # YYYY-MM-DD.
     due_date: str
     # "pending" or "paid".

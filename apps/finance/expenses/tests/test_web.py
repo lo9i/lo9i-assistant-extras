@@ -392,3 +392,65 @@ def test_every_card_is_its_grids_own_with_a_title(client):
     assert grids == ["assets"] and "boni" in found
     grids, found = cards("/reports")
     assert grids == ["reports"] and found[:2] == ["monthly", "by-asset"]
+
+
+def test_a_bill_in_dollars_is_added_apart_from_the_pesos(client, path):
+    page = client.get("/").text
+    form = page.split('id="add-bill"')[1].split("</form>")[0]
+    # The two usual ones first, pesos picked.
+    options = re.findall(r'<option value="([A-Z]{3})" (selected)?', form.split('name="currency"')[1])
+    assert options[:2] == [("ARS", "selected"), ("USD", "")] and sum(1 for _, s in options if s) == 1
+
+    client.post("/bills", headers=HX, data={"amount": "1.200.000", "due_date": "2026-10-10", "category": "card", "currency": "ARS"})
+    html = client.post("/bills", headers=HX, data={"amount": "350", "due_date": "2026-10-10", "category": "card", "currency": "USD"}).text
+    assert [b.currency for b in bills(path)] == ["ARS", "USD"]
+    both = "$1.200.000,00 · US$350,00"
+    # In the totals (all and pending), the month's and the card's.
+    assert html.count(both) == 4
+    assert "US$350,00" in html.split('id="bill-2"')[1]
+
+    edit = client.get("/bills/2/edit", headers=HX).text
+    assert '<option value="USD" selected>' in edit and '<option value="ARS" selected>' not in edit.split('name="currency"')[1]
+    client.post("/bills/1/status", headers=HX, data={"status": "paid"})
+    html = client.get("/?f_scope=all&f_status=").text
+    assert '<dd class="ok">$1.200.000,00</dd>' in html and '<dd class="warn">US$350,00</dd>' in html
+
+
+def test_an_obligation_in_dollars(client, path):
+    html = client.post(
+        "/obligations",
+        headers=HX,
+        data={"asset_id": "none", "name": "Visa USD", "category": "card", "expected_amount": "350", "currency": "USD"},
+    ).text
+    assert "fixed US$350,00" in html
+    assert 'data-currency="USD"' in client.get("/").text  # Picking it on a bill picks its currency.
+    assert '<option value="USD" selected>' in client.get("/obligations/2/edit", headers=HX).text
+    r = client.post("/bills", headers=HX, data={"obligation_id": "2", "amount": "9", "due_date": "2026-10-10", "currency": "ARS"})
+    assert r.headers["HX-Retarget"] == "#add-bill" and "is in USD, not ARS" in r.text
+    client.post("/obligations/2", headers=HX, data={"name": "Visa USD", "category": "card", "currency": "EUR"})
+    conn = db.connect(path)
+    assert service.get_obligation(conn, 2).currency == "EUR"
+    conn.close()
+
+
+def test_reports_have_charts_per_currency(client):
+    assert "Monthly spending (" not in client.get("/reports").text  # One currency: nothing to tell apart.
+    today = date.today().replace(day=15).isoformat()
+    for code, amount in (("ARS", "1000"), ("USD", "350")):
+        client.post("/bills", headers=HX, data={"amount": amount, "due_date": today, "category": "card", "currency": code})
+    html = client.get("/reports").text
+    names = re.findall(r'<lo9i-card class="chart-card"[^>]*name="([\w-]+)"', html)
+    assert names == ["monthly", "by-asset", "monthly-USD", "by-asset-USD"]
+    ids = re.findall(r' id="([^"]+)"', html)
+    assert len(ids) == len(set(ids))
+    pesos, dollars = html.split('name="monthly"')[1].split('id="report-')[0].split('name="monthly-USD"')
+    assert "$1.000,00" in pesos and "US$" not in pesos
+    assert "US$350,00" in dollars and "1.000,00" not in dollars
+    general = html.split('id="report-none"')[1]
+    assert general.count("$1.000,00 · US$350,00") == 3  # The card's, its one-off bills', and their month's.
+
+
+def test_a_card_of_unpaid_bills_with_no_amount_yet_isnt_paid(client):
+    client.post("/bills", headers=HX, data={"amount": "0", "due_date": "2026-10-10", "category": "tax"})
+    card = client.get("/").text.split('class="card-total"')[1].split("</div>")[0]
+    assert "pending" in card and "paid" not in card

@@ -1,22 +1,25 @@
 {% from "_macros.html" import schedule %}
 {% from "_charts.html" import grouped_chart, line_chart with context %}
 <section id="reports">
-  {# The charts, then a card per asset, as on the Assets page: its total, and its obligations' months on expand. The user
+  {# The charts, two per currency, then a card per asset, as on the Assets page: its total, and its obligations' months on expand. The user
      moves, resizes and collapses them (lo9i's docs/page-cards.md). #}
   <lo9i-cards class="asset-cards" key="reports">
-  <lo9i-card class="chart-card" name="monthly" columns="full" heading="Monthly spending">
-    <span slot="actions" class="card-total"><strong>{{ total | money }}</strong><span class="muted small">12 months</span></span>
-    {{ line_chart(line, monthly) }}
+  {% for c in charts %}
+  {% set in_currency = " (" ~ c.code ~ ")" if charts | length > 1 else "" %}
+  <lo9i-card class="chart-card" name="monthly{{ c.suffix }}" columns="full" heading="Monthly spending{{ in_currency }}">
+    <span slot="actions" class="card-total"><strong>{{ c.total | money(c.code) }}</strong><span class="muted small">12 months</span></span>
+    {{ line_chart(c.line, c.monthly, c.code, c.suffix) }}
     <p class="muted small">Each bill counts in the month it's for, paid or not; estimated amounts included.</p>
   </lo9i-card>
-  <lo9i-card class="chart-card" id="by-asset" name="by-asset" columns="full" heading="By asset">
-    {{ grouped_chart(bars, monthly | map(attribute="month") | list, groups) }}
+  <lo9i-card class="chart-card" id="by-asset{{ c.suffix }}" name="by-asset{{ c.suffix }}" columns="full" heading="By asset{{ in_currency }}">
+    {{ grouped_chart(c.bars, c.monthly | map(attribute="month") | list, groups, c.code) }}
   </lo9i-card>
+  {% endfor %}
   {% for g in groups %}
   <lo9i-card flush class="group" id="report-{{ g.asset.id if g.asset else 'none' }}" name="{{ ('asset-' ~ (g.asset.id if g.asset else 'none'))[:64] }}" heading="{{ g.asset.name if g.asset else 'General' }}">
     {% if g.asset %}<span slot="title">{{ g.asset.name }} <span class="tag">{{ g.asset.kind }}</span></span>
     {% else %}<div slot="sub" class="muted small">Not tied to an asset</div>{% endif %}
-    <div slot="actions" class="card-total"><strong>{{ g.total | money }}</strong><span class="muted small">12 months</span></div>
+    <div slot="actions" class="card-total"><strong>{{ g.total | money_sums }}</strong><span class="muted small">12 months</span></div>
     {% if g.lines %}
     <details class="sub">
       <summary>Obligations</summary>
@@ -31,10 +34,10 @@
             <div class="title">One-off bills</div>
             {% endif %}
           </div>
-          <div class="amount">{{ l.total | money }}</div>
+          <div class="amount">{{ l.total | money_sums }}</div>
           {% if l.months %}
           <table class="report small muted">
-            {% for month, amount in l.months.items() %}<tr><td>{{ month | month_short }}</td><td class="num">{{ amount | money }}</td></tr>{% endfor %}
+            {% for month, amount in l.months.items() %}<tr><td>{{ month | month_short }}</td><td class="num">{{ amount | money_sums }}</td></tr>{% endfor %}
           </table>
           {% endif %}
         </div>

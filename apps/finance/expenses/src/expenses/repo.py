@@ -122,11 +122,12 @@ def insert_obligation(
     every_months: int,
     anchor_month: int | None,
     expected_amount: float | None,
+    currency: str | None,
 ) -> int:
     cur = conn.execute(
         "INSERT INTO obligations (asset_id, name, category, notes, metadata, due_day,"
-        " every_months, anchor_month, expected_amount, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " every_months, anchor_month, expected_amount, currency, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             asset_id,
             name,
@@ -137,6 +138,7 @@ def insert_obligation(
             every_months,
             anchor_month,
             expected_amount,
+            currency,
             now(),
         ),
     )
@@ -188,14 +190,14 @@ def find_period_bill(conn: sqlite3.Connection, obligation_id: int, period: str) 
 
 
 def last_confirmed_amount(
-    conn: sqlite3.Connection, obligation_id: int, before_period: str
+    conn: sqlite3.Connection, obligation_id: int, before_period: str, currency: str | None
 ) -> float | None:
-    """Amount of the obligation's latest non-estimated bill before a period."""
+    """Amount of the obligation's latest non-estimated bill in the currency before a period."""
     row = conn.execute(
         "SELECT amount FROM bills"
-        " WHERE obligation_id = ? AND estimated = 0 AND period < ?"
+        " WHERE obligation_id = ? AND estimated = 0 AND period < ? AND currency IS ?"
         " ORDER BY period DESC, id DESC LIMIT 1",
-        (obligation_id, before_period),
+        (obligation_id, before_period, currency),
     ).fetchone()
     return row[0] if row else None
 
@@ -205,6 +207,7 @@ def insert_bill(
     *,
     amount: float,
     due_date: str,
+    currency: str | None,
     obligation_id: int | None = None,
     asset_id: str | None = None,
     category: str | None = None,
@@ -216,8 +219,8 @@ def insert_bill(
     ts = now()
     cur = conn.execute(
         "INSERT INTO bills (obligation_id, asset_id, category, period, estimated, provider,"
-        " amount, due_date, notes, created_at, updated_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " amount, currency, due_date, notes, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             obligation_id,
             asset_id,
@@ -226,6 +229,7 @@ def insert_bill(
             estimated,
             provider,
             amount,
+            currency,
             due_date,
             notes,
             ts,

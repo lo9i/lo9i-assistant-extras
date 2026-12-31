@@ -70,7 +70,10 @@ def _item(
     assets: dict[str, str],
 ) -> dict[str, Any]:
     name = bill.provider or bill.category
-    amount = chosen.format(bill.amount) if chosen else f"{bill.amount:,.2f}"
+    if chosen:
+        amount = chosen.of(bill.currency).format(bill.amount)
+    else:
+        amount = " ".join(filter(None, [bill.currency, f"{bill.amount:,.2f}"]))
     overdue = bill.due_date < day.isoformat()
     subtitle = " · ".join(
         filter(

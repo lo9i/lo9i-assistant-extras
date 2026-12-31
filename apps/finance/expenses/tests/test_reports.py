@@ -2,11 +2,16 @@ from datetime import date
 
 import pytest
 
-from expenses import reports, service
+from expenses import currency, reports, service
 from expenses.currency import Currency
 from expenses.web.charts import chart
 
 TODAY = date(2026, 3, 15)
+
+
+@pytest.fixture(autouse=True)
+def pesos(conn):
+    currency.set(conn, "ARS")
 
 
 def add(conn, amount, due, **kw):
@@ -15,8 +20,8 @@ def add(conn, amount, due, **kw):
     return service.add_bill(conn, amount, due, **kw)
 
 
-def monthly(conn):
-    return {m.month: m for m in reports.monthly(service.list_bills(conn), TODAY)}
+def monthly(conn, code="ARS"):
+    return {m.month: m for m in reports.monthly(service.list_bills(conn), TODAY, code)}
 
 
 def groups(conn):
@@ -53,7 +58,7 @@ def test_an_obligations_bill_counts_in_its_period_not_its_due_month(conn):
     luz = service.add_obligation(conn, "Luz", "utilities", asset_id="h")
     add(conn, 100, "2026-02-01", obligation_id=luz.id, period="2026-01")
     assert monthly(conn)["2026-01"].total == 100 and monthly(conn)["2026-02"].total == 0
-    assert groups(conn)[0].months["2026-01"] == 100
+    assert groups(conn)[0].months["2026-01"] == {"ARS": 100}
 
 
 def test_by_asset_with_its_obligations_and_one_off_bills(conn):
@@ -67,14 +72,14 @@ def test_by_asset_with_its_obligations_and_one_off_bills(conn):
     add(conn, 999, "2026-04-12", asset_id="h")  # After them.
 
     house, general = groups(conn)
-    assert (house.asset.name, house.total, len(house.months)) == ("House", 250, 12)
-    assert (house.months["2026-01"], house.months["2026-02"], house.months["2026-03"]) == (100, 150, 0)
+    assert (house.asset.name, house.total, len(house.months)) == ("House", {"ARS": 250}, 12)
+    assert (house.months["2026-01"], house.months["2026-02"], house.months["2026-03"]) == ({"ARS": 100}, {"ARS": 150}, {})
     lines = {line.obligation.name if line.obligation else None: line for line in house.lines}
-    assert lines["Luz"].months == {"2026-02": 120, "2026-01": 100} and lines["Luz"].total == 220
-    assert (lines["Gas"].months, lines["Gas"].total, lines[None].total) == ({}, 0, 30)
-    assert (general.asset, general.total) == (None, 7)
+    assert lines["Luz"].months == {"2026-02": {"ARS": 120}, "2026-01": {"ARS": 100}} and lines["Luz"].total == {"ARS": 220}
+    assert (lines["Gas"].months, lines["Gas"].total, lines[None].total) == ({}, {}, {"ARS": 30})
+    assert (general.asset, general.total) == (None, {"ARS": 7})
     # The two reports agree.
-    assert sum(m.total for m in monthly(conn).values()) == house.total + general.total
+    assert sum(m.total for m in monthly(conn).values()) == house.total["ARS"] + general.total["ARS"]
 
 
 def test_changes_are_written_with_their_sign_in_the_locale():
@@ -111,3 +116,15 @@ def test_the_axis_reaches_the_highest_amount(highest):
 def test_a_chart_of_nothing_spent_is_flat():
     c = chart([0.0] * 12, top=10, base=110)
     assert {m.y for m in c.marks} == {110} and c.ticks == [(0, 110)]
+
+
+def test_each_currency_is_reported_apart(conn):
+    add(conn, 1000, "2026-02-10", asset_id="h")
+    add(conn, 20, "2026-02-10", asset_id="h", currency="USD")
+    add(conn, 30, "2026-03-10", asset_id="h", currency="USD")
+    add(conn, 9, "2025-01-10", currency="EUR")  # Before the months shown.
+    assert reports.currencies(service.list_bills(conn), TODAY, "ARS") == ["ARS", "USD"]
+    assert (monthly(conn)["2026-02"].total, monthly(conn)["2026-03"].total) == (1000, 0)
+    assert (monthly(conn, "USD")["2026-03"].total, monthly(conn, "USD")["2026-03"].change) == (30, 10)
+    house = groups(conn)[0]
+    assert house.total == {"ARS": 1000, "USD": 50} and house.months["2026-02"] == {"ARS": 1000, "USD": 20}

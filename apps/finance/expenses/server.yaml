@@ -4,10 +4,10 @@
 # listens.
 name: expenses
 # Shown in the Plugins page; raise it with every change worth updating to.
-version: 0.9.0
+version: 0.10.0
 # The plugin format (lo9i's core/repositories/formats.py): 2 for {bin}, 12 for the page assets.
 format: 12
-description: Assets, recurring obligations and bills, in your country's currency
+description: Assets, recurring obligations and bills, in your country's currency and any other
 # Shown beside it in the apps (lo9i's core/repositories/icons.py): a Lucide icon, or an SVG in this folder.
 icon: receipt
 command: "{bin}/expenses-mcp"
@@ -32,4 +32,4 @@ page:
 # Its description, steps and fields in Spanish, for the apps shown in Spanish.
 translations:
   es:
-    description: "Bienes, obligaciones recurrentes y facturas, en la moneda de tu país"
+    description: "Bienes, obligaciones recurrentes y facturas, en la moneda de tu país y en cualquier otra"

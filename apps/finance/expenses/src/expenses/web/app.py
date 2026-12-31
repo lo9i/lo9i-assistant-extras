@@ -34,7 +34,7 @@ from jinja2 import pass_context
 
 from .. import currency, db, recurring, reports, service
 from ..models import Asset, Bill, Obligation
-from ..service import ExpensesError, ValidationError
+from ..errors import ExpensesError, ValidationError
 from .charts import chart
 
 HERE = Path(__file__).parent
@@ -143,18 +143,25 @@ def input_number(ctx: Any, value: Any) -> str:
 
 
 @pass_context
-def money(ctx: Any, amount: float) -> str:
-    """An amount with the currency's symbol, in its locale: "$ 45.230,50"."""
-    return ctx["request"].state.currency.format(amount)
+def money(ctx: Any, amount: float, code: str | None = None) -> str:
+    """An amount with its currency's symbol (the main one's without a code), in the main one's locale: "$45.230,50"."""
+    return ctx["request"].state.currency.of(code).format(amount)
+
+
+@pass_context
+def money_sums(ctx: Any, sums: service.Sums) -> str:
+    """A total per currency: "$1.200.000,00 · US$350,00"."""
+    return ctx["request"].state.currency.format_sums(sums)
 
 
 templates.env.filters["num"] = input_number
 templates.env.filters["money"] = money
+templates.env.filters["money_sums"] = money_sums
 
 
 @pass_context
-def money_change(ctx: Any, amount: float) -> str:
-    return ctx["request"].state.currency.format_change(amount)
+def money_change(ctx: Any, amount: float, code: str | None = None) -> str:
+    return ctx["request"].state.currency.of(code).format_change(amount)
 
 
 @pass_context
@@ -164,8 +171,8 @@ def percent_change(ctx: Any, ratio: float) -> str:
 
 
 @pass_context
-def money_compact(ctx: Any, amount: float) -> str:
-    return ctx["request"].state.currency.format_compact(amount)
+def money_compact(ctx: Any, amount: float, code: str | None = None) -> str:
+    return ctx["request"].state.currency.of(code).format_compact(amount)
 
 
 templates.env.filters["money_change"] = money_change
@@ -211,6 +218,16 @@ def _form_error(request: Request, template: str, target: str, **ctx: Any) -> HTM
 def _page(request: Request, page: str, partial: str, **ctx: Any) -> HTMLResponse:
     """The whole page, or only its main section for an htmx request."""
     return _render(request, partial if request.headers.get("HX-Request") else page, **ctx)
+
+
+def _currency_ctx(conn: sqlite3.Connection) -> dict[str, Any]:
+    """What a form's currency field shows (_currency_field.html): the main one, picked for something new, and the
+    ones to pick from."""
+    main = currency.get(conn)
+    if main is None:  # get_conn lets no page with such a form open without one.
+        raise NoCurrency
+    usual, others = currency.picks(conn, main)
+    return {"main_currency": main.code, "usual_currencies": usual, "other_currencies": others}
 
 
 # --- Month ---
@@ -320,6 +337,7 @@ def _month_ctx(conn: sqlite3.Connection, filters: Filters, **extra: Any) -> dict
         "obligations": obligations,
         "assets": assets,
         "categories": service.list_categories(conn),
+        **_currency_ctx(conn),
         "add": {},
         **extra,
     }
@@ -340,6 +358,8 @@ def _bill_args(form: dict, cur: currency.Currency) -> dict[str, Any]:
     amount = _amount(form, "amount", cur)
     if amount is None:
         raise ValidationError("amount is required")
+    if code := _opt(form, "currency"):
+        args["currency"] = code
     return {**args, "amount": amount, "due_date": _text(form, "due_date")}
 
 
@@ -421,7 +441,7 @@ def _assets_ctx(conn: sqlite3.Connection, **extra: Any) -> dict[str, Any]:
     groups.append(
         {"key": NO_ASSET, "asset": None, "obligations": [o for o in obligations if o.asset_id is None]}
     )
-    return {"groups": groups, "categories": service.list_categories(conn), **extra}
+    return {"groups": groups, "categories": service.list_categories(conn), **_currency_ctx(conn), **extra}
 
 
 def _asset_args(form: dict) -> dict[str, Any]:
@@ -434,7 +454,9 @@ def _asset_args(form: dict) -> dict[str, Any]:
 
 
 def _obligation_args(form: dict, cur: currency.Currency) -> dict[str, Any]:
+    code = _opt(form, "currency")
     return {
+        **({"currency": code} if code else {}),
         "name": _text(form, "name"),
         "category": _text(form, "category"),
         "notes": _text(form, "notes"),
@@ -510,6 +532,7 @@ def _asset_routes(app: FastAPI) -> None:
             form=None,
             categories=service.list_categories(conn),
             assets=service.list_assets(conn),
+            **_currency_ctx(conn),
         )
 
     @app.post("/obligations/{id}", response_class=HTMLResponse)
@@ -531,6 +554,7 @@ def _asset_routes(app: FastAPI) -> None:
                 "error": str(e),
                 "categories": service.list_categories(conn),
                 "assets": service.list_assets(conn),
+                **_currency_ctx(conn),
             }
             return _form_error(request, "_edit_obligation.html", f"#ob-{id}", **ctx)
         return _render(request, "_assets.html", **_assets_ctx(conn))
@@ -547,21 +571,33 @@ def _asset_routes(app: FastAPI) -> None:
 # --- Reports ---
 
 
+def _charts(code: str, main: str, monthly: list[reports.Month], groups: list[reports.Group]) -> dict[str, Any]:
+    """The two charts of what was spent in a currency: amounts in another can't share their axis. `monthly` goes
+    left to right, the oldest month first. The main currency's cards have no code in their names."""
+    # Month by month, a bar per group.
+    spent = [group.months[m.month].get(code, 0.0) for m in monthly for group in groups]
+    return {
+        "code": code,
+        "suffix": "" if code == main else f"-{code}",
+        "monthly": monthly,
+        "total": round(sum(m.total for m in monthly), 2),
+        "line": chart([m.total for m in monthly], top=12, base=200),
+        "bars": chart(spent, top=12, base=200, per_month=len(groups)),
+    }
+
+
 def _report_routes(app: FastAPI) -> None:
     @app.get("/reports", response_class=HTMLResponse)
     async def reports_page(request: Request, conn: Conn) -> HTMLResponse:
         today = date.today()
         bills = service.list_bills(conn)
-        # The charts go left to right, the oldest month first.
-        monthly = reports.monthly(bills, today)[::-1]
         groups = reports.by_asset(conn, bills, today)
-        # Month by month, a bar per group.
-        spent = [group.months[m.month] for m in monthly for group in groups]
+        main = request.state.currency.code
         ctx = {
-            "monthly": monthly,
-            "total": round(sum(m.total for m in monthly), 2),
-            "line": chart([m.total for m in monthly], top=12, base=200),
-            "bars": chart(spent, top=12, base=200, per_month=len(groups)),
+            "charts": [
+                _charts(code, main, reports.monthly(bills, today, code)[::-1], groups)
+                for code in reports.currencies(bills, today, main)
+            ],
             "groups": groups,
         }
         return _page(request, "reports.html", "_reports.html", **ctx)

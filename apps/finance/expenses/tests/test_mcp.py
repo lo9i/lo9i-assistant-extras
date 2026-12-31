@@ -58,7 +58,8 @@ def test_clear_unsets_a_field():
     assert bad.is_error and "clearable fields" in bad.content[0].text
 
 
-def test_month_summary_totals():
+def test_month_summary_totals(monkeypatch):
+    monkeypatch.setenv("TZ", "America/Argentina/Buenos_Aires")
     (_, _, _, summary) = call(
         ("add_bill", {"amount": 100, "due_date": "2026-01-05", "category": "tax"}),
         ("add_bill", {"amount": 50.5, "due_date": "2026-01-06", "category": "other"}),
@@ -70,8 +71,8 @@ def test_month_summary_totals():
     assert [b["id"] for b in s["bills"]] == [1]
     # Where it is on the page, for lo9i's Home to link to.
     assert s["bills"][0]["page_path"] == "bills/1"
-    assert (s["total"], s["paid"], s["pending"]) == (100, 0, 100)
-    assert s["by_category"] == {"tax": 100}
+    assert (s["total"], s["paid"], s["pending"]) == ({"ARS": 100}, {"ARS": 0}, {"ARS": 100})
+    assert s["by_category"] == {"tax": {"ARS": 100}}
 
 
 def test_only_read_tools_are_read_only():
@@ -109,3 +110,25 @@ def test_the_currency_is_chosen_once_and_reported():
     assert payload(chosen) == {"currency": "EUR", "locale": "de_DE", "example": "45.230,50\xa0€"}
     assert bad.is_error and "ISO 4217" in bad.content[0].text
     assert payload(after)["currency"] == "EUR"
+
+
+def test_bills_in_two_currencies_are_added_apart(monkeypatch):
+    monkeypatch.setenv("TZ", "America/Argentina/Buenos_Aires")
+    pesos, dollars, ob, wrong, summary, listed, moved, after = call(
+        ("add_bill", {"amount": 1200000, "due_date": "2026-01-05", "category": "card"}),
+        ("add_bill", {"amount": 350, "due_date": "2026-01-05", "category": "card", "currency": "usd"}),
+        ("add_obligation", {"name": "Visa USD", "category": "card", "currency": "USD"}),
+        ("add_bill", {"amount": 10, "due_date": "2026-01-05", "obligation_id": 1, "currency": "ARS"}),
+        ("month_summary", {}),
+        ("list_bills", {}),
+        ("update_bill", {"id": 1, "currency": "EUR"}),
+        ("update_obligation", {"id": 1, "currency": "EUR"}),
+    )
+    assert (payload(pesos)["currency"], payload(dollars)["currency"], payload(ob)["currency"]) == ("ARS", "USD", "USD")
+    assert wrong.is_error and "is in USD, not ARS" in wrong.content[0].text
+    s = payload(summary)
+    both = {"ARS": 1200000, "USD": 350}
+    assert s["total"] == s["pending"] == s["by_category"]["card"] == s["by_asset"]["(none)"] == both
+    assert s["currency"] == "ARS" and [b["currency"] for b in s["bills"]] == ["ARS", "USD"]
+    assert [b["currency"] for b in listed.structured_content["result"]] == ["ARS", "USD"]
+    assert payload(moved)["currency"] == payload(after)["currency"] == "EUR"

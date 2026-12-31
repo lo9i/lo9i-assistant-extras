@@ -18,6 +18,7 @@
   <label><span>Fixed amount <span class="hint">empty = estimate</span></span>
     <input name="expected_amount" inputmode="decimal" value="{{ v.expected_amount | num }}">
   </label>
+  {% include "_currency_field.html" %}
   <label class="wide"><span>Details <span class="hint">one per line, "key: value"</span></span>
     <textarea name="metadata" rows="2" placeholder="client_number: 0012345">{{ v.metadata if v.metadata is string else (v.metadata or {}) | metadata_text }}</textarea>
   </label>

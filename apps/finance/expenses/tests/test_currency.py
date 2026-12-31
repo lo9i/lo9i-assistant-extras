@@ -1,6 +1,6 @@
 import pytest
 
-from expenses import currency, db
+from expenses import currency, db, service
 from expenses.service import ValidationError
 
 
@@ -74,3 +74,32 @@ def test_a_format_chosen_before_stays_listed_even_where_the_currency_isnt_used()
     assert [f.locale for f in found] == ["es_AR", "en_US"]
     assert found[1].example == currency.Currency("ARS", "en_US").format(45230.5)
     assert found[0].name == "Spanish (Argentina)"
+
+
+def test_a_total_per_currency_the_main_one_first():
+    ars = currency.Currency("ARS", "es_AR")
+    assert ars.format_sums({"AUD": 1, "ARS": 1200000, "USD": 350}) == f"$1.200.000,00 · {ars.of('AUD').format(1)} · US$350,00"
+    # What adds up to nothing isn't shown, unless all does.
+    assert ars.format_sums({"ARS": 0, "USD": 350}) == "US$350,00"
+    assert ars.format_sums({}) == ars.format_sums({"ARS": 0, "USD": 0}) == "$0,00"
+    assert ars.format_sums({"USD": 0}) == "US$0,00"
+
+
+def test_changing_the_main_currency_leaves_the_bills_in_theirs(conn):
+    # From before any was known: the first one chosen.
+    early = service.add_bill(conn, 10, "2026-10-01", category="tax")
+    assert early.currency is None
+    currency.set(conn, "ARS")
+    assert service.get_bill(conn, early.id).currency == "ARS"
+    currency.set(conn, "USD")
+    assert service.get_bill(conn, early.id).currency == "ARS"
+    assert service.add_bill(conn, 10, "2026-10-01", category="tax").currency == "USD"
+
+
+def test_the_usual_currencies_come_first_to_pick_from(conn):
+    ars = currency.set(conn, "ARS")
+    service.add_bill(conn, 10, "2026-10-01", category="tax", currency="BRL")
+    usual, others = currency.picks(conn, ars)
+    assert [code for code, _ in usual] == ["ARS", "USD", "BRL"]
+    codes = [code for code, _ in others]
+    assert "EUR" in codes and not {"ARS", "USD", "BRL", "DEM"} & set(codes)

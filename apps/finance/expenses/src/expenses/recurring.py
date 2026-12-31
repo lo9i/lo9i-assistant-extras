@@ -58,13 +58,14 @@ def _generate(conn: sqlite3.Connection, today: date, months: int = 1) -> int:
         if ob.expected_amount is not None:
             amount, estimated = ob.expected_amount, False
         else:
-            amount, estimated = repo.last_confirmed_amount(conn, ob.id, period) or 0.0, True
+            amount, estimated = repo.last_confirmed_amount(conn, ob.id, period, ob.currency) or 0.0, True
         repo.insert_bill(
             conn,
             obligation_id=ob.id,
             period=period,
             estimated=estimated,
             amount=amount,
+            currency=ob.currency,
             due_date=due.isoformat(),
         )
         created += 1
@@ -80,6 +81,6 @@ def _refresh_estimates(conn: sqlite3.Connection) -> None:
     for b in repo.list_bills(conn, status="pending"):
         if b.obligation_id is None or not b.estimated:
             continue
-        amount = repo.last_confirmed_amount(conn, b.obligation_id, b.period)
+        amount = repo.last_confirmed_amount(conn, b.obligation_id, b.period, b.currency)
         if amount is not None and amount != b.amount:
             repo.update_bill(conn, b.id, {"amount": amount})

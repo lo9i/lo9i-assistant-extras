@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS obligations (
     every_months INTEGER NOT NULL DEFAULT 1 CHECK (every_months IN (1, 2, 3, 6, 12)),
     anchor_month INTEGER CHECK (anchor_month BETWEEN 1 AND 12),
     expected_amount REAL,
+    -- ISO 4217, its bills' too. NULL only while no main currency is known (currency.py's set fills it).
+    currency TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -56,6 +58,8 @@ CREATE TABLE IF NOT EXISTS bills (
     estimated INTEGER NOT NULL DEFAULT 0,
     provider TEXT NOT NULL DEFAULT '',
     amount REAL NOT NULL,
+    -- As an obligation's.
+    currency TEXT,
     due_date TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid')),
     paid_at TEXT,
@@ -72,7 +76,11 @@ CREATE TABLE IF NOT EXISTS bills (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_bills_obligation_period
     ON bills (obligation_id, period) WHERE obligation_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_bills_due ON bills (due_date);
+"""
 
+# In one transaction: the page and the MCP server open the database at any time, and neither must find it without its view.
+VIEW = """
+BEGIN IMMEDIATE;
 -- Bills with their effective asset and category.
 DROP VIEW IF EXISTS bills_v;
 CREATE VIEW bills_v AS
@@ -80,10 +88,11 @@ SELECT
     b.id, b.obligation_id,
     CASE WHEN b.obligation_id IS NULL THEN b.asset_id ELSE o.asset_id END AS asset_id,
     CASE WHEN b.obligation_id IS NULL THEN b.category ELSE o.category END AS category,
-    b.period, b.estimated, b.provider, b.amount, b.due_date, b.status, b.paid_at,
+    b.period, b.estimated, b.provider, b.amount, b.currency, b.due_date, b.status, b.paid_at,
     b.notes, b.created_at, b.updated_at
 FROM bills b
 LEFT JOIN obligations o ON o.id = b.obligation_id;
+COMMIT;
 """
 
 
@@ -103,9 +112,28 @@ def connect(path: str | None = None) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.executescript(SCHEMA)
+    _add_currencies(conn)
+    conn.executescript(VIEW)
     with conn:
         conn.executemany(
             "INSERT OR IGNORE INTO categories (name, created_at) VALUES (?, datetime('now'))",
             [(c,) for c in DEFAULT_CATEGORIES],
         )
     return conn
+
+
+def _add_currencies(conn: sqlite3.Connection) -> None:
+    """Bills and obligations from before each had a currency of its own were in the main one."""
+    if _has_currency(conn, "bills") and _has_currency(conn, "obligations"):
+        return
+    with conn:
+        # The page and the MCP server may both get here: the second waits, then finds it done.
+        conn.execute("BEGIN IMMEDIATE")
+        for table in ("bills", "obligations"):
+            if not _has_currency(conn, table):
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN currency TEXT")
+                conn.execute(f"UPDATE {table} SET currency = (SELECT value FROM settings WHERE key = 'currency')")
+
+
+def _has_currency(conn: sqlite3.Connection, table: str) -> bool:
+    return any(column["name"] == "currency" for column in conn.execute(f"PRAGMA table_info({table})"))

@@ -7,7 +7,7 @@ from datetime import date
 
 from mcp import Client
 
-from expenses import service, today
+from expenses import currency, service, today
 from expenses.mcp_server import mcp
 
 DAY = date(2026, 11, 3)
@@ -83,3 +83,12 @@ def test_the_badge_tool_answers_the_count_as_json(tmp_path, monkeypatch):
 
     result = asyncio.run(run())
     assert not result.is_error and json.loads(result.content[0].text) == {"count": 0, "label": "0 bills due today"}
+
+
+def test_each_bill_shows_its_own_currency(conn):
+    currency.set(conn, "ARS")
+    _bill(conn, 61000, "2026-11-04", "Visa")
+    service.add_bill(conn, 350, "2026-11-05", category="card", provider="Visa USD", currency="USD")
+    pesos, dollars = today.listed(conn, DAY, "es")["items"]
+    assert pesos["subtitle"].startswith("$61.000,00") and dollars["subtitle"] == "US$350,00"
+    assert "(US$350,00)" in dollars["needs"]

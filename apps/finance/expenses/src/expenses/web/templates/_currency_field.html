@@ -1,0 +1,12 @@
+{# What a bill or obligation is in: the usual currencies first, the main one picked for a new one (app.py's _currency_ctx). #}
+<label>Currency
+  <select name="currency">
+    {% set picked = v.currency or main_currency %}
+    <optgroup label="Usual">
+      {% for code, name in usual_currencies %}<option value="{{ code }}" {{ 'selected' if code == picked }}>{{ name }} ({{ code }})</option>{% endfor %}
+    </optgroup>
+    <optgroup label="Others">
+      {% for code, name in other_currencies %}<option value="{{ code }}" {{ 'selected' if code == picked }}>{{ name }} ({{ code }})</option>{% endfor %}
+    </optgroup>
+  </select>
+</label>
