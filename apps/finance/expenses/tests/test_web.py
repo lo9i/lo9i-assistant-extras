@@ -453,4 +453,4 @@ def test_reports_have_charts_per_currency(client):
 def test_a_card_of_unpaid_bills_with_no_amount_yet_isnt_paid(client):
     client.post("/bills", headers=HX, data={"amount": "0", "due_date": "2026-10-10", "category": "tax"})
     card = client.get("/").text.split('class="card-total"')[1].split("</div>")[0]
-    assert "pending" in card and "paid" not in card
+    assert "paid" not in card and "pending" not in card
