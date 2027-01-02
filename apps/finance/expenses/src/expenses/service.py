@@ -527,10 +527,11 @@ def list_bills(
 
 
 def month_bills(
-    conn: sqlite3.Connection, today: date | None = None, months: int = 1
+    conn: sqlite3.Connection, today: date | None = None, months: int = 1,
+    unpaid: bool = True,
 ) -> list[Bill]:
     """This month's bills (and the following `months - 1` months'), plus
-    unpaid ones from earlier months."""
+    unpaid ones from earlier months unless `unpaid` is False."""
     today = today or date.today()
     this = today.strftime("%Y-%m")
     y, m = today.year, today.month + months - 1
@@ -538,7 +539,7 @@ def month_bills(
     out = []
     for b in repo.list_bills(conn):
         month = b.period or b.due_date[:7]
-        if this <= month <= last or (month < this and b.status == "pending"):
+        if this <= month <= last or (unpaid and month < this and b.status == "pending"):
             out.append(b)
     return out
 

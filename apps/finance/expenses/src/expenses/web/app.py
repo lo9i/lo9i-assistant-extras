@@ -246,7 +246,7 @@ class Filters:
         """From the filter form. Its fields are prefixed with f_ because
         actions send them along with a bill's own status and category."""
         return cls(
-            scope="all" if values.get("f_scope") == "all" else "month",
+            scope=values.get("f_scope") if values.get("f_scope") in ("all", "this") else "month",
             asset=str(values.get("f_asset") or ""),
             category=str(values.get("f_category") or ""),
             # Unpaid by default. "Any status" sends an empty value, so it sticks.
@@ -329,7 +329,11 @@ templates.env.globals["due"] = due
 
 
 def _month_ctx(conn: sqlite3.Connection, filters: Filters, **extra: Any) -> dict[str, Any]:
-    bills = service.month_bills(conn, months=2) if filters.scope == "month" else service.list_bills(conn)
+    bills = (
+        service.month_bills(conn, months=2) if filters.scope == "month"
+        else service.month_bills(conn, months=1, unpaid=False) if filters.scope == "this"
+        else service.list_bills(conn)
+    )
     bills = [b for b in bills if filters.keep(b)]
     obligations, assets = _labels(conn)
     today = date.today()
